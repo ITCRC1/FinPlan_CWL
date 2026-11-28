@@ -51,6 +51,20 @@ def usado_por_codigo(col: str, filas: list, fila_owner: int, faltante: str = "0"
             f"MATCH({codigo},{RV3}!$B${a}:$B${z},0)),{faltante})")
 
 
+def corregir_tolerancia(wb, hojas) -> int:
+    """Los controles ✓/✗ de las pestañas de revisión aceptan un centavo por mes
+    (< 0,015) en vez de medio (< 0,005). Devuelve cuántas celdas cambió."""
+    n = 0
+    for h in hojas:
+        ws = wb.Worksheets(h)
+        for celda in ws.UsedRange:
+            fo = celda.Formula
+            if isinstance(fo, str) and fo.startswith("=") and "<0.005" in fo and ("✓" in fo or "✗" in fo):
+                tope = "<0.135" if "SUMPRODUCT(ABS(" in fo else "<0.015"   # 13 celdas: un centavo cada una
+                celda.Formula = fo.replace("<0.005", tope); n += 1
+    return n
+
+
 xl = w.DispatchEx("Excel.Application")
 xl.Visible = False; xl.DisplayAlerts = False; xl.AskToUpdateLinks = False
 wb = xl.Workbooks.Open(MASTER, 0)
@@ -113,6 +127,13 @@ try:
         for c in MC:
             L.Range(f"{c}{fila}").Formula = "=" + "+".join(dato(f'"CB|{ln}|"&{MES(c)}') for ln in lineas)
         L.Range(f"Q{fila}").Formula = f"=SUM(E{fila}:P{fila})"
+
+    # 3b) Tolerancia de un centavo por mes en los controles ✓/✗.
+    #
+    # El checkbook guarda cada mes redondeado por el navegador (Standard + Villas
+    # juntos); la pestaña redondea su propia suma. Noviembre de Sustainability dio
+    # 22.902,32 contra 22.902,31 y el control (< 0,005) marcaba ✗ con todo bien.
+    corregir_tolerancia(wb, hojas)
 
     # 4) Índice
     ix = wb.Worksheets("00 Index")
