@@ -10,16 +10,18 @@ mejorar este también»*.
 Lee SOLO las tablas que el libro ya baja de FinPlan (tMotor, tGL, tPosiciones)
 y los totales de 'AM01 Rooms KPIs', con las mismas definiciones de AM10 (los
 departamentos de allocation 0220 y 0161 fuera, que es lo que hace cuadrar
-costo + planilla + opex con el P&L). Las versiones son los nombres ver_A25 /
-ver_F26 / ver_B27 / ver_B26 de 'AM98 Versions'.
+costo + planilla + opex con el P&L). Las versiones son los nombres ver_F26 /
+ver_B27 de 'AM98 Versions'.
 
 Bloques:
-  A.1 Crecimiento anual: A25 · F26 · B27, crecimiento % de cada salto y Δ $.
+  A.1 Crecimiento anual: Forecast 2026 → Budget 2027, crecimiento % y Δ.
+      Owner, 2026-11-28: «solo mete Forecast 2026 y Budget 2027» — sin Actual 2025
+      ni Budget 2026 en esta página.
       Tres frases que dicen la brecha ingreso vs gasto, noches vs planilla.
   A.2 Por noche ocupada.
-  A.3 Índice (A25 = 100) con gráfico.
-  A.4 FTE por mes: B27 y B26 Final de las posiciones; F26 y A25 a mano (FinPlan
-      no guarda FTE de forecast ni de actual), noches, FTE por 100 noches,
+  A.3 Índice (Forecast 2026 = 100) con gráfico.
+  A.4 FTE por mes: B27 de las posiciones; F26 a mano (FinPlan no guarda FTE de
+      forecast), noches, FTE por 100 noches,
       planilla y planilla por FTE; y el FTE del B27 por departamento.
   Control: gasto total − (ingreso − GOP) = 0.
 
@@ -36,8 +38,8 @@ LIBRO = os.path.normpath(sys.argv[1])
 HOJA = "AM24 Owner Growth"
 MESES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 MC = [chr(ord("C") + i) for i in range(12)]          # C..N, como AM01
-VERS = [("A25", "ver_A25"), ("F26", "ver_F26"), ("B27", "ver_B27")]
-COL = {"A25": "C", "F26": "D", "B27": "E"}           # tabla anual
+VERS = [("F26", "ver_F26"), ("B27", "ver_B27")]
+COL = {"F26": "C", "B27": "D"}                       # tabla anual: E = crec. %, F = Δ
 AM01 = {"avail": {"B27": 9, "F26": 34, "A25": 59}, "occ": {"B27": 10, "F26": 35, "A25": 60},
         "guests": {"B27": 11, "F26": 36, "A25": 61}, "villas_occ": {"B27": 25, "F26": 50, "A25": 75}}
 EXCL = '{"0220","0161"}'
@@ -103,7 +105,10 @@ try:
             c = ws.Cells(r, desde + i)
             c.Formula = t if str(t).startswith("=") else t
             c.Font.Bold = True; c.Font.Color = 0xFFFFFF; c.Interior.Color = AZUL; c.WrapText = True
-        ws.Rows(r).RowHeight = 30
+            c.VerticalAlignment = -4108
+            if i > 0:
+                c.HorizontalAlignment = -4152   # a la derecha, sobre los números
+        ws.Rows(r).RowHeight = 45
 
     ws.Cells(1, 2).Value = "CWL · Owner view — growth: what comes in vs what goes out"
     ws.Cells(1, 2).Font.Bold = True; ws.Cells(1, 2).Font.Size = 14
@@ -115,9 +120,8 @@ try:
     # ── A.1 Crecimiento anual ───────────────────────────────────────────
     r0 = 4
     titulo(r0, "A.1 · Growth — full year")
-    encabezado(r0 + 1, ["Line", "=ver_A25", "=ver_F26", "=ver_B27",
-                        '="Growth "&ver_F26&" vs "&ver_A25', '="Growth "&ver_B27&" vs "&ver_F26',
-                        '="Δ $ "&ver_B27&" − "&ver_F26'])
+    encabezado(r0 + 1, ["Line", "=ver_F26", "=ver_B27", '="Growth "&ver_B27&" vs "&ver_F26',
+                        '="Δ "&ver_B27&" − "&ver_F26'])
     filas = {}
     defs = [
         ("sec", "What comes in"),
@@ -151,7 +155,7 @@ try:
         r += 1
         if d[0] == "sec":
             ws.Cells(r, 2).Value = d[1]; ws.Cells(r, 2).Font.Bold = True
-            ws.Range(ws.Cells(r, 2), ws.Cells(r, 8)).Interior.Color = GRIS
+            ws.Range(ws.Cells(r, 2), ws.Cells(r, 6)).Interior.Color = GRIS
             continue
         clave, etiqueta, fn, fmt, tipo = d
         filas[clave] = r
@@ -159,23 +163,23 @@ try:
         for v, x in VERS:
             if fn:
                 ws.Range(f"{COL[v]}{r}").Formula = "=" + fn(v, x)
-        ws.Range(f"C{r}:E{r}").NumberFormatLocal = loc(fmt)
+        ws.Range(f"C{r}:D{r}").NumberFormatLocal = loc(fmt)
         if tipo == "pct":
             # Sobre una base negativa (GOP o utilidad en pérdida) un % no dice nada: «n/m».
-            ws.Range(f"F{r}").Formula = f'=IF(C{r}="","",IF(N(C{r})<=0,"n/m",D{r}/C{r}-1))'
-            ws.Range(f"G{r}").Formula = f'=IF(D{r}="","",IF(N(D{r})<=0,"n/m",E{r}/D{r}-1))'
-            ws.Range(f"F{r}:G{r}").NumberFormatLocal = loc(PCT)
-            ws.Range(f"F{r}:G{r}").HorizontalAlignment = -4152
-            ws.Range(f"H{r}").Formula = f'=IF(OR(D{r}="",E{r}=""),"",E{r}-D{r})'; ws.Range(f"H{r}").NumberFormatLocal = loc(fmt)
+            ws.Range(f"E{r}").Formula = f'=IF(C{r}="","",IF(N(C{r})=0,"",IF(C{r}<0,"n/m",D{r}/C{r}-1)))'
+            ws.Range(f"E{r}").NumberFormatLocal = loc(PCT)
+            ws.Range(f"E{r}").HorizontalAlignment = -4152
+            ws.Range(f"F{r}").Formula = f'=IF(OR(C{r}="",D{r}=""),"",D{r}-C{r})'
+            ws.Range(f"F{r}").NumberFormatLocal = loc(fmt)
         elif tipo == "abs":
-            ws.Range(f"H{r}").Formula = f'=IF(OR(D{r}="",E{r}=""),"",E{r}-D{r})'
-            ws.Range(f"H{r}").NumberFormatLocal = loc(fmt)
+            ws.Range(f"F{r}").Formula = f'=IF(OR(C{r}="",D{r}=""),"",D{r}-C{r})'
+            ws.Range(f"F{r}").NumberFormatLocal = loc(fmt)
         else:   # puntos porcentuales
-            ws.Range(f"F{r}").Formula = f"=(D{r}-C{r})*100"
-            ws.Range(f"G{r}").Formula = f"=(E{r}-D{r})*100"
-            ws.Range(f"F{r}:G{r}").NumberFormatLocal = loc('0.0" pts";-0.0" pts"')
+            ws.Range(f"E{r}").Formula = f'=IF(OR(C{r}="",D{r}=""),"",(D{r}-C{r})*100)'
+            ws.Range(f"E{r}").NumberFormatLocal = loc('0.0" pts";-0.0" pts"')
+            ws.Range(f"E{r}").HorizontalAlignment = -4152
     f = filas
-    for c in "CDE":
+    for c in "CD":
         ws.Range(f"{c}{f['nonrooms']}").Formula = f"={c}{f['rev']}-{c}{f['rooms']}"
         ws.Range(f"{c}{f['occpct']}").Formula = f'=IF(N({c}{f["avail"]})=0,"",{c}{f["occ"]}/{c}{f["avail"]})'
         ws.Range(f"{c}{f['adr']}").Formula = f'=IF(N({c}{f["occ"]})=0,"",{c}{f["rooms"]}/{c}{f["occ"]})'
@@ -183,8 +187,8 @@ try:
         ws.Range(f"{c}{f['gopm']}").Formula = f'=IF(N({c}{f["rev"]})=0,"",{c}{f["gop"]}/{c}{f["rev"]})'
         ws.Range(f"{c}{f['netm']}").Formula = f'=IF(N({c}{f["rev"]})=0,"",{c}{f["net"]}/{c}{f["rev"]})'
     for k in ("tot", "rev", "gop", "net"):
-        ws.Range(f"B{f[k]}:H{f[k]}").Font.Bold = True
-    ws.Range(f"B{f['tot']}:H{f['tot']}").Interior.Color = VERDE
+        ws.Range(f"B{f[k]}:F{f[k]}").Font.Bold = True
+    ws.Range(f"B{f['tot']}:F{f['tot']}").Interior.Color = VERDE
     fin_a1 = r
 
     # Las tres frases (sin TEXT(): su formato depende del idioma de Excel)
@@ -193,17 +197,17 @@ try:
     r = fin_a1 + 2
     ws.Cells(r, 2).Value = "What the owner has to see"; ws.Cells(r, 2).Font.Bold = True
     frases = [
-        f'="Revenue grows "&{pc("G"+str(f["rev"]))}&" and total expenses "&{pc("G"+str(f["tot"]))}&" ("&ver_B27&" vs "&ver_F26&"): "&IF(G{f["rev"]}>=G{f["tot"]},"revenue grows faster — the hotel gains efficiency by "&ROUND((G{f["rev"]}-G{f["tot"]})*100,1)&" pts.","expenses grow faster — the hotel loses efficiency by "&ROUND((G{f["tot"]}-G{f["rev"]})*100,1)&" pts.")',
-        f'="Occupied nights grow "&{pc("G"+str(f["occ"]))}&" and payroll "&{pc("G"+str(f["pay"]))}&"; average FTE goes from "&IF(N(D{f["fte"]})=0,"(not typed)",ROUND(D{f["fte"]},1))&" to "&ROUND(E{f["fte"]},1)&"."',
-        f'="Cost of sales grows "&{pc("G"+str(f["cos"]))}&" against revenue "&{pc("G"+str(f["rev"]))}&": "&IF(G{f["cos"]}<=G{f["rev"]},"the cost follows revenue or better.","the cost grows faster than what it sells.")',
-        f'="Same view one year back ("&ver_F26&" vs "&ver_A25&"): revenue "&{pc("F"+str(f["rev"]))}&", total expenses "&{pc("F"+str(f["tot"]))}&", payroll "&{pc("F"+str(f["pay"]))}&", occupied nights "&{pc("F"+str(f["occ"]))}&"."',
+        f'="Revenue grows "&{pc("E"+str(f["rev"]))}&" and total expenses "&{pc("E"+str(f["tot"]))}&" ("&ver_B27&" vs "&ver_F26&"): "&IF(E{f["rev"]}>=E{f["tot"]},"revenue grows faster — the hotel gains efficiency by "&ROUND((E{f["rev"]}-E{f["tot"]})*100,1)&" pts.","expenses grow faster — the hotel loses efficiency by "&ROUND((E{f["tot"]}-E{f["rev"]})*100,1)&" pts.")',
+        f'="Occupied nights grow "&{pc("E"+str(f["occ"]))}&" and payroll "&{pc("E"+str(f["pay"]))}&"; average FTE goes from "&IF(N(C{f["fte"]})=0,"(Forecast not typed)",ROUND(C{f["fte"]},1))&" to "&ROUND(D{f["fte"]},1)&"."',
+        f'="Cost of sales grows "&{pc("E"+str(f["cos"]))}&" against revenue "&{pc("E"+str(f["rev"]))}&": "&IF(E{f["cos"]}<=E{f["rev"]},"the cost follows revenue or better.","the cost grows faster than what it sells.")',
+        f'="Opex grows "&{pc("E"+str(f["opex"]))}&" and payroll "&{pc("E"+str(f["pay"]))}&", against occupied nights "&{pc("E"+str(f["occ"]))}&"."',
     ]
     for t in frases:
         r += 1
         ws.Range(f"B{r}").Formula = t; ws.Range(f"B{r}").Font.Size = 11; ws.Range(f"B{r}").Font.Bold = True
     r += 1
-    ws.Range(f"B{r}").Formula = (f'="Control (must be 0): total expenses − (revenue − GOP) = "&ROUND(E{f["tot"]}-(E{f["rev"]}-E{f["gop"]}),2)'
-                                 f'&" · "&ROUND(D{f["tot"]}-(D{f["rev"]}-D{f["gop"]}),2)&" · "&ROUND(C{f["tot"]}-(C{f["rev"]}-C{f["gop"]}),2)')
+    ws.Range(f"B{r}").Formula = (f'="Control (must be 0): total expenses − (revenue − GOP) = "&ROUND(C{f["tot"]}-(C{f["rev"]}-C{f["gop"]}),2)'
+                                 f'&" · "&ROUND(D{f["tot"]}-(D{f["rev"]}-D{f["gop"]}),2)')
     ws.Range(f"B{r}").Font.Color = 0x808080
     fila_control = r
 
@@ -211,46 +215,45 @@ try:
     r += 2
     titulo(r, "A.2 · Per occupied room night", "Is growth coming from volume, or does each night cost more?")
     r += 2
-    encabezado(r, ["Per occupied night", "=ver_A25", "=ver_F26", "=ver_B27",
-                   '="Growth "&ver_F26&" vs "&ver_A25', '="Growth "&ver_B27&" vs "&ver_F26'])
+    encabezado(r, ["Per occupied night", "=ver_F26", "=ver_B27", '="Growth "&ver_B27&" vs "&ver_F26'])
     for k, et in (("rev", "Revenue"), ("cos", "Cost of sales"), ("pay", "Payroll"), ("opex", "Opex"),
                   ("tot", "TOTAL EXPENSES"), ("gop", "GOP")):
         r += 1
         ws.Cells(r, 2).Value = et
-        for c in "CDE":
+        for c in "CD":
             ws.Range(f"{c}{r}").Formula = f'=IF(N({c}{f["occ"]})=0,"",{c}{f[k]}/{c}{f["occ"]})'
-        ws.Range(f"C{r}:E{r}").NumberFormatLocal = loc(USD)
-        ws.Range(f"F{r}").Formula = f'=IFERROR(D{r}/C{r}-1,"")'
-        ws.Range(f"G{r}").Formula = f'=IFERROR(E{r}/D{r}-1,"")'
-        ws.Range(f"F{r}:G{r}").NumberFormatLocal = loc(PCT)
+        ws.Range(f"C{r}:D{r}").NumberFormatLocal = loc(USD)
+        ws.Range(f"E{r}").Formula = f'=IF(C{r}="","",IF(N(C{r})=0,"",IF(C{r}<0,"n/m",D{r}/C{r}-1)))'
+        ws.Range(f"E{r}").HorizontalAlignment = -4152
+        ws.Range(f"E{r}").NumberFormatLocal = loc(PCT)
         if k in ("tot", "gop"):
-            ws.Range(f"B{r}:G{r}").Font.Bold = True
+            ws.Range(f"B{r}:E{r}").Font.Bold = True
 
     # ── A.3 Índice ──────────────────────────────────────────────────────
     r += 2
-    titulo(r, "A.3 · Index (first year = 100)", "Which grows faster: what comes in or what goes out")
+    titulo(r, "A.3 · Index (Forecast 2026 = 100)", "Which grows faster: what comes in or what goes out")
     r += 2
-    encabezado(r, ["Index", "=ver_A25", "=ver_F26", "=ver_B27"])
+    encabezado(r, ["Index", "=ver_F26", "=ver_B27"])
     idx_ini = r
     for k, et in (("rev", "Total revenue"), ("occ", "Occupied room nights"), ("tot", "Total expenses"), ("pay", "Payroll")):
         r += 1
         ws.Cells(r, 2).Value = et
-        for c in "CDE":
+        for c in "CD":
             ws.Range(f"{c}{r}").Formula = f'=IF(N($C{f[k]})=0,"",{c}{f[k]}/$C{f[k]}*100)'
-        ws.Range(f"C{r}:E{r}").NumberFormatLocal = loc(IDX)
+        ws.Range(f"C{r}:D{r}").NumberFormatLocal = loc(IDX)
     idx_fin = r
-    graf = ws.ChartObjects().Add(ws.Range("J5").Left, ws.Range("J5").Top, 520, 280)
+    graf = ws.ChartObjects().Add(ws.Range("H5").Left, ws.Range("H5").Top, 480, 280)
     ch = graf.Chart
     ch.ChartType = 51   # columnas agrupadas
-    ch.SetSourceData(ws.Range(f"B{idx_ini}:E{idx_fin}"), 1)   # series por fila
+    ch.SetSourceData(ws.Range(f"B{idx_ini}:D{idx_fin}"), 1)   # series por fila
     ch.HasTitle = True
-    ch.ChartTitle.Text = "Growth index (first year = 100)"
+    ch.ChartTitle.Text = "Growth index (Forecast 2026 = 100)"
 
     # ── A.4 FTE por mes ─────────────────────────────────────────────────
     r += 2
     titulo(r, "A.4 · FTE by month",
-           "Budget FTE comes from the payroll positions. FinPlan keeps no FTE for the Forecast or the Actual: "
-           "type them in the yellow rows (they survive a rebuild).")
+           "Budget FTE comes from the payroll positions. FinPlan keeps no FTE for the Forecast: "
+           "type it in the yellow row (it survives a rebuild).")
     r += 2
     encabezado(r, ["Month"] + MESES + ["Average / FY"])
     fila = {}
@@ -278,42 +281,38 @@ try:
     fte_pos = lambda x: (lambda i, c: f"SUMIFS(tPosiciones[FTE {i+1:02d}],tPosiciones[Etiqueta],{x})")
     fila_meses("fte_b27", '="FTE — "&ver_B27&" (positions)"', fte_pos("ver_B27"), "0.0")
     fila_meses("fte_f26", "FTE — Forecast 2026 (type here)", None, "0.0", entrada=True)
-    fila_meses("fte_a25", "FTE — Actual 2025 (type here)", None, "0.0", entrada=True)
-    fila_meses("fte_b26", '="FTE — "&ver_B26&" (reference)"', fte_pos("ver_B26"), "0.0")
     occ = lambda v: (lambda i, c: f"'AM01 Rooms KPIs'!{c}{AM01['occ'][v]}")
     fila_meses("occ_b27", '="Occupied nights — "&ver_B27', occ("B27"), USD0, "sum")
     fila_meses("occ_f26", '="Occupied nights — "&ver_F26', occ("F26"), USD0, "sum")
-    fila_meses("occ_a25", '="Occupied nights — "&ver_A25', occ("A25"), USD0, "sum")
-    for v, et in (("b27", "ver_B27"), ("f26", "ver_F26"), ("a25", "ver_A25")):
+    for v, et in (("b27", "ver_B27"), ("f26", "ver_F26")):
         fila_meses(f"p100_{v}", f'="FTE per 100 occupied nights — "&{et}',
                    lambda i, c, v=v: f'IF(OR(N({c}{fila["occ_"+v]})=0,N({c}{fila["fte_"+v]})=0),"",{c}{fila["fte_"+v]}/{c}{fila["occ_"+v]}*100)',
                    "0.00", f'=IF(OR(N(O{fila["occ_"+v]})=0,N(O{fila["fte_"+v]})=0),"",O{fila["fte_"+v]}/(O{fila["occ_"+v]}/12)*100)')
-    for v, x in (("b27", "ver_B27"), ("f26", "ver_F26"), ("a25", "ver_A25")):
+    for v, x in (("b27", "ver_B27"), ("f26", "ver_F26")):
         fila_meses(f"pay_{v}", f'="Payroll — "&{x}', lambda i, c, x=x: gl(x, "PAYROLL", i + 1), USD, "sum")
-    fila_meses("ppf_b27", '="Payroll per FTE — "&ver_B27',
-               lambda i, c: f'IF(N({c}{fila["fte_b27"]})=0,"",{c}{fila["pay_b27"]}/{c}{fila["fte_b27"]})', USD)
+    for v, x in (("b27", "ver_B27"), ("f26", "ver_F26")):
+        fila_meses(f"ppf_{v}", f'="Payroll per FTE per month — "&{x}',
+                   lambda i, c, v=v: f'IF(N({c}{fila["fte_"+v]})=0,"",{c}{fila["pay_"+v]}/{c}{fila["fte_"+v]})', USD)
     fila_meses("alerta", "⚠ FTE per 100 nights > 125% of the year (budget)",
                lambda i, c: f'IF(OR({c}{fila["p100_b27"]}="",N($O${fila["p100_b27"]})=0),"",IF({c}{fila["p100_b27"]}>1.25*$O${fila["p100_b27"]},"⚠",""))',
                "@", None)
     # textos de las etiquetas que son fórmula
-    for k, et in (("fte_b27", '="FTE — "&ver_B27&" (positions)"'), ("fte_b26", '="FTE — "&ver_B26&" (reference)"'),
+    for k, et in (("fte_b27", '="FTE — "&ver_B27&" (positions)"'),
                   ("occ_b27", '="Occupied nights — "&ver_B27'), ("occ_f26", '="Occupied nights — "&ver_F26'),
-                  ("occ_a25", '="Occupied nights — "&ver_A25'), ("pay_b27", '="Payroll — "&ver_B27'),
-                  ("pay_f26", '="Payroll — "&ver_F26'), ("pay_a25", '="Payroll — "&ver_A25'),
-                  ("ppf_b27", '="Payroll per FTE — "&ver_B27'),
+                  ("pay_b27", '="Payroll — "&ver_B27'), ("pay_f26", '="Payroll — "&ver_F26'),
+                  ("ppf_b27", '="Payroll per FTE per month — "&ver_B27'),
+                  ("ppf_f26", '="Payroll per FTE per month — "&ver_F26'),
                   ("p100_b27", '="FTE per 100 occupied nights — "&ver_B27'),
-                  ("p100_f26", '="FTE per 100 occupied nights — "&ver_F26'),
-                  ("p100_a25", '="FTE per 100 occupied nights — "&ver_A25')):
+                  ("p100_f26", '="FTE per 100 occupied nights — "&ver_F26')):
         ws.Range(f"B{fila[k]}").Formula = et
     ws.Range(f"B{fila['fte_b27']}:O{fila['fte_b27']}").Font.Bold = True
     ws.Range(f"C{fila['alerta']}:N{fila['alerta']}").HorizontalAlignment = -4108
     ws.Range(f"C{fila['alerta']}:N{fila['alerta']}").Font.Color = 0x0000C0
-    # FTE promedio del año a la tabla A.1 (F26/A25 solo si se escribieron)
-    ws.Range(f"E{f['fte']}").Formula = f"=O{fila['fte_b27']}"
-    ws.Range(f"D{f['fte']}").Formula = f'=IF(COUNT(C{fila["fte_f26"]}:N{fila["fte_f26"]})=0,"",O{fila["fte_f26"]})'
-    ws.Range(f"C{f['fte']}").Formula = f'=IF(COUNT(C{fila["fte_a25"]}:N{fila["fte_a25"]})=0,"",O{fila["fte_a25"]})'
+    # FTE promedio del año a la tabla A.1 (F26 solo si se escribió)
+    ws.Range(f"D{f['fte']}").Formula = f"=O{fila['fte_b27']}"
+    ws.Range(f"C{f['fte']}").Formula = f'=IF(COUNT(C{fila["fte_f26"]}:N{fila["fte_f26"]})=0,"",O{fila["fte_f26"]})'
     # devolver lo que el owner había escrito
-    for k in ("fte_f26", "fte_a25"):
+    for k in ("fte_f26",):
         et = str(ws.Cells(fila[k], 2).Value)
         if et in guardado:
             for i, val in enumerate(guardado[et]):
@@ -365,7 +364,7 @@ try:
         n0 = ix.Cells(ult, 1).Value
         ix.Cells(ult + 1, 2).Formula = HOJA
         ix.Cells(ult + 1, 3).Formula = ("Owner page: how much revenue, nights and occupancy grow vs total cost, total expenses "
-                                         "and payroll (A25 → F26 → B27), per occupied night, growth index and FTE by month")
+                                         "and payroll (Forecast 2026 → Budget 2027), per occupied night, growth index and FTE by month")
         if isinstance(n0, (int, float)):
             ix.Cells(ult + 1, 1).Formula = str(int(n0) + 1)
 
