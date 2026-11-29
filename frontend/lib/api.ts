@@ -6914,7 +6914,7 @@ export async function saveScenarioDriverRates(
 // subir con el mismo título lo reemplaza y guarda solo la versión anterior.
 // Las carpetas son los sub-tabs: solo ordenan la vista. El repositorio sigue
 // siendo uno y el título sigue siendo la llave — mover no duplica nada.
-export type CarpetaLibro = "CIERRE" | "BUDGET" | "FORECAST" | "OTROS";
+export type CarpetaLibro = "CIERRE" | "BUDGET" | "FORECAST" | "JUNTA" | "OTROS";
 export interface CarpetaConteo { clave: CarpetaLibro; rotulo: string; libros: number }
 
 export interface Libro {

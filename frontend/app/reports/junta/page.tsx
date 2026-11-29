@@ -23,6 +23,8 @@ import { OnTheBooksPanel } from "@/components/OnTheBooksPanel";
 import { HOTEL_ID } from "@/lib/hotel";
 import IrA from "@/components/IrA";
 import { semanasDe } from "@/lib/weeks";
+import { ReportesJunta, contarReportes } from "./reportes";
+import { getLibros } from "@/lib/api";
 
 /**
  * Presentación a la Junta.
@@ -168,6 +170,11 @@ export default function JuntaPage() {
   const sel = useMemo(() => [presenta, comp1, comp2], [presenta, comp1, comp2]);
   const fijar = useMemo(() => [setPresenta, setComp1, setComp2], [setPresenta, setComp1, setComp2]);
   const [seccion, setSeccion] = useState<SeccionId>("resumen");
+  // Tab de reportes (owner, 2026-11-28): los informes colgados en la carpeta
+  // JUNTA de Mis libros. No es una lámina: no entra en «Ver todo» ni en el PDF.
+  const [verReportes, setVerReportes] = useState(false);
+  const [nReportes, setNReportes] = useState<number | null>(null);
+  useEffect(() => { getLibros().then(ls => setNReportes(contarReportes(ls))).catch(() => setNReportes(null)); }, []);
   const [documento, setDocumento] = useState(false);
   const [cols, setCols] = useState<Record<string, PLColumn>>({});
   // Mensual de TODAS las versiones: el comparativo por trimestre lo necesita.
@@ -302,8 +309,16 @@ export default function JuntaPage() {
   });
 
   return (
-    <div className="print-dashboard pag pag-media" style={{ padding: "24px 28px 60px" }}>
+    <div className="print-dashboard pag pag-media" style={{ padding: "24px 28px 60px", position: "relative" }}>
       <IrA esc={presenta} />
+      <div className="no-print" style={{ position: "absolute", top: 96, right: 28 }}>
+        <button onClick={() => { setVerReportes(true); setDocumento(false); }}
+          title={t("rep_pregunta")}
+          style={{ ...btn(verReportes), padding: "10px 16px", fontSize: 13, display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 2 }}>
+          <span>📁 {t("rep_titulo")}</span>
+          {nReportes !== null && <span style={{ fontSize: 11, fontWeight: 600, opacity: 0.8 }}>{t("rep_n", { n: nReportes })}</span>}
+        </button>
+      </div>
       <div style={{ textAlign: "center", marginBottom: 6 }}>
         <h1 style={{ fontSize: 30, fontWeight: 800, margin: 0, letterSpacing: -0.5 }}>
           <span style={{ color: "var(--text-primary)" }}>{t("titleLead")} </span>
@@ -340,7 +355,7 @@ export default function JuntaPage() {
           ))}
         </div>
         <div style={{ display: "flex", gap: 10, justifyContent: "center", marginTop: 14 }}>
-          <button onClick={() => setDocumento(d => !d)} style={btn(documento)}
+          <button onClick={() => { setDocumento(d => !d); setVerReportes(false); }} style={btn(documento)}
             title={t("docHint")}>
             {documento ? `📑 ${t("bySection")}` : `📄 ${t("viewAll")}`}
           </button>
@@ -364,11 +379,15 @@ export default function JuntaPage() {
       {!documento && (
         <div className="no-print" style={{ display: "flex", gap: 6, justifyContent: "center", flexWrap: "wrap", marginBottom: 18 }}>
           {SECCIONES.map(s => (
-            <button key={s.id} onClick={() => setSeccion(s.id)} title={t(`sec_${s.id}_pregunta`)}
-              style={{ ...btn(seccion === s.id), fontSize: 11.5, padding: "6px 11px" }}>
+            <button key={s.id} onClick={() => { setSeccion(s.id); setVerReportes(false); }} title={t(`sec_${s.id}_pregunta`)}
+              style={{ ...btn(!verReportes && seccion === s.id), fontSize: 11.5, padding: "6px 11px" }}>
               {t(`sec_${s.id}_titulo`)}
             </button>
           ))}
+          <button onClick={() => setVerReportes(true)} title={t("rep_pregunta")}
+            style={{ ...btn(verReportes), fontSize: 11.5, padding: "6px 11px", borderStyle: verReportes ? "solid" : "dashed" }}>
+            📁 {t("rep_tab")}
+          </button>
         </div>
       )}
 
@@ -380,7 +399,17 @@ export default function JuntaPage() {
         </div>
       )}
 
-      {!loading && !!orden.length && visibles.map((s, i) => (
+      {verReportes && !documento && (
+        <section style={{ marginBottom: 34 }}>
+          <div style={{ borderBottom: `2px solid ${GOLD}`, paddingBottom: 6, marginBottom: 14 }}>
+            <h2 style={{ fontSize: 19, fontWeight: 800, margin: 0, color: "var(--text-primary)" }}>{t("rep_titulo")}</h2>
+            <div style={{ fontSize: 12.5, color: "var(--text-secondary)", marginTop: 3 }}>{t("rep_pregunta")}</div>
+          </div>
+          <ReportesJunta onCambio={setNReportes} />
+        </section>
+      )}
+
+      {!verReportes && !loading && !!orden.length && visibles.map((s, i) => (
         <section key={s.id} style={{ marginBottom: 34, ...(documento && i > 0 ? { breakBefore: "page" } : {}) }}>
           <div style={{ borderBottom: `2px solid ${GOLD}`, paddingBottom: 6, marginBottom: 14 }}>
             <h2 style={{ fontSize: 19, fontWeight: 800, margin: 0, color: "var(--text-primary)" }}>{t(`sec_${s.id}_titulo`)}</h2>

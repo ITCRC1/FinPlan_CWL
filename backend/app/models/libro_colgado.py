@@ -41,6 +41,10 @@ CARPETAS: dict[str, str] = {
     "CIERRE": "Cierre de mes",
     "BUDGET": "Budget",
     "FORECAST": "Forecast",
+    # Owner, 2026-11-28, en la Presentación a la Junta: «abres un tab de reportes…
+    # y cuelgas todo el análisis y los reportes que estamos corriendo». Es el
+    # mismo repositorio: lo que se cuelga en Junta también se ve en Mis libros.
+    "JUNTA": "Junta",
     "OTROS": "Otros",
 }
 #: Dónde cae un libro que no dice carpeta, y dónde quedaron los ya subidos.

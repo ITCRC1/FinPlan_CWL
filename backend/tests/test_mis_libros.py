@@ -187,12 +187,13 @@ async def test_el_titulo_sigue_siendo_la_llave_entre_carpetas(api):
 
 
 @pytest.mark.asyncio
-async def test_las_cuatro_carpetas_salen_siempre_aunque_esten_vacias(api):
+async def test_las_carpetas_salen_siempre_aunque_esten_vacias(api):
+    # JUNTA: 2026-11-28, los reportes que se cuelgan en la Presentación a la Junta.
     await api.subir_libro("Uno", "", _Archivo("u.xlsx", _xlsx(b"u")), ADMIN, "CIERRE")
     cs = await api.listar_carpetas()
-    assert [c["clave"] for c in cs] == ["CIERRE", "BUDGET", "FORECAST", "OTROS"]
+    assert [c["clave"] for c in cs] == ["CIERRE", "BUDGET", "FORECAST", "JUNTA", "OTROS"]
     assert {c["clave"]: c["libros"] for c in cs} == {
-        "CIERRE": 1, "BUDGET": 0, "FORECAST": 0, "OTROS": 0}
+        "CIERRE": 1, "BUDGET": 0, "FORECAST": 0, "JUNTA": 0, "OTROS": 0}
 
 
 @pytest.mark.asyncio
