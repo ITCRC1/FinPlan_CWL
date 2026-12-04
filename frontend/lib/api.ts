@@ -1599,15 +1599,35 @@ export type RevenueBulkRow = { line: string } & Record<MonthKey, number>;
 export async function saveRevenueCheckbook(
   scenarioId: string,
   rows: RevenueBulkRow[],
-): Promise<{ saved: number; scenario_id: string }> {
+): Promise<{ saved: number; scenario_id: string; total_antes?: number; total_despues?: number; mueve_el_pl?: boolean }> {
   return api.put(`/scenarios/${scenarioId}/revenue/checkbook/bulk/`, rows);
 }
 
 export async function setRevenueSource(
   scenarioId: string,
   source: RevenueSource,
-): Promise<{ updated: boolean; revenue_source: RevenueSource }> {
+): Promise<{ updated: boolean; revenue_source: RevenueSource; total_antes?: number; total_despues?: number }> {
   return api.patch(`/scenarios/${scenarioId}/revenue/source/`, { revenue_source: source });
+}
+
+/** Cuánto se movería el ingreso del año si la versión cambia de fuente. No escribe.
+ *  Owner, 2026-12-03: el cambio de drivers a checkbook bajó $208.052 sin aviso. */
+export interface ImpactoFuente {
+  fuente_actual: RevenueSource; fuente_nueva: RevenueSource;
+  total_actual: number; total_nuevo: number; diferencia: number;
+  por_linea: { linea: string; actual: number; nuevo: number; diferencia: number }[];
+}
+export async function getRevenueSourceImpact(scenarioId: string, a: RevenueSource): Promise<ImpactoFuente> {
+  return api.get<ImpactoFuente>(`/scenarios/${scenarioId}/revenue/source/impacto/?a=${a}`);
+}
+
+/** Quién movió el ingreso de la versión, cuándo y cuánto (lo más nuevo primero). */
+export interface CambioIngreso {
+  cuando: string | null; quien: string; accion: "fuente" | "checkbook" | "push" | "fuente_conector" | string;
+  antes: string; despues: string; total_antes: number; total_despues: number; diferencia: number; detalle: string;
+}
+export async function getRevenueChanges(scenarioId: string, limite = 30): Promise<CambioIngreso[]> {
+  return api.get<CambioIngreso[]>(`/scenarios/${scenarioId}/revenue/cambios/?limite=${limite}`);
 }
 
 // ── Parámetros de planilla por escenario (CCSS, aguinaldo) ────────────────────

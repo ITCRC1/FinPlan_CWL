@@ -15,6 +15,7 @@ import { HOTEL_ID } from "@/lib/hotel";
 import { bajarCuadros, type Cuadro, type ColumnaCuadro, type FilaCuadro } from "@/lib/exportCuadro";
 import {
   getScenarios, getRevenueCheckbook, saveRevenueCheckbook, setRevenueSource,
+  getRevenueSourceImpact, getRevenueChanges, type CambioIngreso,
   getRoomTypes, getOccupancyPct, getRackRates, getChannelsConfig,
   getDriverRatesSeed, getPackageDriverRates, getPaxGrid, getNetRates,
   getScenarioDriverRates, saveScenarioDriverRates,
@@ -128,6 +129,17 @@ function fmtUsd(v: string | number): string {
 function rowTotal(r: RevenueCheckbookRow): number {
   return MONTH_KEYS.reduce((s, mk) => s + num(r[mk]), 0);
 }
+function totalDe(filas: RevenueCheckbookRow[]): number {
+  return filas.reduce((s, r) => s + rowTotal(r), 0);
+}
+/** $6,764,610 — para los avisos, sin centavos. */
+function usd(n: number): string {
+  return "$" + Math.round(n).toLocaleString("en-US");
+}
+/** +$11,431 / −$208,052 */
+function usdSigno(n: number): string {
+  return (n < 0 ? "−" : "+") + usd(Math.abs(n));
+}
 
 const btnStyle = (enabled: boolean): React.CSSProperties => ({
   padding: "7px 16px", fontSize: 13, borderRadius: 5, fontWeight: 600,
@@ -150,6 +162,10 @@ export default function RevenueCheckbookPage() {
   const [saving, setSaving] = useState(false);
   const [recalc, setRecalc] = useState(false);
   const [dirty, setDirty] = useState(false);
+  // El total del año del checkbook como está GUARDADO, para avisar cuánto
+  // mueve un guardado cuando la versión lee el checkbook (owner, 2026-12-03).
+  const [totalGuardado, setTotalGuardado] = useState(0);
+  const [cambios, setCambios] = useState<CambioIngreso[]>([]);
   const [msg, setMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [rates, setRates] = useState<DriverRatesUI>(SIN_TARIFAS);
@@ -309,6 +325,8 @@ export default function RevenueCheckbookPage() {
       const netRates = await getNetRates(sid).catch(() => null);
       setRows(cb.lines.map(l => ({ ...l, ...Object.fromEntries(MONTH_KEYS.map(mk => [mk, money2(l[mk])])) })));
       setSource(cb.source);
+      setTotalGuardado(totalDe(cb.lines));
+      getRevenueChanges(sid).then(setCambios).catch(() => setCambios([]));
 
       // KPIs de Rooms desde los drivers (mismo calculo que Total Revenue)
       const year = occ.year;
@@ -411,8 +429,17 @@ export default function RevenueCheckbookPage() {
     });
   }
 
-  async function handleSave() {
-    if (!scenarioId) return;
+  async function handleSave(): Promise<boolean> {
+    if (!scenarioId) return false;
+    // ⚠️ Owner, 2026-12-03: el checkbook se guardó con el colchón del 7 % y el
+    // ingreso del año bajó $208.052 sin que nadie lo viera venir. Si la versión
+    // LEE el checkbook, guardar mueve el P&L: se dice cuánto antes de hacerlo.
+    const totalNuevo = totalDe(rows);
+    const dif = totalNuevo - totalGuardado;
+    if (source === "checkbook" && Math.abs(dif) >= 1 &&
+        !window.confirm(t("confirmSave", { antes: usd(totalGuardado), despues: usd(totalNuevo), dif: usdSigno(dif) }))) {
+      return false;
+    }
     setSaving(true); setMsg(null); setError(null);
     try {
       const payload: RevenueBulkRow[] = rows.map(r => ({
@@ -421,19 +448,38 @@ export default function RevenueCheckbookPage() {
       }));
       const res = await saveRevenueCheckbook(scenarioId, payload);
       setDirty(false);
+      setTotalGuardado(totalNuevo);
+      getRevenueChanges(scenarioId).then(setCambios).catch(() => {});
       setMsg(t("savedN", { n: res.saved }));
+      return true;
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : t("errorSaving"));
+      return false;
     } finally {
       setSaving(false);
     }
   }
 
+  // Owner, 2026-12-03: con un clic la versión pasó de drivers a checkbook y el
+  // ingreso del año bajó $208.052. Ahora, antes de cambiar, se pregunta cuánto
+  // mueve, línea por línea; y el botón se pone solo DESPUÉS de que el servidor
+  // aceptó (si no es admin y mueve plata, el servidor lo rechaza).
   async function toggleSource(next: RevenueSource) {
     if (!scenarioId || next === source) return;
-    setSource(next);
+    setMsg(null); setError(null);
     try {
+      const imp = await getRevenueSourceImpact(scenarioId, next);
+      const lineas = imp.por_linea
+        .slice().sort((a, b) => Math.abs(b.diferencia) - Math.abs(a.diferencia)).slice(0, 8)
+        .map(l => `  ${l.linea}: ${usdSigno(l.diferencia)}`).join("\n");
+      const texto = t("confirmSource", {
+        destino: next === "drivers" ? t("optDrivers") : t("optCheckbook"),
+        antes: usd(imp.total_actual), despues: usd(imp.total_nuevo), dif: usdSigno(imp.diferencia),
+      }) + (lineas ? "\n\n" + lineas : "");
+      if (!window.confirm(texto)) return;
       await setRevenueSource(scenarioId, next);
+      setSource(next);
+      getRevenueChanges(scenarioId).then(setCambios).catch(() => {});
       setMsg(next === "checkbook" ? t("sourceCheckbookMsg") : t("sourceDriversMsg"));
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : tc("error"));
@@ -444,7 +490,7 @@ export default function RevenueCheckbookPage() {
     if (!scenarioId) return;
     setRecalc(true); setMsg(null);
     try {
-      if (dirty) await handleSave();
+      if (dirty && !(await handleSave())) return;
       const aviso = await recalcularYContar(scenarioId, t("plRecalculated"));
       setMsg(aviso);
     } catch (e: unknown) {
@@ -942,6 +988,53 @@ export default function RevenueCheckbookPage() {
         </div>
         </>
       )}
+
+      {/* Quién movió el ingreso de esta versión, cuándo y cuánto. Owner,
+        * 2026-12-03: «como me garantizo que no se repita». */}
+      <details style={{ marginTop: 18 }} open={cambios.length > 0 && cambios.length <= 5}>
+        <summary style={{ cursor: "pointer", fontSize: 13, color: "var(--text-secondary)" }}>
+          {t("historyTitle", { n: cambios.length })}
+        </summary>
+        {cambios.length === 0 ? (
+          <p style={{ fontSize: 12, color: "var(--text-disabled)", margin: "8px 0" }}>{t("historyEmpty")}</p>
+        ) : (
+          <div className="fin-scroll-x" style={{ marginTop: 8 }}>
+            <table className="fin-table" style={{ fontSize: 12 }}>
+              <thead>
+                <tr>
+                  <th style={{ textAlign: "left" }}>{t("histWhen")}</th>
+                  <th style={{ textAlign: "left" }}>{t("histWho")}</th>
+                  <th style={{ textAlign: "left" }}>{t("histWhat")}</th>
+                  <th style={{ textAlign: "right" }}>{t("histBefore")}</th>
+                  <th style={{ textAlign: "right" }}>{t("histAfter")}</th>
+                  <th style={{ textAlign: "right" }}>{t("histDiff")}</th>
+                  <th style={{ textAlign: "left" }}>{t("histDetail")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {cambios.map((c, i) => (
+                  <tr key={i}>
+                    <td className="mono">{c.cuando ? new Date(c.cuando).toLocaleString() : "—"}</td>
+                    <td>{c.quien || "—"}</td>
+                    <td>
+                      {c.accion === "fuente" || c.accion === "fuente_conector"
+                        ? t("histSource", { antes: c.antes, despues: c.despues }) + (c.accion === "fuente_conector" ? " (Claude)" : "")
+                        : c.accion === "push" ? t("histPush") : t("histSave")}
+                    </td>
+                    <td className="mono" style={{ textAlign: "right" }}>{usd(c.total_antes)}</td>
+                    <td className="mono" style={{ textAlign: "right" }}>{usd(c.total_despues)}</td>
+                    <td className="mono" style={{ textAlign: "right",
+                        color: c.diferencia < 0 ? "var(--negative)" : c.diferencia > 0 ? "var(--positive)" : undefined }}>
+                      {Math.abs(c.diferencia) < 1 ? "—" : usdSigno(c.diferencia)}
+                    </td>
+                    <td style={{ color: "var(--text-secondary)", maxWidth: 420 }}>{c.detalle}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </details>
     </div>
   );
 }

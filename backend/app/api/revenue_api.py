@@ -39,6 +39,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.errores import ErrorApi
 from app.hotel_actual import HOTEL_ID
 from app.api._candado import candado
+from app.api._cambios_de_ingreso import ingreso_por_fuente, detalle_por_linea, registrar as registrar_cambio_ingreso
+from app.auth import get_current_user
+from app.models.cambio_ingreso import CambioIngreso
 from app.api._ingreso_de_driver import persistir_ingreso_de_driver
 from app.api._llega_al_pl import llega_al_pl, modo_ingresos
 from app.db import get_db
@@ -3982,6 +3985,7 @@ async def bulk_replace_revenue_checkbook(
     scenario_id: str,
     rows: list[RevenueCheckbookRow],
     db: AsyncSession = Depends(get_db),
+    user=Depends(get_current_user),
 ):
     """Replace all RevenueEntry rows for a scenario with the posted lines.
 
@@ -3999,6 +4003,30 @@ async def bulk_replace_revenue_checkbook(
     if bad:
         raise ErrorApi(422, "revenue.lineas_invalidas", lineas=sorted(set(bad)))
 
+    # Owner, 2026-12-03: el checkbook se guardó con el colchón del 7 % y el P&L
+    # bajó $208.052 sin rastro. Antes de reemplazar: el total por línea de lo
+    # que había y de lo que llega, para el registro y para el candado de abajo.
+    previas = (await db.execute(select(RevenueEntry).where(RevenueEntry.scenario_id == scenario_id))).scalars().all()
+    por_linea_antes: dict[str, Decimal] = {}
+    for e in previas:
+        por_linea_antes[e.line.upper()] = por_linea_antes.get(e.line.upper(), Decimal("0")) + sum(
+            (getattr(e, mk) or Decimal("0")) for mk in _MONTH_KEYS)
+    por_linea_despues: dict[str, Decimal] = {}
+    for r in rows:
+        por_linea_despues[r.line.upper()] = por_linea_despues.get(r.line.upper(), Decimal("0")) + sum(
+            Decimal(str(getattr(r, mk) or 0)) for mk in _MONTH_KEYS)
+    total_antes = sum(por_linea_antes.values(), Decimal("0"))
+    total_despues = sum(por_linea_despues.values(), Decimal("0"))
+    cambia = any(abs(por_linea_despues.get(k, Decimal("0")) - por_linea_antes.get(k, Decimal("0"))) >= Decimal("0.01")
+                 for k in set(por_linea_antes) | set(por_linea_despues))
+    lee_checkbook = getattr(scenario, "revenue_source", "drivers") == "checkbook"
+    # ⚠️ Si la versión LEE el checkbook, guardarlo mueve el P&L: solo admin.
+    # En modo drivers el checkbook es un espejo que el recálculo reescribe.
+    if cambia and lee_checkbook and getattr(user, "role", "") != "admin":
+        raise HTTPException(status_code=403, detail=(
+            "Esta versión toma el ingreso del checkbook: guardarlo cambia el P&L "
+            f"(${total_antes:,.0f} → ${total_despues:,.0f}). Solo un administrador puede hacerlo."))
+
     await db.execute(_delete(RevenueEntry).where(RevenueEntry.scenario_id == scenario_id))
     await db.flush()
     for r in rows:
@@ -4008,13 +4036,22 @@ async def bulk_replace_revenue_checkbook(
             line=r.line.upper(),
             **{mk: getattr(r, mk) for mk in _MONTH_KEYS},
         ))
+    if cambia:
+        registrar_cambio_ingreso(
+            db, scenario, getattr(user, "email", ""), "checkbook",
+            scenario.revenue_source, scenario.revenue_source, total_antes, total_despues,
+            ("mueve el P&L · " if lee_checkbook else "espejo (la versión lee drivers) · ")
+            + detalle_por_linea(por_linea_antes, por_linea_despues))
     await db.commit()
-    return {"saved": len(rows), "scenario_id": scenario_id}
+    return {"saved": len(rows), "scenario_id": scenario_id,
+            "total_antes": round(float(total_antes), 2), "total_despues": round(float(total_despues), 2),
+            "mueve_el_pl": lee_checkbook and cambia}
 
 
 @router.post("/scenarios/{scenario_id}/revenue/push-to-checkbook/")
 async def push_revenue_to_checkbook(
     scenario_id: str, dry_run: bool = Query(False), db: AsyncSession = Depends(get_db),
+    user=Depends(get_current_user),
 ):
     """Pasa el ingreso calculado (tarifas × ocupación × canales) al **checkbook de
     ingresos**, que es de donde el P&L toma el ingreso.
@@ -4033,6 +4070,10 @@ async def push_revenue_to_checkbook(
             scenario.assert_editable()
         except Exception as e:
             raise HTTPException(status_code=409, detail=str(e))
+        if getattr(user, "role", "") != "admin":
+            raise HTTPException(status_code=403, detail=(
+                "Pasar el ingreso calculado al checkbook reescribe el ingreso de la versión: "
+                "solo un administrador puede hacerlo (la vista previa sí está abierta)."))
 
     # Resincronizar net_rate = rack × factor neto ANTES de calcular. Las tarifas
     # guardadas antes del arreglo conservan un net_rate viejo, y el motor calcula el
@@ -4124,6 +4165,14 @@ async def push_revenue_to_checkbook(
     if dry_run:
         await db.rollback()      # deshace el resync en memoria: no escribe nada
     else:
+        antes_t = sum(Decimal(str(d["antes"])) for d in detalle)
+        despues_t = sum(Decimal(str(d["despues"])) for d in detalle)
+        if abs(despues_t - antes_t) >= Decimal("0.01"):
+            registrar_cambio_ingreso(
+                db, scenario, getattr(user, "email", ""), "push",
+                scenario.revenue_source, scenario.revenue_source, antes_t, despues_t,
+                detalle_por_linea({d["linea"]: Decimal(str(d["antes"])) for d in detalle},
+                                  {d["linea"]: Decimal(str(d["despues"])) for d in detalle}))
         await db.commit()
     return {
         "dry_run": dry_run, "scenario_id": scenario_id,
@@ -4140,13 +4189,53 @@ class RevenueSourceUpdate(BaseModel):
     revenue_source: str   # 'drivers' | 'checkbook'
 
 
+@router.get("/scenarios/{scenario_id}/revenue/source/impacto/")
+async def impacto_de_cambiar_fuente(
+    scenario_id: str,
+    a: str = Query(..., description="drivers | checkbook"),
+    db: AsyncSession = Depends(get_db),
+):
+    """Lo que pasaría con el ingreso del año si la versión cambia de fuente.
+
+    Owner, 2026-12-03: el cambio de drivers a checkbook se hizo con un clic y el
+    P&L bajó $208.052; la pantalla no decía nada. Esto es lo que se muestra
+    ANTES de confirmar. No escribe nada.
+    """
+    scenario = await _get_scenario_or_404(scenario_id, db)
+    destino = a.lower().strip()
+    if destino not in ("drivers", "checkbook"):
+        raise ErrorApi(422, "revenue.fuente_invalida")
+    actual = getattr(scenario, "revenue_source", "drivers")
+    total_a, lineas_a = await ingreso_por_fuente(db, scenario, actual)
+    total_n, lineas_n = await ingreso_por_fuente(db, scenario, destino)
+    return {
+        "scenario_id": scenario_id, "fuente_actual": actual, "fuente_nueva": destino,
+        "total_actual": round(float(total_a), 2), "total_nuevo": round(float(total_n), 2),
+        "diferencia": round(float(total_n - total_a), 2),
+        "por_linea": [{"linea": k, "actual": round(float(lineas_a.get(k, 0)), 2),
+                       "nuevo": round(float(lineas_n.get(k, 0)), 2),
+                       "diferencia": round(float(lineas_n.get(k, 0) - lineas_a.get(k, 0)), 2)}
+                      for k in sorted(set(lineas_a) | set(lineas_n))
+                      if abs(lineas_n.get(k, 0) - lineas_a.get(k, 0)) >= Decimal("0.01")],
+    }
+
+
 @router.patch("/scenarios/{scenario_id}/revenue/source/")
 async def set_revenue_source(
     scenario_id: str,
     payload: RevenueSourceUpdate,
     db: AsyncSession = Depends(get_db),
+    user=Depends(get_current_user),
 ):
-    """Toggle which revenue source feeds the P&L for this scenario."""
+    """Cambia de dónde toma el P&L el ingreso de la versión. Si el cambio mueve el
+    ingreso del año, **solo un administrador** puede hacerlo; cada cambio queda en
+    `cambios_de_ingreso` con quién, cuándo y el total del año antes y después.
+    (Una versión recién creada, sin ingreso en ninguna fuente, la cambia cualquiera:
+    la pantalla de Escenarios lo hace al crearla.)
+
+    Owner, 2026-12-03: el Budget 2027 Working pasó de drivers a checkbook y el
+    ingreso del año bajó $208.052 sin que nadie supiera quién ni cuándo.
+    """
     scenario = await _get_scenario_or_404(scenario_id, db)
     try:
         scenario.assert_editable()
@@ -4156,9 +4245,35 @@ async def set_revenue_source(
     src = payload.revenue_source.lower().strip()
     if src not in ("drivers", "checkbook"):
         raise ErrorApi(422, "revenue.fuente_invalida")
+    antes = getattr(scenario, "revenue_source", "drivers")
+    if src == antes:
+        return {"updated": False, "scenario_id": scenario_id, "revenue_source": src}
+    total_a, lineas_a = await ingreso_por_fuente(db, scenario, antes)
+    total_n, lineas_n = await ingreso_por_fuente(db, scenario, src)
+    if abs(total_n - total_a) >= Decimal("0.01") and getattr(user, "role", "") != "admin":
+        raise HTTPException(status_code=403, detail=(
+            f"Cambiar la fuente del ingreso mueve el año de ${total_a:,.0f} a ${total_n:,.0f}. "
+            "Solo un administrador puede hacerlo."))
     scenario.revenue_source = src
+    registrar_cambio_ingreso(db, scenario, getattr(user, "email", ""), "fuente", antes, src,
+                             total_a, total_n, detalle_por_linea(lineas_a, lineas_n))
     await db.commit()
-    return {"updated": True, "scenario_id": scenario_id, "revenue_source": src}
+    return {"updated": True, "scenario_id": scenario_id, "revenue_source": src,
+            "total_antes": round(float(total_a), 2), "total_despues": round(float(total_n), 2)}
+
+
+@router.get("/scenarios/{scenario_id}/revenue/cambios/")
+async def cambios_de_ingreso(scenario_id: str, limite: int = Query(30, ge=1, le=200),
+                             db: AsyncSession = Depends(get_db)):
+    """Quién movió el ingreso de la versión, cuándo y cuánto (lo más nuevo primero)."""
+    filas = (await db.execute(
+        select(CambioIngreso).where(CambioIngreso.scenario_id == scenario_id)
+        .order_by(CambioIngreso.cuando.desc()).limit(limite))).scalars().all()
+    return [{"cuando": f.cuando.isoformat() if f.cuando else None, "quien": f.quien, "accion": f.accion,
+             "antes": f.antes, "despues": f.despues, "total_antes": float(f.total_antes or 0),
+             "total_despues": float(f.total_despues or 0),
+             "diferencia": float((f.total_despues or 0) - (f.total_antes or 0)), "detalle": f.detalle}
+            for f in filas]
 
 
 # ─── Spa budget (capture-rate model) ──────────────────────────────────────────

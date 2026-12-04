@@ -2646,7 +2646,21 @@
     "keptManual": "Kept {n} typed cell(s) whose driver is zero.",
     "pkgOrigen": "Rates from the “{experiencia}” package ({noches} nights) · rack → net:",
     "pkgSinCasa": "No matching box, not used: {lista}. Renaming them to the service name reconnects them.",
-    "pkgUnidadRara": "“{inclusion}” is in {unidad} and the box expects {esperada}"
+    "pkgUnidadRara": "“{inclusion}” is in {unidad} and the box expects {esperada}",
+    "confirmSource": "Switch the revenue source to “{destino}”.\n\nFull-year revenue the P&L reads: {antes} → {despues} ({dif}).\n\nWho and when will be logged. Continue?",
+    "confirmSave": "This version takes revenue from the CHECKBOOK: saving changes the P&L full-year revenue.\n\n{antes} → {despues} ({dif})\n\nWho and when will be logged. Save?",
+    "historyTitle": "Revenue change history ({n})",
+    "historyEmpty": "No changes logged yet. Since Dec 3, 2026 every source switch and every save that moves revenue is logged here.",
+    "histWhen": "When",
+    "histWho": "Who",
+    "histWhat": "What",
+    "histBefore": "Year before",
+    "histAfter": "Year after",
+    "histDiff": "Difference",
+    "histDetail": "By line",
+    "histSource": "Source {antes} → {despues}",
+    "histPush": "Calculated revenue → checkbook",
+    "histSave": "Checkbook save"
   },
   "pax": {
     "title": "Pax (Guests) per Month",

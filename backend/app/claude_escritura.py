@@ -302,6 +302,14 @@ async def fuente_ingresos(args, usuario):
     async with get_session() as s:
         esc = await _editable(s, args)
         antes = esc.revenue_source
+        # Owner, 2026-12-03: cambiar la fuente movió $208.052 sin rastro. Desde
+        # Claude también queda registrado, con el total del año antes y después.
+        from app.api._cambios_de_ingreso import ingreso_por_fuente, detalle_por_linea, registrar
+        if fuente != antes:
+            total_a, lineas_a = await ingreso_por_fuente(s, esc, antes)
+            total_n, lineas_n = await ingreso_por_fuente(s, esc, fuente)
+            registrar(s, esc, getattr(usuario, "email", "") or str(usuario or ""), "fuente_conector",
+                      antes, fuente, total_a, total_n, detalle_por_linea(lineas_a, lineas_n))
         esc.revenue_source = fuente
         await s.commit()
         return {**_cab(esc), "fuente_antes": antes, "fuente_ahora": fuente}

@@ -25,6 +25,7 @@ from app.models.historical_kpi import HistoricalKpi
 from app.models.payroll_position import PayrollPosition, get_fte
 from app.models.payroll_concept_entry import PayrollConceptEntry
 from app.models.payroll_concepto_borrado import PayrollConceptoBorrado
+from app.models.cambio_ingreso import CambioIngreso
 from app.models.payroll_params import PayrollParams
 from app.models.cost_entry import CostEntry
 from app.models.opex_entry import OpexEntry
@@ -89,7 +90,7 @@ __all__ = [
     "ScenarioMaster",
     "SalesChannelConfig", "RateCard", "OccupancyBudget",
     "PackageConfig", "RevenueOther",
-    "RevenueEntry", "REVENUE_LINES", "REVENUE_LINE_LABELS", "ActualRoomStat", "ActualDeptFte", "OnTheBooksEntry", "OtbDailyOcc",
+    "RevenueEntry", "REVENUE_LINES", "REVENUE_LINE_LABELS", "CambioIngreso", "ActualRoomStat", "ActualDeptFte", "OnTheBooksEntry", "OtbDailyOcc",
     "ChannelMixEntry",
     "CountryMixEntry", "COUNTRY_METRICS",
     "OpsKpiEntry",

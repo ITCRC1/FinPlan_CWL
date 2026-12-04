@@ -91,6 +91,7 @@ NO_VIAJAN = {
     # BORRO en ESE escenario. Copiarlo haría que la versión nueva muestre borrados
     # que nunca le pasaron.
     "payroll_conceptos_borrados": "traza de borrados de planilla — es del escenario donde pasaron",
+    "cambios_de_ingreso": "registro de quién movió el ingreso — es historia de la versión donde pasó, no se copia",
 }
 
 

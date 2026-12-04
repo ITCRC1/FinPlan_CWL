@@ -2646,7 +2646,21 @@
     "keptManual": "Se respetaron {n} celda(s) digitadas cuyo driver está en cero.",
     "pkgOrigen": "Tarifas del paquete «{experiencia}» ({noches} noches) · rack → neto:",
     "pkgSinCasa": "Sin recuadro, no se usan: {lista}. Renombrarlas al nombre del servicio las vuelve a conectar.",
-    "pkgUnidadRara": "«{inclusion}» está en {unidad} y el recuadro espera {esperada}"
+    "pkgUnidadRara": "«{inclusion}» está en {unidad} y el recuadro espera {esperada}",
+    "confirmSource": "Cambiar la fuente del ingreso a «{destino}».\n\nIngreso del año que lee el P&L: {antes} → {despues} ({dif}).\n\nQueda registrado quién y cuándo. ¿Continuar?",
+    "confirmSave": "Esta versión toma el ingreso del CHECKBOOK: guardar cambia el ingreso del año del P&L.\n\n{antes} → {despues} ({dif})\n\nQueda registrado quién y cuándo. ¿Guardar?",
+    "historyTitle": "Historial de cambios del ingreso ({n})",
+    "historyEmpty": "Sin cambios registrados todavía. Desde el 3-dic-2026 cada cambio de fuente y cada guardado que mueve el ingreso queda aquí.",
+    "histWhen": "Cuándo",
+    "histWho": "Quién",
+    "histWhat": "Qué",
+    "histBefore": "Año antes",
+    "histAfter": "Año después",
+    "histDiff": "Diferencia",
+    "histDetail": "Por línea",
+    "histSource": "Fuente {antes} → {despues}",
+    "histPush": "Ingreso calculado → checkbook",
+    "histSave": "Guardado del checkbook"
   },
   "pax": {
     "title": "Pax (Huéspedes) por Mes",
