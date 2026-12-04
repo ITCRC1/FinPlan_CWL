@@ -77,10 +77,9 @@ export function ReportesJunta({ onCambio }: { onCambio?: (n: number) => void }) 
 
   const reportes = (libros ?? []).filter(l => l.carpeta === CARPETA)
     .sort((a, b) => a.titulo.localeCompare(b.titulo, "es"));
-  // `position: static`: el estilo global deja los encabezados pegajosos con
-  // top 44px; dentro del contenedor con scroll horizontal eso los bajaba 44px y
-  // tapaban la primera fila.
-  const th: React.CSSProperties = { position: "static", textAlign: "left", padding: "8px 10px", fontSize: 11, fontWeight: 700, textTransform: "uppercase",
+  // El contenedor de la tabla lleva `fin-scroll-x`: así el encabezado se pega a
+  // SU tope y no le tapa la primera fila (ver test_encabezado_no_tapa_la_primera_fila).
+  const th: React.CSSProperties = { textAlign: "left", padding: "8px 10px", fontSize: 11, fontWeight: 700, textTransform: "uppercase",
     letterSpacing: 0.3, color: "var(--text-secondary)", borderBottom: "1px solid var(--border-medium)" };
   const td: React.CSSProperties = { padding: "9px 10px", fontSize: 12.5, borderBottom: "1px solid var(--border-subtle, var(--border-medium))", verticalAlign: "top" };
   const boton = (color: string): React.CSSProperties => ({
@@ -98,7 +97,7 @@ export function ReportesJunta({ onCambio }: { onCambio?: (n: number) => void }) 
         <div style={{ color: "var(--text-secondary)", padding: "18px 0" }}>{t("rep_vacio")}</div>
       )}
       {!!reportes.length && (
-        <div style={{ overflowX: "auto" }}>
+        <div className="fin-scroll-x">
           <table style={{ width: "100%", borderCollapse: "collapse" }}>
             <thead><tr>
               <th style={th}>{t("rep_col_titulo")}</th><th style={th}>{t("rep_col_archivo")}</th>

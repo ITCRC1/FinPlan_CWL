@@ -1752,6 +1752,69 @@ async def sincronizar_ingreso_al_checkbook(
     return escritas
 
 
+async def recalcular_costos_con_driver(
+    session, scenario, revenue_results, cerrados: set[int] | None = None,
+) -> int:
+    """Rehace el costo de ventas con driver con el ingreso de ESTE recálculo.
+
+    ## El agujero que esto cierra
+
+    Owner, 2026-12-03, después de subir la ocupación de mayo a agosto: el P&L
+    mostraba los meses en positivo, pero el **costo de ventas no se había
+    movido** — $765.961 con $416.000 más de ingreso. Food (5101, 30 % del
+    ingreso de comida) seguía en $17.992 en mayo cuando correspondían $22.131;
+    Beverage (5150) y el costo de tours y traslados por huésped (5350/5351),
+    igual. Las ganancias de esos meses eran, en parte, costo que faltaba.
+
+    La función que calcula estas líneas (`cost_calculator.recalculate_cost_entries`)
+    existía y su propio docstring decía «Called from recalculate_scenario() as
+    step 4»: **no era cierto**. Solo la llamaba el botón «Recalcular» de la
+    pantalla de costos, así que el costo quedaba en la foto de la última vez que
+    alguien entró ahí. El mismo modo de falla que el checkbook de ingresos (ver
+    `sincronizar_ingreso_al_checkbook`): un botón que depende de que alguien se
+    acuerde.
+
+    ## Reglas
+
+    - Solo las líneas `DRIVER`. Las `MANUAL` son montos tipeados y no se tocan.
+    - Los meses cerrados no se tocan, igual que el resto del recálculo.
+    - El ingreso, las noches y los huéspedes son los mismos que lee el P&L
+      (`load_revenue_results` respeta `revenue_source`), así que el costo y su
+      ingreso de referencia no pueden contradecirse.
+    - La base del driver FTE sale de la misma función que usa la pantalla de
+      costos (para la cafetería, solo los departamentos que comen).
+
+    Devuelve cuántas líneas cambiaron en algún mes.
+    """
+    from app.engine.cost_calculator import recalculate_cost_entries
+
+    entries = list((await session.execute(
+        select(CostEntry).where(
+            CostEntry.scenario_id == scenario.id,
+            CostEntry.calc_mode == "DRIVER",
+        ))).scalars().all())
+    if not entries:
+        return 0
+
+    from app.api.costs_api import _fte_por_mes   # import tardío: costs_api importa este módulo
+    fte_por_mes = await _fte_por_mes(session, scenario.id, entries)
+
+    antes = {id(e): [e.get_month(m) or ZERO for m in range(1, 13)] for e in entries}
+    for m in range(1, 13):
+        if cerrados and m in cerrados:
+            continue
+        rev = (revenue_results or {}).get(m)
+        recalculate_cost_entries(
+            entries=entries, month=m, rev=rev,
+            rooms_occupied=rev.rooms_occupied if rev else None,
+            guests=rev.guests if rev else None,
+            rooms_available=rev.rooms_available if rev else None,
+            fte=fte_por_mes.get(m),
+        )
+    return sum(1 for e in entries
+               if [e.get_month(m) or ZERO for m in range(1, 13)] != antes[id(e)])
+
+
 async def sincronizar_noches(session, scenario, revenue_results,
                              cerrados: set[int] | None = None) -> int:
     """Baja las NOCHES al mismo tiempo que la plata.
@@ -1895,12 +1958,6 @@ async def recalculate_scenario(session, scenario_id: str) -> dict:
                            f"reexpresaron con el tipo de cambio de cada mes."))
     await session.flush()
 
-    payroll_updated = await _recalc_payroll(session, scenario, avisos, cerrados)
-    await session.flush()
-
-    alloc_entries = await _recalc_allocations(session, scenario, avisos, cerrados)
-    await session.flush()
-
     # Las tarifas del paquete bajan al motor ANTES de calcular el ingreso: es lo
     # que `calculate_revenue` lee de `package_configs`.
     #
@@ -1916,7 +1973,28 @@ async def recalculate_scenario(session, scenario_id: str) -> dict:
             + ", ".join(_describir_tarifa(m) for m in tarifas_movidas) + "."))
     await session.flush()
 
+    # El ingreso se calcula ANTES de planilla y repartos: no depende de ninguno
+    # de los dos, y el costo de ventas con driver sí depende de él (abajo).
     revenue_results = await load_revenue_results(session, scenario)
+
+    # Costo de ventas con driver (% del ingreso, por huésped, por noche, por
+    # FTE) rehecho con ESE ingreso, antes de los repartos: el costo de comida
+    # del personal (0220) entra al pote de la cafetería. Ver
+    # `recalcular_costos_con_driver`.
+    costos_movidos = await recalcular_costos_con_driver(
+        session, scenario, revenue_results, cerrados)
+    if costos_movidos:
+        avisos.append(Nota(
+            f"Costo de ventas con driver recalculado: {costos_movidos} línea(s). "
+            f"Sigue al ingreso, a los huéspedes y a las noches de este recálculo."))
+    await session.flush()
+
+    payroll_updated = await _recalc_payroll(session, scenario, avisos, cerrados)
+    await session.flush()
+
+    alloc_entries = await _recalc_allocations(session, scenario, avisos, cerrados)
+    await session.flush()
+
     # El ingreso derivado baja al sub-mayor en el MISMO recálculo que lo calcula.
     # Ver `sincronizar_ingreso_al_checkbook`: sin esto el checkbook queda siendo
     # una foto de la última vez que alguien apretó un botón a mano.
