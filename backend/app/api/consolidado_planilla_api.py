@@ -153,6 +153,26 @@ def filas_opex(entradas, nombres_dept: dict[str, str]) -> list[dict]:
     return out
 
 
+def filas_nonop(entradas) -> list[dict]:
+    """El checkbook de Gastos de la Propiedad (clase 8): línea del P&L × detalle × mes, en USD.
+
+    Owner, 2026-12-05 (Hotel Consolidation): «tiene que haber el checkbook de gastos de la
+    propiedad». Son las mismas líneas que siembran el P&L debajo del GOP (Rent, Seguro, Capital,
+    Depreciación…). Management fees e impuesto de renta NO están: el motor los calcula.
+    """
+    out = []
+    for e in entradas:
+        meses = [round(float(e.get_month(m) or 0), 2) for m in range(1, 13)]
+        out.append({
+            "linea": e.report_line_code or "", "cuenta": e.account_code or "",
+            "nombre": e.account_name or "", "detalle": e.detail_code or "",
+            "detalle_desc": e.detail_desc or "",
+            "meses": meses, "anual": round(sum(meses), 2),
+        })
+    out.sort(key=lambda r: (r["linea"], r["cuenta"], r["detalle"]))
+    return out
+
+
 def filas_costos(entradas, nombres_dept: dict[str, str]) -> list[dict]:
     """El checkbook de costo de ventas (clase 5): depto × cuenta × mes, en USD.
 
@@ -241,6 +261,23 @@ async def consolidado_opex(
         nombres = dict((await session.execute(
             select(DepartmentCatalog.dept_code, DepartmentCatalog.dept_name))).all())
     return {**_cabecera(escenario, tipo), "lineas": filas_opex(entradas, nombres)}
+
+
+@router.get("/consolidado/nonop/")
+async def consolidado_nonop(
+    year: int = Query(..., ge=2000, le=2100),
+    tipo: str = Query("BUDGET", description="BUDGET · FORECAST · ACTUAL"),
+    version: str | None = Query(None, description="Versión exacta; por defecto ★ Current (forecast) o el real"),
+    quien: str = Depends(lector_del_consolidado),
+):
+    """Checkbook de Gastos de la Propiedad (debajo del GOP): línea × detalle × mes, en USD. Solo lectura."""
+    from app.models.nonop_entry import NonOpEntry
+
+    async with get_session() as session:
+        escenario = await _escenario(session, year, tipo, version)
+        entradas = (await session.execute(
+            select(NonOpEntry).where(NonOpEntry.scenario_id == escenario.id))).scalars().all()
+    return {**_cabecera(escenario, tipo), "lineas": filas_nonop(entradas)}
 
 
 @router.get("/consolidado/costos/")
