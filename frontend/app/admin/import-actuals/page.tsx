@@ -730,6 +730,18 @@ export default function ImportActualsPage() {
 
           {divergencias.map(d => <SenalDeDivergencia key={d.scenario_id} d={d} />)}
 
+          {/* El detalle de un depto de reparto que no cuadraba con su salida se
+              limpió. Si era plata real, la salida quedó sola y el overhead
+              cambió: hay que decirlo, no dejarlo pasar en silencio. */}
+          {result.blocks.flatMap(b => b.allocation_limpiado ?? []).length > 0 && (
+            <div style={{ fontSize: 12, color: "var(--accent-amber, #856404)", marginTop: 10 }}>
+              {t("allocationCleaned", {
+                lista: result.blocks.flatMap(b => b.allocation_limpiado ?? [])
+                  .map(x => `${x.dept_code} ${MESES[x.month - 1]} US$${fmt(x.amount)}`).join(" · "),
+              })}
+            </div>
+          )}
+
           {result.blocks.some(b => b.unmapped_depts.length > 0) && (
             <div style={{ fontSize: 12, color: "var(--accent-amber, #856404)", marginTop: 10 }}>
               {t("unmappedDepts", { lista: result.blocks.flatMap(b => b.unmapped_depts).filter((v, i, a) => a.indexOf(v) === i).join(", ") })}

@@ -558,6 +558,80 @@ def es_contrapartida_de_allocation(account_code, account_name) -> bool:
             and "distribu" in str(account_name or "").lower())
 
 
+TOLERANCIA_BLOQUE = Decimal("0.05")
+
+
+def _mes_de(fila, m: int):
+    """El monto del mes `m` de una fila del mayor, sea `ActualEntry` o dict."""
+    if hasattr(fila, "get_month"):
+        return fila.get_month(m)
+    return fila.get(("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug",
+                     "sep", "oct", "nov", "dec")[m - 1])
+
+
+def _campo(fila, nombre: str):
+    return getattr(fila, nombre, None) if not isinstance(fila, dict) else fila.get(nombre)
+
+
+def bloques_de_allocation_que_sobreviven(filas, tocados, trae_contrapartida=None,
+                                         en_overhead: bool = False) -> set[tuple[str, int]]:
+    """`{(departamento, mes)}` donde el detalle de Cafeteria/Lavanderia SOBREVIVE a la carga.
+
+    El detalle de un departamento de reparto —las clases que el archivo no puede
+    traer (`excluida_del_archivo`) mas su contrapartida «Distribucion»— es UN
+    bloque: o se queda entero o se va entero. Nunca la mitad.
+
+    ## Lo que paso
+
+    Owner, 2026-12-08: el reporte de Cafeteria del Forecast 2026 decia $98.314 y
+    eran $181.861. Enero a octubre salen del ACTUAL, y el ACTUAL solo tenia el
+    detalle de 0220 de enero a mayo. Se cargo junio-octubre a mano (costo,
+    planilla, opex y salida, neto 0 cada mes) — y ahi quedo expuesto: al volver
+    a subir uno de esos meses, el escritor ponia en cero el costo (el archivo no
+    lo trae) y RESPETABA la salida (`es_contrapartida_de_allocation`). Media
+    contrapartida sin su costo es un credito suelto en el overhead: el GOP sube
+    en silencio por el reparto entero del mes, y el P&L sigue cuadrando consigo
+    mismo.
+
+    ## La regla
+
+    El detalle de (depto, mes) sobrevive si:
+      * hay detalle con monto en ese mes,
+      * su contrapartida tambien sobrevive (el archivo no trae una para ese
+        depto y ese mes — ver `contrapartidas_del_archivo`), y
+      * el bloque cuadra: detalle + contrapartida = 0 (± 5 centavos).
+
+    Si no cuadra, es residuo de una carga vieja —el caso de los US$62.315 de
+    overhead del Forecast de setiembre (ver `excluida_del_archivo`)— y se limpia
+    como siempre. En el Pre-Cierre (`en_overhead`) el archivo SI trae esas
+    clases, asi que manda el archivo y no se protege nada.
+    """
+    if en_overhead:
+        return set()
+    trae = trae_contrapartida or {}
+    tocados = set(tocados or [])
+    detalle: dict[tuple[str, int], Decimal] = {}
+    contra: dict[tuple[str, int], Decimal] = {}
+    for f in filas:
+        dept = str(_campo(f, "dept_code") or "")
+        if dept not in ALLOCATION_EXCLUDE:
+            continue
+        cuenta = _campo(f, "account_code")
+        es_detalle = excluida_del_archivo(dept, cuenta)
+        es_contra = es_contrapartida_de_allocation(cuenta, _campo(f, "account_name"))
+        if not (es_detalle or es_contra):
+            continue
+        for m in range(1, 13):
+            v = Decimal(str(_mes_de(f, m) or 0))
+            if not v:
+                continue
+            destino = detalle if es_detalle else contra
+            destino[(dept, m)] = destino.get((dept, m), Decimal("0")) + v
+    return {k for k, v in detalle.items()
+            if not (k[1] in trae.get(k[0], set()) and k[1] in tocados)
+            and abs(v + contra.get(k, Decimal("0"))) <= TOLERANCIA_BLOQUE}
+
+
 def contrapartidas_del_archivo(blk: dict) -> dict[str, set[int]]:
     """`{departamento: {meses}}` donde el ARCHIVO ya trae su contrapartida.
 

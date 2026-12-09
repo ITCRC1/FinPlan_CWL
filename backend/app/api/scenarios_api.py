@@ -107,6 +107,14 @@ def _excluida_del_archivo_sql(Model, en_overhead: bool):
     ])
 
 
+def _anotar_detalle_limpiado(registro: dict, fila, mes: int) -> None:
+    """Suma al registro el monto de detalle de reparto que la carga pone en cero."""
+    v = fila.get_month(mes)
+    if v:
+        k = (fila.dept_code, mes)
+        registro[k] = registro.get(k, Decimal("0")) + Decimal(str(v))
+
+
 async def _filas_que_sobreviven(db, target, merge: bool,
                                 meses_del_archivo: list[int],
                                 trae_contrapartida: dict[str, set[int]] | None = None,
@@ -148,15 +156,22 @@ async def _filas_que_sobreviven(db, target, merge: bool,
     una para ESE departamento y ESE mes. Los meses en que el mayor no la
     postea —enero a julio— no se mueven.
     """
-    from app.importers.gl_detail_importer import es_contrapartida_de_allocation
+    from app.importers.gl_detail_importer import (
+        es_contrapartida_de_allocation, excluida_del_archivo,
+        bloques_de_allocation_que_sobreviven, allocation_en_overhead)
     trae = trae_contrapartida or {}
+    en_overhead = allocation_en_overhead(target)
     filas = (await db.execute(select(ActualEntry).where(
         ActualEntry.scenario_id == target.id))).scalars().all()
     tocados = set(meses_del_archivo or [])
+    # El detalle de Cafeteria/Lavanderia que cuadra con su contrapartida se
+    # queda con ella (el escritor hace lo mismo). Ver la funcion.
+    bloques = bloques_de_allocation_que_sobreviven(filas, tocados, trae, en_overhead)
     fuera: dict[int, list[dict]] = {}
     for e in filas:
         contrapartida = es_contrapartida_de_allocation(e.account_code, e.account_name)
-        if not merge and not contrapartida:
+        detalle = excluida_del_archivo(e.dept_code, e.account_code, en_overhead)
+        if not merge and not contrapartida and not detalle:
             continue
         # El archivo ya trae la contrapartida de este departamento: la vieja
         # deja de ser insustituible y se comporta como cualquier otra fila.
@@ -164,7 +179,10 @@ async def _filas_que_sobreviven(db, target, merge: bool,
         for m in range(1, 13):
             if contrapartida and m in cede and m in tocados:
                 continue
-            if merge and m in tocados and not contrapartida:
+            if detalle:
+                if (e.dept_code, m) not in bloques and (m in tocados or not merge):
+                    continue
+            elif merge and m in tocados and not contrapartida:
                 continue
             v = e.get_month(m)
             if v:
@@ -1755,7 +1773,7 @@ async def import_gl_detail(
     from app.importers.gl_detail_importer import (
         parse_gl_detail, filas_sin_cuenta, es_contrapartida_de_allocation,
         contrapartidas_del_archivo, excluida_del_archivo, ALLOC_EXCL_PAYROLL,
-        allocation_en_overhead)
+        allocation_en_overhead, bloques_de_allocation_que_sobreviven)
     from app.importers import verificacion as verificacion_mod
     data = await file.read()
 
@@ -2213,6 +2231,9 @@ async def import_gl_detail(
         # punto de venta. Sin él, los cuatro outlets se agregan en una sola fila
         # y la apertura se pierde en la carga. Vacío en todo lo que no sea A&B.
         ae_agg: dict[tuple, dict] = {}
+        # Detalle de reparto que esta carga pone en cero porque NO cuadraba con
+        # su contrapartida (residuo). Se devuelve para que la pantalla lo diga.
+        detalle_limpiado: dict[tuple[str, int], Decimal] = {}
         def _ae_add(dept_c, code_c, name_c, months_c, outlet_c="", fila_c=None):
             a = ae_agg.setdefault((dept_c, code_c, outlet_c or ""),
                                   {"name": name_c or "", "months": {}, "fila": None})
@@ -2265,13 +2286,25 @@ async def import_gl_detail(
                 # Lo que cada fila tenía antes del cero — el peso del reparto.
                 antes_ae = {k: {mi: _num_mes(e.get_month(mi)) for mi in touched}
                             for k, e in ae_by.items()}
+                # ⚠️ El detalle de Cafeteria/Lavanderia que CUADRA con su
+                # contrapartida tampoco se pisa: si se pisara el costo y no la
+                # salida, quedaria un credito suelto y el GOP subiria en
+                # silencio. Ver `bloques_de_allocation_que_sobreviven`.
+                bloques_ae = bloques_de_allocation_que_sobreviven(
+                    existing_ae, touched, cede_ae, en_overhead)
                 for e in existing_ae:
                     es_contra = es_contrapartida_de_allocation(e.account_code,
                                                                e.account_name)
+                    es_detalle = excluida_del_archivo(e.dept_code, e.account_code,
+                                                      en_overhead)
                     meses_que_ceden = cede_ae.get(e.dept_code) or set()
                     for mi_ in touched:
                         if es_contra and mi_ not in meses_que_ceden:
                             continue
+                        if es_detalle:
+                            if (e.dept_code, mi_) in bloques_ae:
+                                continue
+                            _anotar_detalle_limpiado(detalle_limpiado, e, mi_)
                         e.set_month(mi_, Decimal("0"))
                 # ⚠️ **Entre el cero y el valor de vuelta no puede haber NADA que
                 # vaya a la base.** Poner en cero y volver a escribir es un solo
@@ -2345,9 +2378,26 @@ async def import_gl_detail(
             #
             # Las genera el sistema, no se digitan. Por eso no se borran: el
             # archivo no puede quitar lo que el archivo no puede traer.
+            #
+            # ⚠️ Y el detalle de Cafeteria/Lavanderia que cuadra con ella,
+            # tampoco: la contrapartida sola es un credito suelto. Se queda el
+            # bloque entero; lo que no cuadra se limpia como siempre.
+            # Ver `bloques_de_allocation_que_sobreviven`.
+            previas_ae = (await db.execute(select(ActualEntry).where(
+                ActualEntry.scenario_id == target.id))).scalars().all()
+            bloques_ae = bloques_de_allocation_que_sobreviven(
+                previas_ae, upload_months, contrapartidas_del_archivo(blk), en_overhead)
+            for e in previas_ae:
+                if not excluida_del_archivo(e.dept_code, e.account_code, en_overhead):
+                    continue
+                for mi_ in range(1, 13):
+                    if (e.dept_code, mi_) not in bloques_ae:
+                        _anotar_detalle_limpiado(detalle_limpiado, e, mi_)
+                        e.set_month(mi_, Decimal("0"))
             await db.execute(sa_delete(ActualEntry).where(
                 ActualEntry.scenario_id == target.id,
-                ~ES_CONTRAPARTIDA_DE_ALLOCATION))
+                ~ES_CONTRAPARTIDA_DE_ALLOCATION,
+                ~_excluida_del_archivo_sql(ActualEntry, en_overhead)))
             await db.execute(sa_delete(ActualPLLine).where(ActualPLLine.scenario_id == target.id))
             await db.execute(sa_delete(ScenarioStat).where(ScenarioStat.scenario_id == target.id))
             for (dept_c, code_c, outlet_c), a in ae_agg.items():
@@ -2358,6 +2408,10 @@ async def import_gl_detail(
                 for mi_, v_ in a["months"].items():
                     e.set_month(mi_, Decimal(str(v_)))
                 db.add(e)
+        if detalle_limpiado:
+            res["allocation_limpiado"] = [
+                {"dept_code": d, "month": m, "amount": float(v)}
+                for (d, m), v in sorted(detalle_limpiado.items())]
         for mi_, s in con["stats"].items():
             db.add(ScenarioStat(
                 scenario_id=target.id, month=mi_,

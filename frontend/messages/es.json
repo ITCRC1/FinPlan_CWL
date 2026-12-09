@@ -1184,6 +1184,7 @@
     },
     "step2": "2 · ¿Qué vas a hacer?",
     "step3": "3 · Subir la plantilla editada",
+    "allocationCleaned": "La carga puso en cero detalle de Cafetería/Lavandería que el archivo de Integrity no trae: {lista}. El Forecast deja de verlo en esos meses; se repone con scripts/reponer_detalle_allocation.py. Revisalo antes de seguir.",
     "unmappedDepts": "Departamentos sin mapear (se omiten): {lista}",
     "uploadAnyway": "Entiendo la diferencia — subir igual",
     "verif": {

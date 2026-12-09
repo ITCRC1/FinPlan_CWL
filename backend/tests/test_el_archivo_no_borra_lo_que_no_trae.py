@@ -127,14 +127,25 @@ def test_el_mayor_no_se_protege():
     Mira el código fuente porque es una AUSENCIA lo que hay que vigilar, y una
     ausencia no se puede probar llamando a nadie. Si alguien vuelve a proteger el
     mayor, el overhead del forecast sube sin que cambie un solo dato.
+
+    ⚠️ 2026-12-08: con UNA excepción, el bloque que cuadra. El detalle de
+    Cafetería/Lavandería que netea a 0 con su salida se queda con ella (ver
+    `bloques_de_allocation_que_sobreviven` y
+    `test_el_bloque_de_allocation_no_se_parte`): sin él la salida queda sola y
+    el GOP sube. El residuo —lo que no cuadra— se sigue limpiando. Por eso esta
+    prueba ya no prohíbe nombrar `_excluida_del_archivo_sql`: exige que donde
+    aparezca, el mismo código ponga en cero lo que no es bloque.
     """
     from pathlib import Path
 
     src = Path("app/api/scenarios_api.py").read_text(encoding="utf-8")
-    borrado = src[src.index("sa_delete(ActualEntry)"):][:400]
-    assert "ES_CONTRAPARTIDA_DE_ALLOCATION" in borrado
-    assert "_excluida_del_archivo_sql" not in borrado
-    # Y `_filas_que_sobreviven` tampoco las agrega al consolidado de la puerta.
+    i = src.index("~ES_CONTRAPARTIDA_DE_ALLOCATION,\n                ~_excluida_del_archivo_sql")
+    antes = src[i - 1600:i]
+    assert "bloques_de_allocation_que_sobreviven(" in antes
+    assert "not in bloques_ae" in antes and 'e.set_month(mi_, Decimal("0"))' in antes, (
+        "el reemplazo completo deja vivas las filas excluidas: tiene que poner en "
+        "cero las que no son un bloque que cuadra, o vuelve el residuo")
+    # `_filas_que_sobreviven` solo las agrega al consolidado cuando son bloque.
     fn = src[src.index("async def _filas_que_sobreviven"):]
     fn = fn[:fn.index("COPY_DATASETS")]
-    assert "excluida_del_archivo" not in fn
+    assert "not in bloques" in fn

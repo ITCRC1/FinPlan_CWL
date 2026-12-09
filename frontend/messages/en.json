@@ -1184,6 +1184,7 @@
     },
     "step2": "2 · What are you going to do?",
     "step3": "3 · Upload the edited template",
+    "allocationCleaned": "This upload zeroed Cafeteria/Laundry detail that the Integrity file does not carry: {lista}. The Forecast stops seeing it in those months; restore it with scripts/reponer_detalle_allocation.py. Check it before continuing.",
     "unmappedDepts": "Unmapped departments (skipped): {lista}",
     "uploadAnyway": "I understand the difference — upload anyway",
     "verif": {

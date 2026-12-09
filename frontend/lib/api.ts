@@ -2392,6 +2392,8 @@ export interface ImportGLDetailResult {
     cost_accounts: number; cost_total: number;
     payroll_total?: number; payroll_note?: string;
     unmapped_depts: string[];
+    // Detalle de Cafetería/Lavandería que la carga puso en cero por no cuadrar con su salida.
+    allocation_limpiado?: { dept_code: string; month: number; amount: number }[];
     locked?: boolean;
     skipped_locked?: boolean;
     check_opex?: { pl_total_opex: number; gl_opex_plus_payroll: number; dif: number; ok: boolean; sin_snapshot: boolean };
