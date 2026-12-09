@@ -1,0 +1,806 @@
+{
+ "_nota": [
+  "ANALISIS DEL INFORME OPERATIVO - NOVIEMBRE 2026.",
+  "",
+  "Escrito el 2026-12-08 contra «Precierre Noviembre 2026.xlsx» (TC 447,41,",
+  "borrador, subido 2026-12-08 19:28:18 UTC) y el mayor «Audit Noviembre",
+  "2026.xlsx» (8.005 lineas, 1-30 nov completo, debitos = creditos).",
+  "",
+  "Fuentes: ACT = ACTUAL Pre-Cierre · BUD = BUDGET Final 2026 · FCT = FORECAST",
+  "November (★ Current). Noviembre 2025 = escenario ACTUAL 2025 (fcb1ab27),",
+  "leido con _por_mes y _por_cuenta_del_escenario con el catalogo de",
+  "departamentos cargado. Estadistica de habitaciones de noviembre: Opera",
+  "History & Forecast del 2026-12-07 (el escenario ACTUAL todavia la tiene en",
+  "cero para noviembre).",
+  "",
+  "Las cifras del mes van como marcas {{...}}. Las escritas a mano son de",
+  "noviembre 2025, de agosto-octubre del Pre-Cierre, del mayor (proveedores,",
+  "asientos, colones), de Opera H&F, y los KPI del Budget/Forecast; todas",
+  "declaradas en _contra.cifras_fijas.",
+  "",
+  "El cuadre dio: GOP reporte - GOP motor = 0,00 (coincide)."
+ ],
+ "_contra": {
+  "checksum": "7ebbc848652f043ff9351c006a41e8eca43001e4e5412b4288b235d57e2be18d",
+  "archivo": "Precierre Noviembre 2026.xlsx",
+  "fecha": "2026-12-08 19:28:18",
+  "tc": 447.41,
+  "estado": "borrador",
+  "cifras_fijas": 201,
+  "_por_que": "Las cifras escritas a mano son de noviembre 2025 (el ACTUAL del ano anterior no tiene marca), de agosto-octubre del Pre-Cierre, del mayor «Audit Noviembre 2026.xlsx» (proveedores, asientos y colones), de Opera History & Forecast del 2026-12-07 (estadistica de habitaciones) y los KPI de Budget y Forecast. Ninguna cambia si se vuelve a subir el Pre-Cierre de noviembre; las del mayor cambian si se vuelve a subir el MAYOR, y entonces hay que releer las secciones 10, 13 y 14."
+ },
+ "propiedad": "Corcovado Wilderness Lodge",
+ "resumen": [
+  "Noviembre, el mes de reapertura, cerro con un GOP de {{gop ACT}} contra {{gop BUD}} presupuestados y {{gop FCT}} en el Forecast November. Contra el presupuesto el mes queda corto; contra el Forecast y contra noviembre 2025 queda mejor: aquel mes cerro con un GOP de -$137.567,76 sobre un ingreso de $192.456,96.",
+  "El ingreso fue {{tot ACT revenue}} contra {{tot BUD revenue}} presupuestados ({{varpct ACT BUD revenue}}) y {{tot FCT revenue}} en el Forecast. Casi toda la brecha es Rooms: {{dept \"Rooms\" ACT revenue}} contra {{dept \"Rooms\" BUD revenue}}. Opera registra 336 noches pagadas y un ADR de $463,55, contra 410,1 noches y $548,41 en el presupuesto: faltaron noches y falto tarifa, en proporcion parecida.",
+  "El gasto operativo fue {{tot ACT gasto}} contra {{tot BUD gasto}} ({{var ACT BUD gasto}}). La planilla manda: {{tot ACT payroll}} contra {{tot BUD payroll}} ({{var ACT BUD payroll}}), con el exceso en Mantenimiento, Alimentos y Bebidas y Tours, en el cargo de cafeteria y en horas extra sin presupuesto. El opex quedo por debajo del plan ({{var ACT BUD opex}}) porque Ventas y Mercadeo casi no gasto, y aun asi carga una reclasificacion de ₡7.672.008 de mantenimiento de botes que salio de la reserva de capital y entro en noviembre al opex de Mantenimiento.",
+  "Lo que es registro y no gestion esta en la seccion 10. El Pre-Cierre y el mayor cuadran cuenta por cuenta; diez cuentas entraron con el signo del acumulado y ya estan corregidas contra el mayor (efecto -$1.421,03 en el resultado del mes). El aviso de que Cafeteria y Lavanderia no netean se calculo antes de esa correccion y ya no aplica: las dos quedan en cero. El escenario ACTUAL todavia no tiene la estadistica de habitaciones de noviembre: la ocupacion de este informe sale de Opera."
+ ],
+ "hallazgos": [
+  [
+   "Rooms: faltaron noches y tarifa contra un presupuesto alto",
+   "{{deptvar \"Rooms\" ACT BUD revenue}}",
+   "Ingreso de habitaciones {{cta 0110 4000 ACT}} contra {{cta 0110 4000 BUD}} presupuestados y {{cta 0110 4000 FCT}} en el Forecast November; noviembre 2025 facturo $90.367,79. Opera (History & Forecast) da 374 noches ocupadas: 336 pagadas, 30 de cortesia y 8 de uso de casa, con 709 huespedes y 151 noches de habitaciones fuera de servicio en un inventario de 900. El ingreso de Opera es $155.751,93, el mismo de la 4000 en el mayor. El presupuesto pedia 410,1 noches a $548,41: a precios del presupuesto, las 74 noches que faltaron valen unos $40.600 y los $84,86 de menos en tarifa sobre 336 noches otros $28.500. El Forecast ya habia bajado la expectativa (375 noches a $359,60) y el real lo supero. Lo que el sistema no dice es si la tarifa baja es mezcla de canal —el mayor muestra la mayor parte del ingreso por TAFIT, DIR y WEB— o descuento de reapertura."
+  ],
+  [
+   "La planilla de la reapertura entro por encima del plan",
+   "{{var ACT BUD payroll}}",
+   "Planilla {{tot ACT payroll}} contra {{tot BUD payroll}} presupuestados, {{tot FCT payroll}} en el Forecast y $157.565,33 en noviembre 2025. El salario base explica la mayor parte ({{conc 6000 ACT}} contra {{conc 6000 BUD}}) y arrastra la CCSS ({{conc 6020 ACT}} contra {{conc 6020 BUD}}) y el aguinaldo. Por departamento: Mantenimiento {{deptvar \"Mantenimiento\" ACT BUD payroll}}, Alimentos y Bebidas {{deptvar \"Alimentos y Bebidas\" ACT BUD payroll}} y Tours {{deptvar \"Tours / Actividades\" ACT BUD payroll}}, este ultimo compensado en parte por Transportacion ({{deptvar \"Transportacion\" ACT BUD payroll}}). Contra octubre, el mayor muestra subir Cocinero B, Guia Naturista, Jardinero, Capitan de Barco y Operador de Campo. Se suman horas extra {{conc 6001 ACT}} sin presupuesto, la provision de vacaciones {{conc 6023 ACT}} contra un presupuesto simbolico y el cargo de cafeteria (hallazgo 7)."
+  ],
+  [
+   "Alimentos y Bebidas: menos venta, mas planilla y un costo de comida al nivel del ano pasado",
+   "{{deptvar \"Alimentos y Bebidas\" ACT BUD resultado}}",
+   "Ingreso {{dept \"Alimentos y Bebidas\" ACT revenue}} contra {{dept \"Alimentos y Bebidas\" BUD revenue}}. Food Cost {{cta 0120 5101 ACT}} contra {{cta 0120 5101 BUD}}: es 46,6% del ingreso de comida ({{cta 0120 4110 ACT}}) contra el 28,0% que supone el presupuesto, y contra 47,3% en noviembre 2025. El presupuesto, no el mes, es el que se aparta de la historia; aun asi es el mes de reapertura y parte es inventario de arranque. Proveedores: CENTRO INTERNACIONAL DE INVERSIONES $10.888,80, WALTER ALEXANDER ELIZONDO MATAMOROS $8.564,00, BRAYAN ERNESTO BARRANTES FERNANDEZ $4.387,20, en 825 lineas; un ajuste de ₡1.255.593 paso costo de restaurante a la 7090 de Rooms (comida de cortesia). La planilla fue {{dept \"Alimentos y Bebidas\" ACT payroll}} contra {{dept \"Alimentos y Bebidas\" BUD payroll}} y el opex {{dept \"Alimentos y Bebidas\" ACT opex}} contra {{dept \"Alimentos y Bebidas\" BUD opex}}, con utensilios y suministros de reapertura (Tienda Internacional de Productos Sensacionales)."
+  ],
+  [
+   "Tours: el ingreso bajo y el costo contratado se cuadruplico",
+   "{{deptvar \"Tours / Actividades\" ACT BUD resultado}}",
+   "Ingreso {{dept \"Tours / Actividades\" ACT revenue}} contra {{dept \"Tours / Actividades\" BUD revenue}}. Costo de actividades contratado (5351) {{cta 0150 5351 ACT}} contra {{cta 0150 5351 BUD}}: GOOD CATCH LIMITADA $8.640,00 por «Actividades turisticas» y SINAC $7.343,62 por «Servicio de reservacion», los dos cargados el 29-30 de noviembre, mas FRANKLIN ARAYA HERNANDEZ $1.310,00 de transporte. Con los suministros (5350) el costo total es 36,4% del ingreso de tours, contra 28,5% en el presupuesto (sumando los {{cta 0152 5350 BUD}} que tenia en Transportacion) y 37,8% en noviembre 2025. La planilla de Tours fue {{dept \"Tours / Actividades\" ACT payroll}} contra {{dept \"Tours / Actividades\" BUD payroll}}; leida junto con Transportacion el exceso es menor."
+  ],
+  [
+   "Ventas y Mercadeo no ejecuto la pauta",
+   "{{deptvar \"Ventas y Mercadeo\" ACT BUD opex}}",
+   "Opex {{dept \"Ventas y Mercadeo\" ACT opex}} contra {{dept \"Ventas y Mercadeo\" BUD opex}} presupuestados y $48.898,18 en noviembre 2025. Media {{cta 0190 7370 ACT}} contra {{cta 0190 7370 BUD}} (una sola factura de MONTANEROS DE LA AMISTAD), Dues and Subscriptions {{cta 0190 7150 ACT}} contra {{cta 0190 7150 BUD}} (INNOCEANA $3.500,00), Travel-Other {{cta 0190 7675 ACT}} contra {{cta 0190 7675 BUD}} y Agency Fees {{cta 0190 7000 ACT}} contra {{cta 0190 7000 BUD}}. El Forecast November no las recupera en diciembre: es ahorro de ejecucion, no diferimiento. La planilla del departamento ({{dept \"Ventas y Mercadeo\" ACT payroll}}) son casi todo facturas de Seed Collaborative y The Costa Rica Collection (seccion 10)."
+  ],
+  [
+   "Mantenimiento: la reclasificacion de botes pesa en el GOP del mes",
+   "{{deptvar \"Mantenimiento\" ACT BUD opex}}",
+   "Electrical and Mechanical {{cta 0200 7155 ACT}} contra {{cta 0200 7155 BUD}}. El asiento 2178 del 1-nov, «Reclasificacion Gastos Mantenimiento Botes», paso ₡7.672.008 de la reserva de capital 8020 a la 7155: unos $17.100 al tipo de cambio del Pre-Cierre. Sin ese asiento el opex de Mantenimiento quedaria por debajo del presupuesto. No cambia la utilidad neta —sale de debajo del GOP y entra arriba— pero si el GOP de noviembre. Si el asiento recoge el mantenimiento de botes de varios meses, noviembre esta cargando gasto que no es suyo. Lo demas de la 7155 es real del mes: EVELYN VALLEJOS MIRANDA $3.547,51 por reparacion y restauracion, LAS VEGAS DEL RIO SIERPE (lonas y mecate), TALLER J J K MANLEY y Roludi (bateria marina, cambios de aceite)."
+  ],
+  [
+   "Cafeteria de empleados: el doble del cargo presupuestado",
+   "{{conc 6025 ACT}} contra {{conc 6025 BUD}}",
+   "El cargo de cafeteria que reciben los departamentos (6025) fue {{conc 6025 ACT}} contra {{conc 6025 BUD}} presupuestados. Es el reparto completo del 0220 —credito 4999 de {{cta 0220 4999 ACT}}—: alimento {{cta 0220 5420 ACT}}, planilla propia {{dept \"Cafeteria de empleados\" ACT payroll}}, miscelaneos {{cta 0220 7380 ACT}} y lavanderia {{cta 0220 7310 ACT}}. El alimento subio contra octubre ($14.119,44 en el mayor) a $17.389,65 en el mayor de noviembre, en 362 lineas: CENTRO INTERNACIONAL DE INVERSIONES $7.191,97, WALTER ALEXANDER ELIZONDO MATAMOROS $4.355,46, COOPERATIVA AUTOGESTIONARIA $1.601,63. La 7380 de cafeteria trae $1.521,12 de Unicomer, que es una tienda de electrodomesticos, no de comida."
+  ]
+ ],
+ "contexto": [
+  "Noviembre es el mes de reapertura. El hotel vendio su primera noche el 2-nov y cerro el mes con 25 habitaciones ocupadas el dia 30. Opera registra 374 noches ocupadas sobre {{kpi disp}} de inventario —336 pagadas, 30 de cortesia y 8 de uso de casa— y 151 noches de habitaciones fuera de servicio, siete por dia la primera semana. Hubo 709 huespedes.",
+  "El presupuesto esperaba {{tot BUD revenue}} de ingreso y {{tot BUD gasto}} de gasto operativo; el Forecast November, {{tot FCT revenue}} y {{tot FCT gasto}}. Se facturaron {{tot ACT revenue}} y se gastaron {{tot ACT gasto}}. En noviembre 2025 el ingreso fue $192.456,96 y el gasto operativo $330.024,72: este ano el hotel facturo $140.821,52 mas con un gasto parecido al del ano pasado."
+ ],
+ "contexto_kpi": [
+  "⚠️ El cuadro de arriba muestra cero noches vendidas en el real: la estadistica sale del escenario ACTUAL (advertencia D) y noviembre todavia no esta cargado ahi. Los datos de Opera History & Forecast del 2026-12-07 son: 374 noches ocupadas (41,6% del inventario), 336 pagadas (37,3%), ADR de $463,55 por noche pagada y $416,45 por noche ocupada, RevPAR $173,06 y 709 huespedes. Budget: 410,1 noches, 46% y ADR $548,41. Forecast November: 375 noches y ADR $359,60."
+ ],
+ "contexto_tipos": [
+  "El cuadro por categoria sale en cero por la misma razon: el escenario ACTUAL no tiene noviembre. La apertura por tipo de villa queda pendiente hasta que se cargue la estadistica del mes."
+ ],
+ "contexto_secuencial": [
+  "El cuadro de arriba cubre agosto a noviembre del Pre-Cierre: la temporada que termina, el cierre y la reapertura. Noviembre facturo mas que agosto ($277.856,92) y la planilla fue mucho mas alta que la de agosto ($175.300,71) y que la de octubre con el hotel cerrado ($167.227,90).",
+  "El costo de ventas se triplico contra octubre: es comida de restaurante y de cafeteria de un mes que vuelve a operar, mas el costo contratado de tours. El opex subio contra octubre sobre todo por el combustible, la reclasificacion de botes en Mantenimiento y los suministros de reapertura de A&B y Rooms."
+ ],
+ "contexto_nota": [
+  "La reapertura costo planilla de temporada alta",
+  "La planilla de noviembre es la mas alta de los cuatro meses cargados y supera a la de agosto, que facturo parecido. El presupuesto si preveia subirla, pero menos. La pregunta para cada gerente no es si hacia falta gente para abrir, sino cuantos entraron antes de la primera noche vendida y si la dotacion siguio a la ocupacion: el hotel paso de 1 a 25 habitaciones ocupadas dentro del mismo mes."
+ ],
+ "dept_resumen": [
+  "En noviembre los departamentos vuelven a tener ingreso que explicar. El resultado departamental contra presupuesto se va en Rooms ({{deptvar \"Rooms\" ACT BUD resultado}}), Alimentos y Bebidas ({{deptvar \"Alimentos y Bebidas\" ACT BUD resultado}}) y Tours ({{deptvar \"Tours / Actividades\" ACT BUD resultado}}). Transportacion queda por encima del plan ({{deptvar \"Transportacion\" ACT BUD resultado}}) porque su tripulacion se registra en Tours.",
+  "Hay dos diferencias de mapeo que no son gestion: el presupuesto puso el ingreso de transporte en la 4400 y el real lo registra en la 4500 —mismo departamento, otra cuenta— y el presupuesto puso toda la bebida en la 4125 (cerveza), mientras el real la abre en bebida sin alcohol, cerveza, licor y vino. Los totales del departamento comparan bien; las cuentas sueltas no."
+ ],
+ "dept": {
+  "Rooms": {
+   "comentario": [
+    "Ingreso {{dept \"Rooms\" ACT revenue}} contra {{dept \"Rooms\" BUD revenue}} y {{dept \"Rooms\" FCT revenue}} en el Forecast (hallazgo 1). Incluye un no show de ₡1.040.011. Noviembre 2025: $90.367,79.",
+    "Planilla {{dept \"Rooms\" ACT payroll}} contra {{dept \"Rooms\" BUD payroll}} y $40.510,81 en noviembre 2025. Incluye el cargo de cafeteria {{conc 6025 ACT}} repartido (Rooms recibe la parte mayor) y $2.398,24 de The Costa Rica Collection por «Planning & Operation» en el 6000 de Reservas. Sin esas dos partidas Rooms queda dentro del presupuesto.",
+    "Opex {{dept \"Rooms\" ACT opex}} contra {{dept \"Rooms\" BUD opex}}. No se compro Linen ({{cta 0110 7350 ACT}} de {{cta 0110 7350 BUD}}) ni hubo Training ({{cta 0110 7665 BUD}} presupuestado). Subieron Guest Supplies ({{cta 0110 7250 ACT}} contra {{cta 0110 7250 BUD}}: BLUETECH $1.125,80), la lavanderia recibida ({{cta 0110 7310 ACT}}) y la 7090 Complimentary Food ({{cta 0110 7090 ACT}} contra {{cta 0110 7090 BUD}}), que es el ajuste que paso costo de restaurante y bar a cortesias."
+   ],
+   "preguntas": [
+    "El ADR por noche pagada fue $463,55 contra $548,41 presupuestados, y 30 de las 374 noches fueron cortesia. ¿Que parte de la diferencia es mezcla de canal (TAFIT, DIR, WEB, OTA), que parte es tarifa de reapertura y a quien se le dieron las 30 noches de cortesia?",
+    "Opera registra 151 noches de habitaciones fuera de servicio en noviembre, siete por dia la primera semana. ¿Que habitaciones y por que? ¿Estaban previstas en el presupuesto de ocupacion?",
+    "La 7090 de cortesias recibio {{cta 0110 7090 ACT}} contra {{cta 0110 7090 BUD}} por ajustes de costo de restaurante y bar (asientos 2256 y 2257). ¿A que huespedes o servicios corresponden?"
+   ]
+  },
+  "Alimentos y Bebidas": {
+   "comentario": [
+    "Ingreso {{dept \"Alimentos y Bebidas\" ACT revenue}} contra {{dept \"Alimentos y Bebidas\" BUD revenue}} y $40.789,21 en noviembre 2025. Comida {{cta 0120 4110 ACT}} contra {{cta 0120 4110 BUD}}; la bebida se compara en total, porque el presupuesto la puso toda en la 4125.",
+    "Costo de ventas {{dept \"Alimentos y Bebidas\" ACT cost}} contra {{dept \"Alimentos y Bebidas\" BUD cost}} (hallazgo 3). Beverage Cost {{cta 0120 5150 ACT}} contra {{cta 0120 5150 BUD}}: la bebida cuesta menos que lo previsto, la comida mucho mas.",
+    "Planilla {{dept \"Alimentos y Bebidas\" ACT payroll}} contra {{dept \"Alimentos y Bebidas\" BUD payroll}} y $26.864,92 en noviembre 2025. Contra octubre suben Cocinero B, Cocinero A, Bartender y Steward: es la brigada de temporada.",
+    "Opex {{dept \"Alimentos y Bebidas\" ACT opex}} contra {{dept \"Alimentos y Bebidas\" BUD opex}}: Utensils {{cta 0120 7695 ACT}} contra {{cta 0120 7695 BUD}} (bandejas, licuadora, moldes de Tienda Internacional de Productos Sensacionales), Operating Supplies {{cta 0120 7400 ACT}} contra {{cta 0120 7400 BUD}} y Music and Entertainment {{cta 0120 7385 ACT}} sin presupuesto (LA SEMILLA QUE CANTA). China ({{cta 0120 7060 ACT}} de {{cta 0120 7060 BUD}}) no se compro."
+   ],
+   "preguntas": [
+    "Food Cost fue {{cta 0120 5101 ACT}}, 46,6% del ingreso de comida, contra 28,0% en el presupuesto. ¿Cuanto de la compra de noviembre quedo en inventario de arranque y cuanto se consumio? ¿Se hizo toma fisica al 30-nov?",
+    "Se compraron {{cta 0120 7695 ACT}} de utensilios contra {{cta 0120 7695 BUD}} presupuestados, mas {{cta 0120 7400 ACT}} de suministros. ¿Es reposicion de reapertura que no se repite, o falto en el presupuesto?",
+    "La planilla de A&B fue {{dept \"Alimentos y Bebidas\" ACT payroll}} contra {{dept \"Alimentos y Bebidas\" BUD payroll}}. ¿En que fecha entro la brigada completa de cocina y servicio, y cuantos estaban activos antes del 10-nov, cuando el hotel tenia menos de diez habitaciones ocupadas?"
+   ]
+  },
+  "Spa": {
+   "comentario": [
+    "Ingreso {{dept \"Spa\" ACT revenue}} contra {{dept \"Spa\" BUD revenue}}, planilla {{dept \"Spa\" ACT payroll}} contra {{dept \"Spa\" BUD payroll}} y opex {{dept \"Spa\" ACT opex}} contra {{dept \"Spa\" BUD opex}}: uniformes {{cta 0140 7680 ACT}} y suministros {{cta 0140 7400 ACT}}, ninguno presupuestado. Noviembre 2025 facturo $2.184,74."
+   ],
+   "preguntas": [
+    "El Spa compro {{cta 0140 7680 ACT}} de uniformes sin presupuesto en el mes de reapertura. ¿Es la reposicion anual?"
+   ]
+  },
+  "Tours / Actividades": {
+   "comentario": [
+    "Ingreso {{dept \"Tours / Actividades\" ACT revenue}} contra {{dept \"Tours / Actividades\" BUD revenue}} y $35.388,67 en noviembre 2025.",
+    "Costo {{dept \"Tours / Actividades\" ACT cost}} contra {{dept \"Tours / Actividades\" BUD cost}} (hallazgo 4). Suministros (5350) {{cta 0150 5350 ACT}} contra {{cta 0150 5350 BUD}}: IMPREX EN POSITIVO y verdura de WALTER ALEXANDER ELIZONDO MATAMOROS. El costo contratado de la 5351 es el que se dispara: GOOD CATCH y SINAC.",
+    "Planilla {{dept \"Tours / Actividades\" ACT payroll}} contra {{dept \"Tours / Actividades\" BUD payroll}} y $17.750,84 en noviembre 2025. Se lee con Transportacion ({{dept \"Transportacion\" ACT payroll}} contra {{dept \"Transportacion\" BUD payroll}}). Contra octubre suben Guia Naturista y Capitan de Barco; las comisiones de guias fueron {{cta 0150 5351 ACT}} de costo contratado mas $2.165,82 en el 6010."
+   ],
+   "preguntas": [
+    "GOOD CATCH LIMITADA facturo $8.640,00 de «Actividades turisticas» el 30-nov. ¿Que actividad es, cuantos pax y a que precio se le vendio al huesped? Si es pesca o un tour de tercero, su ingreso tiene que estar en la 4400 del mismo mes.",
+    "SINAC cobro $7.343,62 por «Servicio de reservacion» en noviembre, y en octubre ya habia cobrado $3.924,27 con el hotel cerrado. ¿Cuantos cupos de parque nacional cubre cada pago y para que meses? Si son cupos de diciembre, el gasto no es de noviembre.",
+    "Guia Naturista y Capitan de Barco subieron contra octubre en el mayor. ¿Cuantos guias y capitanes estuvieron activos en noviembre contra la ocupacion, y cuantos tours se operaron?"
+   ]
+  },
+  "Gift Shop": {
+   "comentario": [
+    "Ingreso {{dept \"Gift Shop\" ACT revenue}} contra {{dept \"Gift Shop\" BUD revenue}}. El costo es un credito de {{cta 0165 5201 ACT}} (un ajuste corregido de signo con el mayor) contra {{cta 0151 5208 BUD}} presupuestados: el margen de 100% que muestra el cuadro no es real, la mercaderia vendida no se costeo."
+   ],
+   "preguntas": [
+    "La tienda vendio {{dept \"Gift Shop\" ACT revenue}} y no registro costo de mercaderia. ¿Se costea al final de la temporada o falta el asiento de costo de noviembre?"
+   ]
+  },
+  "Transportacion": {
+   "comentario": [
+    "Ingreso {{cta 0152 4500 ACT}} en la 4500 contra {{cta 0152 4400 BUD}} presupuestados en la 4400: misma linea, otra cuenta. Noviembre 2025: $12.061,75.",
+    "Costo {{cta 0152 5360 ACT}}: ANC RENTING, alquiler de vehiculo, como en octubre. Los {{cta 0152 5350 BUD}} que el presupuesto tenia en la 5350 se gastan en Tours. Planilla {{dept \"Transportacion\" ACT payroll}} contra {{dept \"Transportacion\" BUD payroll}}: el chofer sube contra octubre, los capitanes estan en Tours."
+   ],
+   "preguntas": [
+    "ANC RENTING cobra $1.610,00 en costo de transporte y $3.990,00 en Rent (8000) en el mismo mes, mas un «auto sustituto» de $1.410,00. ¿Que vehiculo es cada contrato y por que uno va a costo de ventas y otro a gasto de propietario?"
+   ]
+  },
+  "Lavanderia": {
+   "comentario": [
+    "Planilla {{dept \"Lavanderia\" ACT payroll}} y opex {{dept \"Lavanderia\" ACT opex}}, que incluye el credito de reparto {{cta 0161 4999 ACT}}. El departamento netea a cero: {{dept \"Lavanderia\" ACT gasto}}. Operating Supplies {{cta 0161 7400 ACT}} es una compra de BLUETECH (quimicos); entro con signo invertido en el Pre-Cierre y ya esta corregida.",
+    "Lo repartido va a Rooms ({{cta 0110 7310 ACT}}), Cafeteria ({{cta 0220 7310 ACT}}), A&B ({{cta 0120 7310 ACT}}) y Spa ({{cta 0140 7310 ACT}})."
+   ],
+   "preguntas": [
+    "Sin preguntas este mes: el departamento netea por reparto."
+   ]
+  },
+  "Innoceana": {
+   "comentario": [
+    "Sin ingreso contra {{dept \"Innoceana\" BUD revenue}} presupuestados; noviembre 2025 facturo $1.367,98. El programa sigue cobrando $3.500,00 de «Monthly Program Fee» en la 7150 de Ventas y Mercadeo."
+   ],
+   "preguntas": [
+    "Innoceana no registro ingreso en noviembre y cobro $3.500,00 de fee mensual. ¿Hubo clases o pax en el mes? Si los hubo, ¿donde esta el ingreso?"
+   ]
+  },
+  "Sostenibilidad y otros": {
+   "comentario": [
+    "Sustainable Fee {{cta 280 4880 ACT}} contra {{cta 280 4880 BUD}}, unos $26 por huesped de Opera. Cancellation Fee {{cta 280 4820 ACT}} sin presupuesto. Noviembre 2025: $8.734,98."
+   ],
+   "preguntas": [
+    "Sin preguntas este mes."
+   ]
+  },
+  "Cafeteria de empleados": {
+   "comentario": [
+    "Gasto bruto: alimento {{cta 0220 5420 ACT}}, planilla propia {{dept \"Cafeteria de empleados\" ACT payroll}}, miscelaneos {{cta 0220 7380 ACT}} y lavanderia {{cta 0220 7310 ACT}}. El credito de reparto ({{cta 0220 4999 ACT}}) llega a los departamentos como 6025 ({{conc 6025 ACT}}). El departamento netea a cero: {{dept \"Cafeteria de empleados\" ACT gasto}}. La 7380 entro con signo invertido en el Pre-Cierre y ya esta corregida.",
+    "La comparacion contra el presupuesto se hace en el 6025 de los departamentos, porque el presupuesto tenia la cafeteria fuera del perimetro (hallazgo 7)."
+   ],
+   "preguntas": [
+    "El alimento de cafeteria fue $17.389,65 en el mayor contra $14.119,44 en octubre. ¿Cuantos colaboradores comieron en noviembre y cuantos dias? Con eso sale el costo por plato, comparable contra los meses de temporada.",
+    "La 7380 de cafeteria trae $1.521,12 de Unicomer y $542,56 de ALPEMUSA. ¿Que equipo se compro, y por que va a gasto del mes y no a activo?"
+   ]
+  },
+  "Administracion": {
+   "comentario": [
+    "Opex {{dept \"Administracion\" ACT opex}} contra {{dept \"Administracion\" BUD opex}} y $28.811,10 en noviembre 2025. Contract Services {{cta 0180 7105 ACT}} sin presupuesto: Consultants Costa Rica $3.863,00, VEINTICUATRO SIETE MAS MEDICAL ASSISTANCE $2.400,00, RONALD DAVID FALLAS BERMUDEZ $1.250,00 y Alta Batalla; Legal Services {{cta 0180 7325 ACT}} contra {{cta 0180 7325 BUD}} (Lloc Fay Retana Arguello).",
+    "Dos partidas no se cargaron: Centralized Accounting ({{cta 0180 7050 ACT}} de {{cta 0180 7050 BUD}}), por segundo mes, y las comisiones de tarjeta ({{cta 0180 7120 ACT}} contra {{cta 0180 7120 BUD}}; noviembre 2025 $7.346,23), que con el hotel abierto no pueden ser $288 reales. Payroll Processing ({{cta 0180 7465 ACT}}) esta en el plan.",
+    "Planilla {{dept \"Administracion\" ACT payroll}} contra {{dept \"Administracion\" BUD payroll}} y $26.846,00 en noviembre 2025, con horas extra de Seguridad."
+   ],
+   "preguntas": [
+    "Las comisiones de tarjeta fueron {{cta 0180 7120 ACT}} con el hotel abierto, contra {{cta 0180 7120 BUD}} presupuestados y $7.346,23 en noviembre 2025. ¿Faltan los estados de BAC, BN y LAFISE de noviembre?",
+    "Centralized Accounting lleva dos meses sin cargarse ({{cta 0180 7050 BUD}} por mes). ¿Se va a facturar en diciembre junto, o se elimino el cargo?",
+    "Contract Services registro {{cta 0180 7105 ACT}} sin presupuesto por segundo mes con los mismos proveedores. ¿Son contratos fijos? Si lo son, faltan en el presupuesto 2027."
+   ]
+  },
+  "Ventas y Mercadeo": {
+   "comentario": [
+    "Opex {{dept \"Ventas y Mercadeo\" ACT opex}} contra {{dept \"Ventas y Mercadeo\" BUD opex}} (hallazgo 5). Promotion {{cta 0190 7500 ACT}} sin presupuesto: The Costa Rica Collection $1.775,55 por «Participacion en gastos».",
+    "Planilla {{dept \"Ventas y Mercadeo\" ACT payroll}} contra {{dept \"Ventas y Mercadeo\" BUD payroll}}: Seed Collaborative $5.842,29 y The Costa Rica Collection $3.530,50 son facturas registradas como salario en el 6000; los empleados propios del departamento son el resto."
+   ],
+   "preguntas": [
+    "Media fue {{cta 0190 7370 ACT}} contra {{cta 0190 7370 BUD}} en el mes de reapertura, y el Forecast no la recupera en diciembre. ¿Se suspendio la pauta digital, se paga por otra via o esta pendiente de factura?",
+    "Dues and Subscriptions fue {{cta 0190 7150 ACT}} contra {{cta 0190 7150 BUD}}. ¿Que suscripciones del presupuesto no se renovaron?"
+   ]
+  },
+  "Mantenimiento": {
+   "comentario": [
+    "Opex {{dept \"Mantenimiento\" ACT opex}} contra {{dept \"Mantenimiento\" BUD opex}} y {{dept \"Mantenimiento\" FCT opex}} en el Forecast. La diferencia es la reclasificacion de botes del asiento 2178 (hallazgo 6). Sin ella el opex del mes queda bajo el plan: no se tocaron Life/Safety ({{cta 0200 7340 ACT}} de {{cta 0200 7340 BUD}}), Vehicle Repair ({{cta 0200 7700 BUD}}) ni Building ({{cta 0200 7030 BUD}}).",
+    "Sin presupuesto: Miscellaneous {{cta 0200 7380 ACT}} (EL COLONO LA JUNGLA, materiales) y PO&M Transport {{cta 0200 7255 ACT}} (GRUAS SH y un flete). El Forecast si tenia {{cta 0200 7380 FCT}} en la 7380.",
+    "Planilla {{dept \"Mantenimiento\" ACT payroll}} contra {{dept \"Mantenimiento\" BUD payroll}} y $20.289,17 en noviembre 2025: el mayor desvio de planilla del hotel. Contra octubre suben Jardinero y Operador de Campo, aparece un Operador de Habitaciones y Areas Publicas, y hay horas extra del supervisor y de los operadores."
+   ],
+   "preguntas": [
+    "El asiento 2178 paso ₡7.672.008 de mantenimiento de botes de la reserva de capital a la 7155 el 1-nov. ¿De que meses es ese gasto, y por que se reclasifico en noviembre?",
+    "La planilla fue {{dept \"Mantenimiento\" ACT payroll}} contra {{dept \"Mantenimiento\" BUD payroll}}. ¿Cuantos jardineros y operadores de campo hay activos, y cuantas horas fueron a la reparacion de la maquinaria (T L V Maquinaria, FREDDY CASTRO SEGURA) que se cargo a capital?",
+    "Life/Safety, Vehicle Repair y Building no tuvieron gasto con el hotel recien abierto. ¿Se hicieron en octubre por otra cuenta o quedaron pendientes?"
+   ]
+  },
+  "Sistemas (IT)": {
+   "comentario": [
+    "Opex {{dept \"Sistemas (IT)\" ACT opex}} contra {{dept \"Sistemas (IT)\" BUD opex}}. System Expenses {{cta 0230 7625 ACT}} contra {{cta 0230 7625 BUD}}: The Costa Rica Collection $1.714,40 de software compartido, HOTEL COMPETENCE $485,00 y PROGRAMAR GML $400,00. Food and Beverage Systems {{cta 0230 7575 ACT}} contra {{cta 0230 7575 BUD}} (POSPAN, el punto de venta).",
+    "Costo {{dept \"Sistemas (IT)\" ACT cost}} en 5400/5401 contra el presupuesto en 5700-5704 (seccion 10). Planilla {{dept \"Sistemas (IT)\" ACT payroll}} contra {{dept \"Sistemas (IT)\" BUD payroll}}."
+   ],
+   "preguntas": [
+    "The Costa Rica Collection cobra $1.714,40 de «Shared Software Cost» cada mes contra {{cta 0230 7625 BUD}} presupuestados en toda la cuenta. ¿Que licencias incluye y por que no estan en el presupuesto?",
+    "POSPAN facturo $1.395,00. ¿Es la licencia anual del punto de venta o un cargo de reapertura?"
+   ]
+  },
+  "Utilities / Energia": {
+   "comentario": [
+    "Opex {{dept \"Utilities / Energia\" ACT opex}} contra {{dept \"Utilities / Energia\" BUD opex}} y $24.947,04 en noviembre 2025. Combustible {{cta 0210 7395 ACT}} contra {{cta 0210 7395 BUD}}: SERVICENTRO LA PALMA $33.053,42; en noviembre 2025 fueron $23.119,50. Gas LP {{cta 0210 7230 ACT}} contra {{cta 0210 7230 BUD}} (GAS TOMZA)."
+   ],
+   "preguntas": [
+    "El combustible fue {{cta 0210 7395 ACT}} contra {{cta 0210 7395 BUD}}, y en octubre, con el hotel cerrado, ya habia pasado el plan. ¿Cuantos litros y horas de planta hubo en noviembre, cuanto fue a botes y vehiculos, y queda combustible en tanque al 30-nov?"
+   ]
+  }
+ },
+ "overhead_resumen": [
+  "En overhead el mes se lee en tres partes. Mantenimiento gasto de mas en planilla ({{deptvar \"Mantenimiento\" ACT BUD payroll}}) y en opex por una reclasificacion; Ventas y Mercadeo gasto mucho menos ({{deptvar \"Ventas y Mercadeo\" ACT BUD gasto}}); Administracion, Sistemas y Utilities quedaron por encima del plan en montos menores.",
+  "La favorabilidad de Ventas no es un diferimiento: el Forecast November no devuelve la pauta en diciembre. Las dos partidas de Administracion que no se cargaron —Centralized Accounting y las comisiones de tarjeta— si lo parecen."
+ ],
+ "payroll_conceptos": [
+  "Salario base {{conc 6000 ACT}} contra {{conc 6000 BUD}} presupuestados. Sobre esa base corren la CCSS ({{conc 6020 ACT}} contra {{conc 6020 BUD}}), el aguinaldo ({{conc 6021 ACT}} contra {{conc 6021 BUD}}) y riesgos del trabajo ({{conc 6022 ACT}}). La base incluye $11.771,03 de facturas de Seed Collaborative y The Costa Rica Collection que no son salario (seccion 10).",
+  "Horas extra {{conc 6001 ACT}} sin presupuesto: supervisor de mantenimiento, operadores de campo, oficiales de seguridad, cocineros y capitanes. Provision de vacaciones {{conc 6023 ACT}} contra {{conc 6023 BUD}}; las vacaciones disfrutadas fueron {{conc 6024 ACT}} contra {{conc 6024 BUD}}: con el hotel abierto no se disfruto y se provisiono completo.",
+  "Cafeteria {{conc 6025 ACT}} contra {{conc 6025 BUD}} (hallazgo 7). Comisiones {{conc 6010 ACT}} contra {{conc 6010 BUD}}: las de Tours por encima, las de Ventas y Spa sin registrar."
+ ],
+ "payroll_nota": [
+  "Dos conversaciones distintas",
+  "La dotacion de reapertura —cuantos entraron, cuando y en que departamento— es decision de cada gerente. Las horas extra sin presupuesto, la provision de vacaciones con presupuesto simbolico, el cargo de cafeteria y las facturas de terceros en el 6000 son registro y reparto, y se discuten con el controller. Mezclarlas en una sola cifra pierde las dos."
+ ],
+ "margenes": [
+  "En noviembre los margenes vuelven a leerse. A&B y Tours pierden margen contra el presupuesto, pero los dos quedan cerca de su nivel de noviembre 2025: Food Cost 46,6% contra 47,3%, Tours 36,4% contra 37,8%. Es el presupuesto el que supone una eficiencia que la historia no muestra.",
+  "El costo total de la clase fue {{tot ACT cost}} contra {{tot BUD cost}}. Incluye el alimento de cafeteria ({{cta 0220 5420 ACT}}), que no es costo de venta: se reparte por la 4999 y vuelve como 6025."
+ ],
+ "margen_detalle": {
+  "titulo": "El costo de ventas de la reapertura",
+  "intro": "Las partidas de clase 5 del mes, con su presupuesto y lo que el mayor respalda.",
+  "cabeceras": [
+   "Partida",
+   "Actual",
+   "Budget",
+   "Lectura"
+  ],
+  "filas": [
+   [
+    "Food Cost (0120/5101)",
+    "{{cta 0120 5101 ACT}}",
+    "{{cta 0120 5101 BUD}}",
+    "46,6% del ingreso de comida; 47,3% en nov-2025"
+   ],
+   [
+    "Beverage Cost (0120/5150)",
+    "{{cta 0120 5150 ACT}}",
+    "{{cta 0120 5150 BUD}}",
+    "Por debajo del plan"
+   ],
+   [
+    "Actividades contratadas (0150/5351)",
+    "{{cta 0150 5351 ACT}}",
+    "{{cta 0150 5351 BUD}}",
+    "GOOD CATCH $8.640,00 y SINAC $7.343,62"
+   ],
+   [
+    "Suministros de tours (0150/5350)",
+    "{{cta 0150 5350 ACT}}",
+    "{{cta 0150 5350 BUD}}",
+    "Por debajo del plan"
+   ],
+   [
+    "Tours presupuestado en Transportacion (0152/5350)",
+    "{{cta 0152 5350 ACT}}",
+    "{{cta 0152 5350 BUD}}",
+    "Sin usar en su departamento"
+   ],
+   [
+    "Transportacion (0152/5360)",
+    "{{cta 0152 5360 ACT}}",
+    "{{cta 0152 5360 BUD}}",
+    "ANC RENTING, alquiler de vehiculo"
+   ],
+   [
+    "Gift Shop (0165/5201)",
+    "{{cta 0165 5201 ACT}}",
+    "{{cta 0151 5208 BUD}}",
+    "Venta sin costo registrado"
+   ],
+   [
+    "Cafeteria empleados (0220/5420)",
+    "{{cta 0220 5420 ACT}}",
+    "fuera del perimetro",
+    "Se reparte via 4999; comparar en el 6025"
+   ],
+   [
+    "Internet y celular (0230/5400-5401)",
+    "{{dept \"Sistemas (IT)\" ACT cost}}",
+    "{{dept \"Sistemas (IT)\" BUD cost}}",
+    "Mismo gasto, presupuesto en 5700-5704"
+   ]
+  ],
+  "nota": "Las cuentas se agrupan por departamento y numero, nunca por nombre.",
+  "cierre": [
+   "La variacion de la clase es {{var ACT BUD cost}}. Sin la cafeteria, que el presupuesto no tiene en este renglon, el exceso se concentra en comida y en actividades contratadas.",
+   "Antes de discutir el food cost hay que saber cuanto de la compra de noviembre es inventario: en un mes de reapertura el costo registrado no es necesariamente costo consumido."
+  ]
+ },
+ "opex_favorables": {
+  "cabeceras": [
+   "Partida",
+   "Actual",
+   "Budget",
+   "Lectura"
+  ],
+  "filas": [
+   [
+    "S&M Media (0190/7370)",
+    "{{cta 0190 7370 ACT}}",
+    "{{cta 0190 7370 BUD}}",
+    "Ahorro de ejecucion — el Forecast no lo recupera"
+   ],
+   [
+    "S&M Dues and Subscriptions (0190/7150)",
+    "{{cta 0190 7150 ACT}}",
+    "{{cta 0190 7150 BUD}}",
+    "Ahorro de ejecucion"
+   ],
+   [
+    "Admin Centralized Acctg (0180/7050)",
+    "{{cta 0180 7050 ACT}}",
+    "{{cta 0180 7050 BUD}}",
+    "Diferimiento probable — segundo mes sin cargar"
+   ],
+   [
+    "Rooms Linen (0110/7350)",
+    "{{cta 0110 7350 ACT}}",
+    "{{cta 0110 7350 BUD}}",
+    "Diferimiento parcial — el Forecast pone $1.200 en diciembre"
+   ],
+   [
+    "Admin Credit Card Commissions (0180/7120)",
+    "{{cta 0180 7120 ACT}}",
+    "{{cta 0180 7120 BUD}}",
+    "Diferimiento de registro — faltan los estados del mes"
+   ],
+   [
+    "S&M Travel Other (0190/7675)",
+    "{{cta 0190 7675 ACT}}",
+    "{{cta 0190 7675 BUD}}",
+    "Ahorro de ejecucion"
+   ],
+   [
+    "Mant. Life/Safety (0200/7340)",
+    "{{cta 0200 7340 ACT}}",
+    "{{cta 0200 7340 BUD}}",
+    "No ejecutado — el Forecast lo deja en cero en diciembre"
+   ],
+   [
+    "Mant. Vehicle Repair (0200/7700)",
+    "{{cta 0200 7700 ACT}}",
+    "{{cta 0200 7700 BUD}}",
+    "Reclasificacion parcial — reparaciones de maquinaria en la 8020"
+   ],
+   [
+    "S&M Agency Fees (0190/7000)",
+    "{{cta 0190 7000 ACT}}",
+    "{{cta 0190 7000 BUD}}",
+    "Ahorro de ejecucion"
+   ],
+   [
+    "A&B China (0120/7060)",
+    "{{cta 0120 7060 ACT}}",
+    "{{cta 0120 7060 BUD}}",
+    "Ahorro — la reposicion fue en utensilios (7695)"
+   ]
+  ],
+  "nota": "La prueba del diferimiento es el Forecast: si la cuenta reaparece despues, fue postergacion. En noviembre la pauta y las suscripciones de Ventas no reaparecen en diciembre; Centralized Accounting y las comisiones de tarjeta son cargos recurrentes que faltan.",
+  "cierre": [
+   "La mejora de {{var ACT BUD opex}} en el opex es en su mayor parte pauta y gasto comercial no ejecutado. Ademas el total incluye los creditos de reparto de cafeteria ({{cta 0220 4999 ACT}}) y lavanderia ({{cta 0161 4999 ACT}}), cuya contraparte esta en la planilla (6025) y en la 7310.",
+   "Del otro lado, la reclasificacion de botes (₡7.672.008) entra como opex de noviembre: sin ella la mejora del opex seria mayor."
+  ]
+ },
+ "opex_impactos": {
+  "cabeceras": [
+   "Partida",
+   "Actual",
+   "Budget",
+   "Lectura"
+  ],
+  "filas": [
+   [
+    "Mant. Electrical and Mechanical (0200/7155)",
+    "{{cta 0200 7155 ACT}}",
+    "{{cta 0200 7155 BUD}}",
+    "Reclasificacion de botes desde la 8020 (asiento 2178)"
+   ],
+   [
+    "Admin Contract Services (0180/7105)",
+    "{{cta 0180 7105 ACT}}",
+    "{{cta 0180 7105 BUD}}",
+    "Contratos fijos sin presupuesto, segundo mes"
+   ],
+   [
+    "Utilities combustible (0210/7395)",
+    "{{cta 0210 7395 ACT}}",
+    "{{cta 0210 7395 BUD}}",
+    "SERVICENTRO LA PALMA"
+   ],
+   [
+    "A&B Utensils (0120/7695)",
+    "{{cta 0120 7695 ACT}}",
+    "{{cta 0120 7695 BUD}}",
+    "Reposicion de reapertura"
+   ],
+   [
+    "A&B Operating Supplies (0120/7400)",
+    "{{cta 0120 7400 ACT}}",
+    "{{cta 0120 7400 BUD}}",
+    "Reposicion de reapertura"
+   ],
+   [
+    "IT System Expenses (0230/7625)",
+    "{{cta 0230 7625 ACT}}",
+    "{{cta 0230 7625 BUD}}",
+    "Software compartido de TCRC"
+   ],
+   [
+    "Mant. Miscellaneous (0200/7380)",
+    "{{cta 0200 7380 ACT}}",
+    "{{cta 0200 7380 BUD}}",
+    "EL COLONO LA JUNGLA, materiales"
+   ],
+   [
+    "Rooms Complimentary F&B (0110/7090)",
+    "{{cta 0110 7090 ACT}}",
+    "{{cta 0110 7090 BUD}}",
+    "Ajuste de costo de restaurante y bar"
+   ],
+   [
+    "Mant. PO&M Transport (0200/7255)",
+    "{{cta 0200 7255 ACT}}",
+    "{{cta 0200 7255 BUD}}",
+    "GRUAS SH y flete"
+   ],
+   [
+    "Admin Legal Services (0180/7325)",
+    "{{cta 0180 7325 ACT}}",
+    "{{cta 0180 7325 BUD}}",
+    "Una factura"
+   ]
+  ]
+ },
+ "propiedad_notas": [
+  "La clase 8 cerro en {{tot ACT property}} contra {{tot BUD property}} presupuestados y {{tot FCT property}} en el Forecast. Noviembre 2025: $53.599,33.",
+  "8005 Owners Fee: {{cta 0250 8005 ACT}} contra {{cta 0250 8005 BUD}}. No se registro el fee del mes; en octubre si (en el mayor, $5.000,00) y en noviembre 2025 fue $5.002,01. Es un cargo que falta, no un ahorro.",
+  "8020 Reserva de capital: {{cta 0250 8020 ACT}} contra {{cta 0250 8020 BUD}}. Es el neto de reparaciones de maquinaria —T L V Maquinaria Agricola $9.640,31 (bujes, diferencial, tanques), FREDDY CASTRO SEGURA $9.556,39 (embrague y transmision), GRUAS SH por el traslado del «Chapulin», Enertek— menos los ₡7.672.008 que el asiento 2178 paso a la 7155.",
+  "8040 Depreciacion: {{cta 0250 8040 ACT}} contra {{cta 0250 8040 BUD}} y $17.364,05 en noviembre 2025. ⚠️ El mayor la registra en $27.725,46: los mismos colones al tipo de cambio historico del activo y no al del mes (447,41). Son unos $3.560 de mas solo por tipo de cambio, debajo del GOP (seccion 10).",
+  "8045 Diferencial cambiario: {{cta 0250 8045 ACT}}, un credito. Es el asiento 2003 fechado 31-oct, «Reubicacion de ingreso por diferencial», por ₡3.245.190: entro con signo invertido en el Pre-Cierre y el mayor lo corrigio.",
+  "8000 Rent: {{cta 0250 8000 ACT}} contra {{cta 0250 8000 BUD}}: ANC RENTING $3.990,00, CR Marine Supply $2.200,00, un alquiler comercial $700,00 y otros. 8010 Impuestos y permisos {{cta 0250 8010 ACT}} sin presupuesto (porcion mensual de BIM y patente). 8015 Seguro {{cta 0250 8015 ACT}} contra {{cta 0250 8015 BUD}}.",
+  "8060 Impuesto de renta: sin movimiento en el real. El Forecast November tiene {{cta 0250 8060 FCT}} cargado en el mes."
+ ],
+ "clasificacion": {
+  "intro": "Variaciones que son de registro y no de gestion. No se le llevan al gerente. El Pre-Cierre y el mayor cuadran cuenta por cuenta; lo que queda es lo de abajo.",
+  "cabeceras": [
+   "Caso",
+   "Pre-Cierre",
+   "Mayor / Budget",
+   "Efecto en el reporte"
+  ],
+  "filas": [
+   [
+    [
+     "Corregido en esta subida",
+     "sec"
+    ],
+    "",
+    "",
+    ""
+   ],
+   [
+    "Signo del mes tomado del acumulado",
+    "10 cuentas",
+    "corregidas contra el mayor",
+    "8045, 7400-0161, 7380-0220, 6023 (0150 y 0114), 8030, 5201, 5165, 7065, 4850; -$1.421,03 en el mes"
+   ],
+   [
+    "Aviso «allocation no netea» del Pre-Cierre",
+    "0161 -6.507,45 / 0220 -4.620,48",
+    "0161 y 0220 netean a cero",
+    "Aviso calculado antes de la correccion de signos; ya no aplica"
+   ],
+   [
+    [
+     "Reclasificacion que mueve el GOP",
+     "sec"
+    ],
+    "",
+    "",
+    ""
+   ],
+   [
+    "Botes: 8020 a 7155 (asiento 2178, 1-nov)",
+    "{{cta 0200 7155 ACT}}",
+    "₡7.672.008",
+    "GOP de noviembre peor por unos $17.100; neto sin cambio"
+   ],
+   [
+    [
+     "Tipo de cambio de lo amortizado",
+     "sec"
+    ],
+    "",
+    "",
+    ""
+   ],
+   [
+    "8040 Depreciacion",
+    "{{cta 0250 8040 ACT}}",
+    "$27.725,46 (TC historico)",
+    "Unos $3.560 de mas, debajo del GOP"
+   ],
+   [
+    [
+     "Fecha fuera del mes",
+     "sec"
+    ],
+    "",
+    "",
+    ""
+   ],
+   [
+    "13 lineas con fecha de octubre o julio",
+    "asientos 1929, 2003, 2071, 2146, 2176",
+    "no estan en el mayor de octubre",
+    "Sin doble conteo entre meses"
+   ],
+   [
+    "Alta Batalla fact. 13772",
+    "₡157.215,14 dos veces",
+    "asientos 2145 y 2176",
+    "Posible duplicado en 7105-0180"
+   ],
+   [
+    "Poliza vehiculo EE41187 (8015)",
+    "₡65.273,74 dos veces",
+    "asiento 2146 (01-jul) y 2176",
+    "Posible duplicado en 8015"
+   ],
+   [
+    [
+     "Cuenta o concepto",
+     "sec"
+    ],
+    "",
+    "",
+    ""
+   ],
+   [
+    "Terceros en planilla 6000",
+    "Seed Collaborative y TCRC",
+    "$11.771,03",
+    "Infla la planilla de Ventas y Reservas"
+   ],
+   [
+    "Ajuste de costo de restaurante a 7090",
+    "{{cta 0110 7090 ACT}}",
+    "₡1.255.593 desde la 5101",
+    "Costo de A&B que aparece como cortesia de Rooms"
+   ],
+   [
+    "Owners Fee 8005",
+    "{{cta 0250 8005 ACT}}",
+    "{{cta 0250 8005 BUD}}",
+    "Cargo del mes sin registrar"
+   ],
+   [
+    "Ingreso de transporte",
+    "0152 · 4500",
+    "0152 · 4400 ({{cta 0152 4400 BUD}})",
+    "Dos variaciones donde hay una"
+   ],
+   [
+    "Bebida",
+    "4120 / 4125 / 4130 / 4131",
+    "toda en 4125 ({{cta 0120 4125 BUD}})",
+    "Cuatro variaciones donde hay una"
+   ],
+   [
+    "Costo de tours",
+    "0150 · 5351",
+    "0152 · 5350 ({{cta 0152 5350 BUD}})",
+    "Tours desfavorable y Transportacion favorable por el mismo hecho"
+   ],
+   [
+    "Internet y celular",
+    "0230 · 5400/5401",
+    "0230 · 5700/5702/5704",
+    "Varias variaciones donde hay una"
+   ],
+   [
+    "Ingreso de Innoceana",
+    "0155 · 4600",
+    "0155 · 4500",
+    "Presupuesto en otra cuenta"
+   ]
+  ],
+  "nota": "El aviso de allocation y los diez signos se resuelven solos con la regla del mayor (commit 9310a2e): el aviso viejo queda en la pantalla del Pre-Cierre porque se calcula al leer el archivo, antes de corregir. La reclasificacion de botes, los dos posibles duplicados y el Owners Fee se resuelven con contabilidad antes de pasar a Final; los casos de cuenta, en el mapeo."
+ },
+ "sin_presupuesto": {
+  "intro": "Partidas con movimiento real y presupuesto en cero en el mes. No todas son un problema —algunas son reclasificacion—, pero todas salen como variacion desfavorable completa.",
+  "cabeceras": [
+   "Partida",
+   "Real",
+   "Budget",
+   "Naturaleza"
+  ],
+  "filas": [
+   [
+    "Admin Contract Services (0180/7105)",
+    "{{cta 0180 7105 ACT}}",
+    "{{cta 0180 7105 BUD}}",
+    "Servicios contratados fijos sin plan"
+   ],
+   [
+    "Horas extra (6001)",
+    "{{conc 6001 ACT}}",
+    "{{conc 6001 BUD}}",
+    "La linea no existe en el Budget 2026"
+   ],
+   [
+    "Mant. Miscellaneous (0200/7380)",
+    "{{cta 0200 7380 ACT}}",
+    "{{cta 0200 7380 BUD}}",
+    "Materiales de obra"
+   ],
+   [
+    "S&M Promotion (0190/7500)",
+    "{{cta 0190 7500 ACT}}",
+    "{{cta 0190 7500 BUD}}",
+    "Participacion en gastos de TCRC"
+   ],
+   [
+    "Impuestos y permisos (8010)",
+    "{{cta 0250 8010 ACT}}",
+    "{{cta 0250 8010 BUD}}",
+    "Gasto recurrente sin presupuesto mensual"
+   ],
+   [
+    "Mant. PO&M Transport (0200/7255)",
+    "{{cta 0200 7255 ACT}}",
+    "{{cta 0200 7255 BUD}}",
+    "Gruas y fletes"
+   ],
+   [
+    "Transportacion (0152/5360)",
+    "{{cta 0152 5360 ACT}}",
+    "{{cta 0152 5360 BUD}}",
+    "Alquiler de vehiculo"
+   ],
+   [
+    "A&B Music and Entertainment (0120/7385)",
+    "{{cta 0120 7385 ACT}}",
+    "{{cta 0120 7385 BUD}}",
+    "Musica en vivo"
+   ],
+   [
+    "Spa Uniform Costs (0140/7680)",
+    "{{cta 0140 7680 ACT}}",
+    "{{cta 0140 7680 BUD}}",
+    "Reposicion de uniformes"
+   ],
+   [
+    "Bono de incentivo (6027)",
+    "{{conc 6027 ACT}}",
+    "{{conc 6027 BUD}}",
+    "Administracion"
+   ]
+  ],
+  "nota": "Mientras 6001 siga sin presupuesto y 6023 con uno simbolico ({{conc 6023 BUD}} en el mes), la planilla sale desfavorable todos los meses por construccion y la variacion deja de servir como senal."
+ },
+ "brechas": [
+  "El GOP del reporte y el del motor COINCIDEN: {{gop ACT}} por los dos caminos. Los creditos de reparto 4999 de cafeteria ({{cta 0220 4999 ACT}}) y lavanderia ({{cta 0161 4999 ACT}}) entran al reporte.",
+  "El mayor «Audit Noviembre 2026.xlsx» (8.005 lineas, del 1 al 30 de noviembre, debitos iguales a creditos) es el mismo corte que el Pre-Cierre y cuadra cuenta por cuenta, salvo el tipo de cambio de lo amortizado (8040). Las secciones 13 y 14 salen completas.",
+  "Noviembre esta en BORRADOR: los numeros son los del Pre-Cierre en revision.",
+  "⚠️ La estadistica de habitaciones de noviembre NO esta en el escenario ACTUAL: el cuadro de KPI muestra cero noches. Las cifras de ocupacion del texto son de Opera History & Forecast del 2026-12-07, cuyo ingreso de habitaciones ($155.751,93) es igual al de la 4000 del mayor.",
+  "Cafeteria ({{dept \"Cafeteria de empleados\" ACT gasto}}) y Lavanderia ({{dept \"Lavanderia\" ACT gasto}}) netean a cero. El aviso contrario de la pantalla del Pre-Cierre es anterior a la correccion de signos.",
+  "Cuatro combinaciones de cuenta y departamento del Pre-Cierre no tienen regla propia y entran por descarte (4110/5165 del 0128, 5360-0152, 7255-0200), y la 8050-0240 ($1,20) no llega a ninguna linea. Sin cambio desde octubre; no mueven el GOP del informe.",
+  "De la lista de setiembre siguen vivos el costo de tours (0150 contra 0152), el internet (5400/5401 contra 5700-5704), el Spa partido entre 0130 y 0140, y las horas extra y la provision de vacaciones sin presupuesto real. Se suman dos de cuenta: el ingreso de transporte (4500 contra 4400) y la bebida (abierta en cuatro cuentas contra una)."
+ ],
+ "agenda": [
+  [
+   "Gerencia General",
+   "La reapertura contra el presupuesto",
+   [
+    "Noviembre facturo {{tot ACT revenue}} contra {{tot BUD revenue}} presupuestados y cerro con GOP {{gop ACT}} contra {{gop BUD}}. La brecha de ingreso es Rooms: 336 noches pagadas a $463,55 contra 410,1 a $548,41. ¿Que se sabia en octubre de la ocupacion de noviembre, y por que el presupuesto no se ajusto?",
+    "La planilla fue {{tot ACT payroll}} contra {{tot BUD payroll}}, la mas alta de los cuatro meses cargados. ¿Hubo un plan de entrada escalonada del personal para la reapertura? ¿Quien lo aprobo?",
+    "Opera tiene 151 noches de habitaciones fuera de servicio en noviembre. ¿Que las saco de servicio y cuando vuelven?"
+   ]
+  ],
+  [
+   "Gerencia de Rooms / Revenue",
+   "Tarifa, cortesias y habitaciones fuera de servicio",
+   [
+    "El ADR por noche pagada fue $463,55 contra $548,41 presupuestados. ¿Que parte es mezcla de canal y que parte descuento de reapertura?",
+    "Hubo 30 noches de cortesia y 8 de uso de casa en el mes. ¿A quien, y estaban autorizadas?"
+   ]
+  ],
+  [
+   "Gerencia de A&B",
+   "Food cost y brigada",
+   [
+    "Food Cost {{cta 0120 5101 ACT}}, 46,6% del ingreso de comida contra 28,0% en el presupuesto. ¿Cuanto quedo en inventario al 30-nov?",
+    "Utensilios {{cta 0120 7695 ACT}} y suministros {{cta 0120 7400 ACT}} contra {{cta 0120 7695 BUD}} y {{cta 0120 7400 BUD}}. ¿Es reposicion de reapertura?",
+    "Planilla {{dept \"Alimentos y Bebidas\" ACT payroll}} contra {{dept \"Alimentos y Bebidas\" BUD payroll}}. ¿Cuando entro la brigada completa?",
+    "El alimento de cafeteria fue $17.389,65 en el mayor. ¿Cuantos colaboradores comieron y cuantos dias?"
+   ]
+  ],
+  [
+   "Gerencia de Tours / Actividades",
+   "Costo contratado y tripulacion",
+   [
+    "GOOD CATCH LIMITADA cobro $8.640,00 por actividades turisticas. ¿Que actividad, cuantos pax, y donde esta su ingreso?",
+    "SINAC cobro $7.343,62 en noviembre y $3.924,27 en octubre por reservaciones. ¿Para que meses son los cupos?",
+    "Planilla de Tours {{dept \"Tours / Actividades\" ACT payroll}} contra {{dept \"Tours / Actividades\" BUD payroll}}. ¿Cuantos guias y capitanes por dia, contra la ocupacion?"
+   ]
+  ],
+  [
+   "Gerencia de Mantenimiento / Utilities",
+   "Planilla, maquinaria y combustible",
+   [
+    "Planilla {{dept \"Mantenimiento\" ACT payroll}} contra {{dept \"Mantenimiento\" BUD payroll}}. ¿Cuantos jardineros y operadores de campo hay activos, y por que subieron contra octubre?",
+    "T L V Maquinaria Agricola ($9.640,31) y FREDDY CASTRO SEGURA ($9.556,39) repararon maquinaria con cargo a la reserva de capital. ¿Que equipo es y por que es capital y no mantenimiento?",
+    "SERVICENTRO LA PALMA facturo $33.053,42 de combustible. ¿Litros, horas de planta y consumo de botes y vehiculos del mes?"
+   ]
+  ],
+  [
+   "Ventas y Mercadeo",
+   "La pauta de la temporada",
+   [
+    "Media {{cta 0190 7370 ACT}} contra {{cta 0190 7370 BUD}}, Dues {{cta 0190 7150 ACT}} contra {{cta 0190 7150 BUD}}. ¿Se suspendio la pauta de temporada, y con que efecto esperado en diciembre y enero?",
+    "Innoceana cobro $3.500,00 de fee mensual y no registro ingreso. ¿Hubo actividad del programa en noviembre?"
+   ]
+  ],
+  [
+   "Recursos Humanos",
+   "Horas extra y vacaciones",
+   [
+    "Se pagaron {{conc 6001 ACT}} de horas extra sin presupuesto, sobre todo en mantenimiento, seguridad, cocina y capitanes. ¿Que las genero y quien las autorizo?",
+    "La provision de vacaciones fue {{conc 6023 ACT}} y no hubo disfrute en el mes. ¿Cual es el saldo de dias pendientes por departamento al cierre de noviembre?"
+   ]
+  ],
+  [
+   "Administracion / Contabilidad",
+   "Lo que es registro y no gestion",
+   [
+    "El asiento 2178 paso ₡7.672.008 de mantenimiento de botes de la 8020 a la 7155 el 1-nov. ¿De que meses es ese gasto? Si es de todo el ano, el GOP de noviembre carga gasto de otros meses.",
+    "Alta Batalla (fact. 13772, ₡157.215,14) aparece en el asiento 2145 y otra vez en el 2176 «Mov gastos oct a nov»; la poliza del vehiculo EE41187 (₡65.273,74) en el 2146 con fecha 01-jul y otra vez en el 2176. ¿Son duplicados?",
+    "No se registro el Owners Fee de noviembre ({{cta 0250 8005 BUD}} presupuestados) ni las comisiones de tarjeta completas. ¿Se cargan antes de pasar a Final?",
+    "La depreciacion del Pre-Cierre ({{cta 0250 8040 ACT}}) usa el tipo de cambio del mes y el mayor el historico ($27.725,46). ¿Cual manda para el P&L?",
+    "Seed Collaborative y The Costa Rica Collection facturan $11.771,03 contra el 6000. ¿Es deliberado? Si lo es, hay que escribirlo en el mapeo.",
+    "La estadistica de habitaciones de noviembre no esta cargada en el escenario ACTUAL. ¿Se sube con el paso a Final?"
+   ]
+  ]
+ ],
+ "proveedores_analisis": [
+  "En noviembre la lista deja facturas por $45.809,15 en cuentas 5-6-7-8, de ocho de los diez proveedores. Detoxigen y el Instituto Nacional de Seguros no tienen cargos en cuentas de gasto este mes con su nombre: las polizas del INS entran por la 8015 con la descripcion del asiento.",
+  "Los contratos fijos siguen fijos: SDG RH ₡5.000.000 de procesamiento de planilla ($10.963,95); Seed Collaborative $5.842,29, el mismo monto de agosto a noviembre; Consultants Costa Rica $3.863,00; RONALD DAVID FALLAS BERMUDEZ $1.250,00.",
+  "The Costa Rica Collection reparte $10.194,90 en cinco renglones: 6000 de Ventas ($3.530,50), 6000 de Reservas ($2.398,24), 7500 Promotion ($1.775,55), 7625 de Sistemas ($1.714,40) y 7265 de Mantenimiento ($776,21). Con Seed Collaborative son $11.771,03 que la planilla muestra como salario.",
+  "SINAC sube de $3.924,27 en octubre a $7.343,62 en noviembre, siempre por «Servicio de reservacion» en la 5351 de Tours. ANC Renting sigue entrando por dos renglones: 5360 costo de transporte ($1.610,00) y 8000 Rent ($3.990,00, con un auto sustituto). Alta Batalla tiene la factura 13772 en un asiento propio y otra vez dentro del asiento de movimiento de gastos de octubre a noviembre (seccion 10)."
+ ],
+ "varianza_mes_anterior": [
+  "Contra octubre, con el hotel cerrado, todas las clases suben. En el mayor: planilla +$56.012,04, costo de ventas +$45.056,32, opex +$34.900,29 y propiedad +$19.873,17. Es el movimiento esperado de una reapertura; lo que hay que mirar es su composicion.",
+  "En planilla suben Cocinero B (+$8.204,28), Guia Naturista (+$6.386,43), Jardinero (+$3.768,72), Capitan de Barco (+$3.762,59), Cocinero A (+$3.675,04), Operador de Campo (+$3.615,29), Agente de Recepcion (+$3.382,98) y Camarero (+$3.179,59). Baja Cocinero A - Supervisor (-$2.046,87). Que Jardinero y Operador de Campo suban con la apertura no tiene relacion directa con la ocupacion: es la misma pregunta de Mantenimiento.",
+  "En gastos los movimientos grandes son Food Cost (+$26.644,03, octubre casi en cero), combustible (+$17.659,93), la reserva de capital antes de la reclasificacion (+$16.890,21), el costo contratado de tours (+$12.130,31), y la reversion de renta de octubre que no se repite (+$11.119,75). Bajan las comisiones de tarjeta (-$7.082,00), el diferencial cambiario (credito de -$7.116,02) y el Owners Fee (-$5.000,00), que en noviembre no se registro.",
+  "La reclasificacion de botes (asiento 2178) se excluye de esta comparacion porque mueve costo entre cuentas con neto cero; por eso la 7155 y la 8020 se ven aqui sin ella."
+ ]
+}
