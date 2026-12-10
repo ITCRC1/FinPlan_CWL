@@ -190,7 +190,8 @@ def revenue_line_dict(r: RevenueResult) -> dict[str, Decimal]:
     return {
         "rooms": r.rooms, "food": r.food, "beverage": r.beverage,
         "activities": r.activities, "transport": r.transport,
-        "sustainability": r.sustainability, "spa": r.spa, "retail": r.retail,
+        "sustainability": r.sustainability, "spa": r.spa, "wellness": getattr(r, "wellness", ZERO),
+        "retail": r.retail,
         "fnb_misc": r.fnb_misc, "innoceana": r.innoceana, "laundry": r.laundry,
         "club": r.club, "club_actividad": r.club_actividad,
         "club_visitantes": r.club_visitantes,

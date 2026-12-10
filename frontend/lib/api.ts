@@ -1686,6 +1686,8 @@ export interface SpaBudgetResponse {
   /** `false` = el escenario arma sus ingresos con drivers y no lee el checkbook,
    *  asi que la linea SPA que se escribe al guardar no llega al P&L. */
   llega_al_pl: boolean; modo_ingresos: string;
+  /** Wellness (cuenta 4213, línea WELLNESS → Spa del P&L): doce montos manuales. */
+  wellness?: string[];
 }
 
 export async function getSpaBudget(scenarioId: string): Promise<SpaBudgetResponse> {
@@ -1696,9 +1698,10 @@ export async function saveSpaBudget(
   scenarioId: string,
   avgPrice: number,
   months: { month: number; capture_pct: number; revenue: number }[],
-): Promise<{ saved: boolean; scenario_id: string; spa_total: string;
+  wellness?: number[],   // Wellness (cuenta 4213): doce montos manuales, enero primero
+): Promise<{ saved: boolean; scenario_id: string; spa_total: string; wellness_total?: string;
              llega_al_pl?: boolean; modo_ingresos?: string }> {
-  return api.put(`/scenarios/${scenarioId}/revenue/spa/bulk/`, { avg_price: avgPrice, months });
+  return api.put(`/scenarios/${scenarioId}/revenue/spa/bulk/`, { avg_price: avgPrice, months, wellness });
 }
 
 export async function updateRackRate(

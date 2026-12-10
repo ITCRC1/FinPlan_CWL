@@ -44,6 +44,9 @@ export default function SpaBudgetPage() {
   const [pax, setPax] = useState<number[]>(Array(12).fill(0));
   const [capture, setCapture] = useState<string[]>(Array(12).fill("0")); // % (0..100)
   const [avgPrice, setAvgPrice] = useState<string>("0");
+  // Wellness: ingreso del Spa que se digita a mano (cuenta 4213). Va a la misma
+  // línea Spa del P&L, pero en su propia cuenta.
+  const [wellness, setWellness] = useState<string[]>(Array(12).fill("0"));
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [recalc, setRecalc] = useState(false);
@@ -96,6 +99,7 @@ export default function SpaBudgetPage() {
       const capByMonth = Object.fromEntries(spa.months.map(m => [m.month, m.capture_pct]));
       setCapture(MONTHS.map((_m, mi) => String((parseFloat(capByMonth[mi + 1] ?? "0") || 0) * 100)));
       setAvgPrice(spa.avg_price);
+      setWellness(MONTHS.map((_m, mi) => String(Math.round((parseFloat(spa.wellness?.[mi] ?? "0") || 0) * 100) / 100)));
       setLlegaAlPl(spa.llega_al_pl !== false);
       setDirty(false);
     } catch (e: unknown) {
@@ -115,6 +119,14 @@ export default function SpaBudgetPage() {
   const tPax = pax.reduce((s, v) => s + v, 0);
   const tTreat = treatments.reduce((s, v) => s + v, 0);
   const tRev = revenue.reduce((s, v) => s + v, 0);
+  const wellnessN = wellness.map(fnum);
+  const tWell = wellnessN.reduce((s, v) => s + v, 0);
+  const totalSpa = revenue.map((v, i) => v + wellnessN[i]);
+
+  function setWellCell(mi: number, value: string) {
+    setWellness(prev => prev.map((c, i) => i === mi ? value : c));
+    setDirty(true);
+  }
 
   function setCapCell(mi: number, value: string) {
     setCapture(prev => prev.map((c, i) => i === mi ? value : c));
@@ -128,7 +140,7 @@ export default function SpaBudgetPage() {
       const months = MONTH_KEYS.map((_mk, i) => ({
         month: i + 1, capture_pct: captureFrac[i], revenue: Math.round(revenue[i]),
       }));
-      const res = await saveSpaBudget(scenarioId, price, months);
+      const res = await saveSpaBudget(scenarioId, price, months, wellnessN);
       setDirty(false);
       if (res.llega_al_pl !== undefined) setLlegaAlPl(res.llega_al_pl);
       const total = `$${Math.round(parseFloat(res.spa_total)).toLocaleString("en-US")}`;
@@ -177,7 +189,9 @@ export default function SpaBudgetPage() {
           // El capture rate se digita como 12.5 y viaja como 0.125.
           { label: t("captureRate"), formato: "pct", valores: [...captureFrac, tPax ? tTreat / tPax : null] },
           { label: t("treatments"), valores: [...treatments, tTreat] },
-          { label: t("spaRevenue"), es_total: true, formato: "usd2", valores: [...revenue, tRev] },
+          { label: t("spaRevenue"), formato: "usd2", valores: [...revenue, tRev] },
+          { label: t("wellness"), formato: "usd2", valores: [...wellnessN, tWell] },
+          { label: t("totalSpa"), es_total: true, formato: "usd2", valores: [...totalSpa, tRev + tWell] },
         ],
       }]);
     } catch (e: unknown) {
@@ -277,6 +291,24 @@ export default function SpaBudgetPage() {
                 <td style={{ textAlign: "left", fontWeight: 500 }}>{t("spaRevenue")}</td>
                 {revenue.map((v, i) => <td key={i} className="mono" style={td}>{usd(v)}</td>)}
                 <td className="mono" style={{ ...yr, color: "var(--brand)" }}>{usd(tRev)}</td>
+              </tr>
+              <tr>
+                <td style={{ textAlign: "left", fontWeight: 500 }} title={t("wellnessHint")}>{t("wellness")}</td>
+                {wellness.map((c, i) => (
+                  <td key={i} style={{ padding: "1px 2px" }}>
+                    <input className="fin-input mono" value={c} disabled={sel?.is_locked}
+                      onChange={e => setWellCell(i, e.target.value)} onFocus={e => e.target.select()}
+                      onPaste={e => manejarPegado(e, b => pegarEnFila(b, i, 12,
+                        (j, v) => setWellCell(j, String(v))))}
+                      style={{ width: "100%", textAlign: "right", padding: "3px 4px" }} />
+                  </td>
+                ))}
+                <td className="mono" style={yr}>{usd(tWell)}</td>
+              </tr>
+              <tr>
+                <td style={{ textAlign: "left", fontWeight: 700 }}>{t("totalSpa")}</td>
+                {totalSpa.map((v, i) => <td key={i} className="mono" style={{ ...td, fontWeight: 700 }}>{usd(v)}</td>)}
+                <td className="mono" style={{ ...yr, color: "var(--brand)" }}>{usd(tRev + tWell)}</td>
               </tr>
             </tbody>
           </table>

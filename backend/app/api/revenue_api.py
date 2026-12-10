@@ -4297,12 +4297,17 @@ async def get_spa_budget(scenario_id: str, db: AsyncSession = Depends(get_db)):
         }
         for m in range(1, 13)
     ]
+    # Wellness (cuenta 4213): ingreso del Spa que se digita a mano. Se lee de la
+    # fuente que el P&L usa en el modo del escenario, para que la pantalla
+    # enseñe exactamente lo que el P&L suma.
+    wellness = await _wellness_por_mes(db, scenario)
     return {
         "scenario_id": scenario_id,
         "year": scenario.year,
         "seeded": len(by_month) == 0,
         "avg_price": price,
         "months": months,
+        "wellness": [str(v) for v in wellness],
         # El ingreso del Spa aterriza en las dos fuentes de ingreso, así que
         # llega al P&L en cualquiera de los dos modos. Ver `_llega_al_pl.py`.
         "llega_al_pl": llega_al_pl(scenario),
@@ -4319,6 +4324,22 @@ class SpaMonthIn(BaseModel):
 class SpaBulkIn(BaseModel):
     avg_price: Decimal = Decimal("0")
     months: list[SpaMonthIn]
+    # Wellness, doce montos manuales (enero primero). `None` = no tocarlo: un
+    # cliente viejo que no lo manda no puede borrar lo que ya estaba.
+    wellness: list[Decimal] | None = None
+
+
+async def _wellness_por_mes(db: AsyncSession, scenario) -> list[Decimal]:
+    """Los doce montos de Wellness desde la fuente que lee el P&L."""
+    if getattr(scenario, "revenue_source", "drivers") == "checkbook":
+        e = (await db.execute(select(RevenueEntry).where(
+            RevenueEntry.scenario_id == scenario.id,
+            RevenueEntry.line == "WELLNESS"))).scalars().first()
+        return [Decimal(str(e.get_month(m) or 0)) if e else Decimal("0") for m in range(1, 13)]
+    por_mes = {o.month: Decimal(str(o.amount_usd or 0)) for o in (await db.execute(
+        select(RevenueOther).where(RevenueOther.scenario_id == scenario.id,
+                                   RevenueOther.line == "WELLNESS"))).scalars()}
+    return [por_mes.get(m, Decimal("0")) for m in range(1, 13)]
 
 
 @router.put("/scenarios/{scenario_id}/revenue/spa/bulk/")
@@ -4352,12 +4373,17 @@ async def bulk_spa_budget(
         ))
 
     rev_by_month = {m.month: m.revenue for m in payload.months}
-    await persistir_ingreso_de_driver(db, scenario, {
-        "SPA": [rev_by_month.get(i, Decimal("0")) for i in range(1, 13)]})
+    montos = {"SPA": [rev_by_month.get(i, Decimal("0")) for i in range(1, 13)]}
+    if payload.wellness is not None:
+        if len(payload.wellness) != 12:
+            raise HTTPException(status_code=422, detail="wellness: se esperaban 12 montos")
+        montos["WELLNESS"] = list(payload.wellness)
+    await persistir_ingreso_de_driver(db, scenario, montos)
 
     await db.commit()
     total = sum(rev_by_month.values())
     return {"saved": True, "scenario_id": scenario_id, "spa_total": str(total),
+            "wellness_total": str(sum(payload.wellness or [])),
             # Que la respuesta del guardado lo diga, no solo la de la carga
             # inicial: si algún día vuelve a haber una fuente que no se lea, la
             # pantalla se entera en el mismo momento en que se guarda.

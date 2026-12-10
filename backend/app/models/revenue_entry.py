@@ -7,7 +7,7 @@ from app.db import Base
 # Canonical revenue lines (match RevenueResult fields / revenue_line_dict keys).
 # Order here is the display order in the checkbook screen.
 REVENUE_LINES = (
-    "ROOMS", "FOOD", "BEVERAGE", "FNB_MISC", "SPA", "ACTIVITIES",
+    "ROOMS", "FOOD", "BEVERAGE", "FNB_MISC", "SPA", "WELLNESS", "ACTIVITIES",
     "TRANSPORT", "RETAIL", "INNOCEANA", "LAUNDRY", "SUSTAINABILITY",
     "CLUB", "CLUB_ACTIVIDAD", "CLUB_VISITANTES",
 )
@@ -19,6 +19,7 @@ REVENUE_LINE_LABELS = {
     "BEVERAGE": "Beverage",
     "FNB_MISC": "F&B Misceláneo",
     "SPA": "Spa",
+    "WELLNESS": "Wellness (Spa)",
     "ACTIVITIES": "Tours",
     "TRANSPORT": "Transportation",
     "RETAIL": "Retail",
@@ -44,6 +45,10 @@ REVENUE_LINE_LABELS = {
 # departamento también, y por eso una hoja que solo mire el número termina
 # mostrando «Ingreso Innoceana #3» donde va «Visitantes».
 REVENUE_LINE_ACCOUNT: dict[str, tuple[str, str]] = {   # línea → (depto, cuenta)
+    # Wellness: ingreso del Spa que se digita a mano (owner, 2026-12-10). Su
+    # propia cuenta, en el mismo departamento y la misma línea del P&L que el
+    # Spa (REV_SPA), igual que Food/Beverage/Misc caen en F&B.
+    "WELLNESS": ("0140", "4213"),
     "CLUB": ("260", "4500"),
     "CLUB_ACTIVIDAD": ("260", "4501"),
     "CLUB_VISITANTES": ("260", "4502"),

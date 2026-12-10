@@ -317,6 +317,7 @@ async def get_dept_checkbook(scenario_id: str, dept_code: str, db: AsyncSession 
                 "innoceana": str(rev_by_month[m].innoceana) if m in rev_by_month else "0",
                 "retail": str(rev_by_month[m].retail) if m in rev_by_month else "0",
                 "spa": str(rev_by_month[m].spa) if m in rev_by_month else "0",
+                "wellness": str(rev_by_month[m].wellness) if m in rev_by_month else "0",
                 # Estas tres faltaban aunque el motor las calcula desde
                 # siempre. Sin ellas, la fila de referencia de Lavandería,
                 # F&B Misceláneo y el Club salía en cero: el usuario tenía que

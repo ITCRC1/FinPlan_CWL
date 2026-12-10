@@ -126,6 +126,7 @@ REVENUE_LINE_TO_GROUP: dict[str, str] = {
     # DEPARTAMENTO, y para eso el grupo necesita su propia llave de ingreso.
     "private_bar": "PRIVATE_BAR",
     "spa": "SPA",
+    "wellness": "SPA",
     "activities": "TOURS",
     "transport": "TRANSPORT",
     "tienda": "TIENDA",
@@ -167,6 +168,7 @@ REVENUE_LINE_TO_REPORT_LINE: dict[str, str] = {
     "food": "REV_FB", "beverage": "REV_FB_BEV", "fnb_misc": "REV_FB_MISC",
     "private_bar": "REV_PRIVATE_BAR",
     "spa": "REV_SPA",
+    "wellness": "REV_SPA",   # Wellness es ingreso del Spa: misma línea del P&L
     "activities": "REV_TOURS",
     "transport": "REV_TRANSPORTATION",
     "tienda": "REV_TIENDA",

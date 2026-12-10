@@ -56,6 +56,7 @@ class RevenueResult:
     sustainability: Decimal = Decimal("0")
     # Other lines (from flat budgets)
     spa: Decimal = Decimal("0")
+    wellness: Decimal = Decimal("0")   # Spa · Wellness, monto manual (cuenta 4213)
     retail: Decimal = Decimal("0")
     fnb_misc: Decimal = Decimal("0")
     innoceana: Decimal = Decimal("0")
@@ -83,7 +84,7 @@ class RevenueResult:
     @property
     def total_revenue(self) -> Decimal:
         return (self.rooms + self.food + self.beverage + self.activities
-                + self.transport + self.sustainability + self.spa
+                + self.transport + self.sustainability + self.spa + self.wellness
                 + self.retail + self.fnb_misc + self.innoceana + self.laundry
                 # El Club quedaba fuera: en un escenario de checkbook su ingreso
                 # sí llega al P&L (por REV_CLUB) pero no aparecía en este total,

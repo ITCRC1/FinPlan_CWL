@@ -3571,6 +3571,9 @@
     "saved": "Guardado",
     "savedInCheckbook": "✓ Guardado · Spa total {total} → línea SPA del checkbook",
     "savedNotInPl": "✓ Guardado · Spa total {total} — pero este escenario no lee el checkbook, así que el P&L no lo va a ver",
+    "wellness": "Wellness (manual)",
+    "totalSpa": "Total Spa",
+    "wellnessHint": "Monto manual en USD. Cuenta 4213 Wellness, departamento Spa (0140); suma a la línea Spa del P&L.",
     "spaRevenue": "Ingreso Spa",
     "title": "Spa — Capture Rate",
     "treatments": "# Tratamientos"
