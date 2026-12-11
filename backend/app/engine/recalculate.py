@@ -120,8 +120,14 @@ async def revenue_results_from_checkbook(
     return results
 
 
-async def load_revenue_results(session, scenario: Scenario) -> dict[int, RevenueResult]:
-    """Compute RevenueResult for all 12 months (mirrors revenue_api)."""
+async def load_revenue_results(session, scenario: Scenario,
+                               supuestos: dict | None = None,
+                               factor_sust=None) -> dict[int, RevenueResult]:
+    """Compute RevenueResult for all 12 months (mirrors revenue_api).
+
+    En modo drivers aplica los supuestos de la versión (% que no consume,
+    Retail/Innoceana % de Rooms…), ver `app/engine/supuestos_ingreso.py`.
+    `supuestos` y `factor_sust` son solo para SIMULAR sin guardar."""
     if getattr(scenario, "revenue_source", "drivers") == "checkbook":
         return await revenue_results_from_checkbook(session, scenario)
     sid = scenario.id
@@ -183,6 +189,9 @@ async def load_revenue_results(session, scenario: Scenario) -> dict[int, Revenue
             other_revenues=[ot for ot in other_revenues if ot.month == month],
             room_type_units=room_type_units,
         )
+    from app.engine import supuestos_ingreso as SI
+    SI.aplicar(results, SI.validar(supuestos) if supuestos is not None else SI.leer(sm),
+               factor_sust=factor_sust)
     return results
 
 

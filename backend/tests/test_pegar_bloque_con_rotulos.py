@@ -145,12 +145,12 @@ def test_las_ocho_grillas_siguen_usando_el_enganche_comun():
 # heredaban el recorte de rótulos. Son justo donde se carga el presupuesto.
 # ═══════════════════════════════════════════════════════════════════════════
 PANTALLAS_DE_CARGA = [
-    "app/revenue/rack-rates/page.tsx",
-    "app/revenue/occupancy/page.tsx",
+    "app/revenue/rack-rates/Panel.tsx",
+    "app/revenue/occupancy/Panel.tsx",
     "app/revenue/checkbook/page.tsx",
     "app/revenue/package-components/page.tsx",
     "app/revenue/pax/GrillaPax.tsx",
-    "app/revenue/spa/page.tsx",
+    "app/revenue/spa/Panel.tsx",
     "app/revenue/club/page.tsx",
 ]
 

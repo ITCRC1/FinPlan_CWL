@@ -276,6 +276,130 @@ def _perillas_guardadas(sm) -> dict:
             if k in PERILLAS and isinstance(v, (int, float))}
 
 
+# ── Supuestos del ingreso (modo drivers) ─────────────────────────────────────
+# Owner, 2026-12-10: «¿dónde quedó el descuento por los que no pagan, el % de
+# Retail… todo lo que había en el modelo antiguo?» · «sí, mete todo». Ver
+# `app/engine/supuestos_ingreso.py`.
+
+def _sust_no_paga_semilla() -> float:
+    from app.seed_data import semilla
+    from app.engine.tarifas_del_paquete import SUST_NO_PAGA_DEFECTO
+    v = ((semilla("driver_rates") or {}).get("tarifas") or {}).get("sust_non_pay")
+    return float(SUST_NO_PAGA_DEFECTO if v is None else v)
+
+
+async def _sm_de(db, scenario_id: str):
+    return (await db.execute(select(ScenarioMaster).where(
+        ScenarioMaster.scenario_id == scenario_id))).scalar_one_or_none()
+
+
+def _por_linea(resultados) -> dict[str, Decimal]:
+    from app.engine.recalculate import revenue_line_dict
+    out: dict[str, Decimal] = {}
+    for r in resultados.values():
+        for k, v in revenue_line_dict(r).items():
+            out[k] = out.get(k, Decimal("0")) + Decimal(str(v or 0))
+    return out
+
+
+async def _simular_supuestos(db, scenario, propuestos: dict) -> dict:
+    """Ingreso del año con los supuestos de hoy y con los propuestos. No escribe."""
+    from app.engine import supuestos_ingreso as SI
+    from app.engine.recalculate import load_revenue_results
+    sm = await _sm_de(db, scenario.id)
+    hoy = SI.leer(sm)
+    nuevos = SI.validar(propuestos)
+    semilla_np = _sust_no_paga_semilla()
+    np_hoy = hoy["sust_no_paga_pct"] if hoy["sust_no_paga_pct"] is not None else semilla_np
+    np_nuevo = nuevos["sust_no_paga_pct"] if nuevos["sust_no_paga_pct"] is not None else semilla_np
+    factor = (Decimal("1") - Decimal(str(np_nuevo)) / 100) / (Decimal("1") - Decimal(str(np_hoy)) / 100)
+    antes = _por_linea(await load_revenue_results(db, scenario))
+    despues = _por_linea(await load_revenue_results(db, scenario, supuestos=nuevos, factor_sust=factor))
+    lineas = [{"linea": k, "antes": round(float(antes.get(k, 0)), 2),
+               "despues": round(float(despues.get(k, 0)), 2),
+               "diferencia": round(float(despues.get(k, 0) - antes.get(k, 0)), 2)}
+              for k in antes if abs(despues.get(k, 0) - antes.get(k, 0)) >= Decimal("0.01")]
+    ta, td = sum(antes.values(), Decimal("0")), sum(despues.values(), Decimal("0"))
+    return {"supuestos": nuevos, "total_antes": round(float(ta), 2), "total_despues": round(float(td), 2),
+            "diferencia": round(float(td - ta), 2), "lineas": lineas}
+
+
+@router.get("/scenarios/{scenario_id}/revenue/supuestos/")
+async def get_supuestos_ingreso(scenario_id: str, db: AsyncSession = Depends(get_db)):
+    """Los supuestos que el motor usa, el valor que de verdad se aplica y, al
+    lado, las perillas del modelo viejo (calculadora del checkbook) para comparar."""
+    from app.engine import supuestos_ingreso as SI
+    from app.models.package_config import PackageConfig
+    scenario = await _get_scenario_or_404(scenario_id, db)
+    sm = await _sm_de(db, scenario_id)
+    sup = SI.leer(sm)
+    semilla_np = _sust_no_paga_semilla()
+    bev = (await db.execute(select(PackageConfig.bev_food_ratio).where(
+        PackageConfig.scenario_id == scenario_id, PackageConfig.component == "BEVERAGE"))).scalar()
+    return {
+        "scenario_id": scenario_id,
+        "source": getattr(scenario, "revenue_source", "drivers"),
+        "supuestos": sup,
+        "sust_no_paga_efectivo": sup["sust_no_paga_pct"] if sup["sust_no_paga_pct"] is not None else semilla_np,
+        "sust_no_paga_semilla": semilla_np,
+        "beverage_pct": round(float(bev) * 100, 2) if bev is not None else None,
+        "modelo_anterior": _perillas_guardadas(sm),
+    }
+
+
+class SupuestosBody(BaseModel):
+    supuestos: dict
+
+
+@router.post("/scenarios/{scenario_id}/revenue/supuestos/simular/")
+async def simular_supuestos_ingreso(scenario_id: str, body: SupuestosBody,
+                                    db: AsyncSession = Depends(get_db)):
+    """Cuánto cambia el ingreso del año, línea por línea, con estos supuestos. No escribe."""
+    from app.engine.supuestos_ingreso import SupuestoInvalido
+    scenario = await _get_scenario_or_404(scenario_id, db)
+    try:
+        r = await _simular_supuestos(db, scenario, body.supuestos)
+    except SupuestoInvalido as e:
+        raise HTTPException(status_code=422, detail=str(e))
+    await db.rollback()
+    return r
+
+
+@router.put("/scenarios/{scenario_id}/revenue/supuestos/")
+async def put_supuestos_ingreso(scenario_id: str, body: SupuestosBody,
+                                db: AsyncSession = Depends(get_db),
+                                user=Depends(get_current_user)):
+    """Guarda los supuestos. Mueven el P&L al recalcular: solo administradores, y
+    queda en `cambios_de_ingreso` con el total del año antes y después."""
+    from app.engine.supuestos_ingreso import SupuestoInvalido
+    scenario = await _get_scenario_or_404(scenario_id, db)
+    try:
+        scenario.assert_editable()
+    except Exception as e:
+        raise HTTPException(status_code=409, detail=str(e))
+    try:
+        sim = await _simular_supuestos(db, scenario, body.supuestos)
+    except SupuestoInvalido as e:
+        raise HTTPException(status_code=422, detail=str(e))
+    if abs(sim["diferencia"]) >= 0.01 and getattr(user, "role", "") != "admin":
+        raise HTTPException(status_code=403, detail=(
+            f"Estos supuestos mueven el ingreso del año (${sim['total_antes']:,.0f} → "
+            f"${sim['total_despues']:,.0f}). Solo un administrador puede guardarlos."))
+    sm = await _sm_de(db, scenario_id)
+    if sm is None:
+        sm = ScenarioMaster(scenario_id=scenario_id)
+        db.add(sm)
+    sm.supuestos_json = json.dumps(sim["supuestos"])
+    detalle = " · ".join(f"{x['linea']} {x['diferencia']:+,.0f}" for x in sim["lineas"]) or "sin cambio de ingreso"
+    registrar_cambio_ingreso(
+        db, scenario, getattr(user, "email", ""), "supuestos",
+        scenario.revenue_source, scenario.revenue_source,
+        Decimal(str(sim["total_antes"])), Decimal(str(sim["total_despues"])),
+        ("supuestos " + json.dumps(sim["supuestos"], ensure_ascii=False) + " · " + detalle)[:600])
+    await db.commit()
+    return {**sim, "saved": True, "falta_recalcular": True}
+
+
 @router.get("/scenarios/{scenario_id}/driver-rates/")
 async def get_scenario_driver_rates(
     scenario_id: str, db: AsyncSession = Depends(get_db),
@@ -3945,6 +4069,8 @@ async def get_revenue_checkbook(scenario_id: str, db: AsyncSession = Depends(get
         select(RevenueEntry).where(RevenueEntry.scenario_id == scenario_id)
     )
     by_line = {e.line.upper(): e for e in q.scalars().all()}
+    from app.engine.supuestos_ingreso import leer as _leer_sup, lineas_calculadas
+    calculadas = lineas_calculadas(_leer_sup(await _sm_de(db, scenario_id)))
 
     rows = []
     for line in REVENUE_LINES:
@@ -3961,7 +4087,7 @@ async def get_revenue_checkbook(scenario_id: str, db: AsyncSession = Depends(get
             # transparente»). En modo checkbook todo se escribe acá; en modo
             # drivers solo las «manual» — la pantalla bloquea las demás.
             "dueno": ("checkbook" if getattr(scenario, "revenue_source", "drivers") == "checkbook"
-                      else dueno_de_linea(line)),
+                      else dueno_de_linea(line, calculadas)),
             **{
                 mk: (str(e.get_month(i + 1)) if e else "0")
                 for i, mk in enumerate(_MONTH_KEYS)
@@ -4008,9 +4134,15 @@ DUENO_EN_DRIVERS: dict[str, str] = {
 }
 
 
-def dueno_de_linea(linea: str) -> str:
-    """'drivers' | 'spa' | 'club' | 'manual' — de dónde sale la línea en modo drivers."""
-    return DUENO_EN_DRIVERS.get((linea or "").upper(), "manual")
+def dueno_de_linea(linea: str, calculadas: set[str] | frozenset = frozenset()) -> str:
+    """'drivers' | 'spa' | 'club' | 'manual' — de dónde sale la línea en modo drivers.
+
+    `calculadas`: líneas manuales que la versión calcula por supuesto (Retail o
+    Innoceana como % de Rooms, pestaña «Supuestos»): entonces son de los drivers."""
+    ln = (linea or "").upper()
+    if ln in calculadas:
+        return "drivers"
+    return DUENO_EN_DRIVERS.get(ln, "manual")
 
 
 async def _guardar_checkbook_en_drivers(db, scenario, rows, por_linea_antes,
@@ -4021,15 +4153,17 @@ async def _guardar_checkbook_en_drivers(db, scenario, rows, por_linea_antes,
     línea calculada que viene distinta frena todo el guardado (409) y dice dónde
     se cambia: no se guarda a medias.
     """
+    from app.engine.supuestos_ingreso import leer as _leer_sup, lineas_calculadas
+    calculadas = lineas_calculadas(_leer_sup(await _sm_de(db, scenario.id)))
     cambiadas = sorted(
         k for k in set(por_linea_antes) | set(por_linea_despues)
         if abs(por_linea_despues.get(k, Decimal("0")) - por_linea_antes.get(k, Decimal("0"))) >= Decimal("0.01"))
-    ajenas = [k for k in cambiadas if dueno_de_linea(k) != "manual"]
+    ajenas = [k for k in cambiadas if dueno_de_linea(k, calculadas) != "manual"]
     if ajenas:
         raise ErrorApi(
             409, "revenue.linea_de_drivers",
             lineas=", ".join(REVENUE_LINE_LABELS.get(k, k) for k in ajenas),
-            extra={"lineas": ajenas, "duenos": {k: dueno_de_linea(k) for k in ajenas}})
+            extra={"lineas": ajenas, "duenos": {k: dueno_de_linea(k, calculadas) for k in ajenas}})
     if not cambiadas:
         return {"saved": 0, "scenario_id": scenario.id,
                 "total_antes": round(float(sum(por_linea_antes.values(), Decimal("0"))), 2),

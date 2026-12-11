@@ -15,6 +15,7 @@ import NetRatePanel from "../net-rate/Panel";
 import PaxPanel from "../pax/Panel";
 import PackagesPanel from "../packages/Panel";
 import SpaBudgetPanel from "../spa/Panel";
+import Supuestos from "./Supuestos";
 import { useTranslations } from "next-intl";
 import { money2 } from "@/lib/fmt";
 import { Fragment, useEffect, useRef, useState, useCallback } from "react";
@@ -167,7 +168,8 @@ export default function RevenueCheckbookPage() {
   const [source, setSource] = useState<RevenueSource>("drivers");
   const [pestana, setPestana] = useState<string>("checkbook");
   const PESTANAS: [string, string][] = [
-    ["checkbook", t("tabCheckbook")], ["ocupacion", t("tabOcupacion")], ["rack", t("tabRack")],
+    ["checkbook", t("tabCheckbook")], ["supuestos", t("tabSupuestos")],
+    ["ocupacion", t("tabOcupacion")], ["rack", t("tabRack")],
     ["canales", t("tabCanales")], ["neta", t("tabNeta")], ["pax", t("tabPax")],
     ["paquete", t("tabPaquete")], ["spa", t("tabSpa")],
   ];
@@ -733,6 +735,7 @@ export default function RevenueCheckbookPage() {
             </button>
           </div>
           {msg && <div style={{ color: "var(--accent-green, #1A7F4B)", fontSize: 13, marginBottom: 8 }}>{msg}</div>}
+          {pestana === "supuestos" && <Supuestos scenarioId={scenarioId} bloqueado={sel?.is_locked} />}
           {pestana === "ocupacion" && <OccupancyPanel escenarioFijo={scenarioId} embebido />}
           {pestana === "rack" && <RackRatesPanel escenarioFijo={scenarioId} embebido />}
           {pestana === "canales" && <ChannelsPanel escenarioFijo={scenarioId} embebido />}

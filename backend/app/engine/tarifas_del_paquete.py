@@ -265,6 +265,15 @@ async def sincronizar_tarifas_del_motor(session, scenario) -> list[dict]:
     # El «% que no paga» vive en la semilla del hotel, que es donde el checkbook
     # ya lo tenía. Sin semilla manda el respaldo del módulo.
     no_paga = ((semilla("driver_rates") or {}).get("tarifas") or {}).get("sust_non_pay")
+    # Owner, 2026-12-10: el % que no paga ahora es un supuesto de la VERSIÓN
+    # (pestaña «Supuestos» del checkbook). Vacío = la semilla, como siempre.
+    from app.models.scenario_master import ScenarioMaster
+    from app.engine.supuestos_ingreso import leer as _leer_supuestos
+    _sm = (await session.execute(select(ScenarioMaster).where(
+        ScenarioMaster.scenario_id == scenario.id))).scalar_one_or_none()
+    _propio = _leer_supuestos(_sm).get("sust_no_paga_pct")
+    if _propio is not None:
+        no_paga = _propio
     nuevas = a_tarifas_del_motor(derivado, no_paga)
     if not nuevas:
         return []

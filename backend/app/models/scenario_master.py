@@ -39,6 +39,10 @@ class ScenarioMaster(Base):
     units_json: Mapped[str] = mapped_column(String(2000), default="")
     driver_rates_json: Mapped[str] = mapped_column(Text, default="",
                                                    server_default="")
+    # Los supuestos del ingreso que el MOTOR usa en modo drivers (% que no
+    # consume, % que no paga, Retail/Innoceana % de Rooms). Ver
+    # `app/engine/supuestos_ingreso.py`. Vacío = el cálculo de siempre.
+    supuestos_json: Mapped[str] = mapped_column(Text, default="", server_default="")
 
     def __repr__(self) -> str:
         return f"<ScenarioMaster {self.scenario_id}>"

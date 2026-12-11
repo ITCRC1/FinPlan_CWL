@@ -173,7 +173,7 @@ def test_la_grilla_derivada_NO_edita():
     puede deducir. Por eso se planifica en uno solo y el otro muestra.
     """
     from tests._rutas import FRONT
-    txt = (FRONT / "app" / "revenue" / "channels" / "page.tsx").read_text(
+    txt = (FRONT / "app" / "revenue" / "channels" / "Panel.tsx").read_text(
         encoding="utf-8")
     assert "saveChannels" not in txt, (
         "la grilla derivada volvio a guardar: dos pantallas escribiendo el "

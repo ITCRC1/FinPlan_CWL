@@ -162,7 +162,7 @@ def test_la_pantalla_de_ocupacion_descuenta_el_mes_cerrado():
     import pathlib
 
     pagina = (pathlib.Path(__file__).resolve().parents[2] / "frontend" / "app"
-              / "revenue" / "occupancy" / "page.tsx")
+              / "revenue" / "occupancy" / "Panel.tsx")  # la pantalla vive en Panel.tsx
     txt = pagina.read_text(encoding="utf-8", errors="replace")
     assert "closed.has(mi + 1) ? 0" in txt
     assert "Los meses cerrados NO" not in txt, "volvió el criterio viejo"

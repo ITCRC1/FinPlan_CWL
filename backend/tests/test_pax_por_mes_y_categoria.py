@@ -39,7 +39,7 @@ import pytest
 RAIZ = pathlib.Path(__file__).resolve().parents[2]
 FRONT = RAIZ / "frontend"
 API = RAIZ / "backend/app/api/revenue_api.py"
-PAGINA = FRONT / "app/revenue/pax/page.tsx"
+PAGINA = FRONT / "app/revenue/pax/Panel.tsx"  # la pantalla vive en Panel.tsx
 GRILLA = FRONT / "app/revenue/pax/GrillaPax.tsx"
 INVENTARIO = FRONT / "app/revenue/inventory/page.tsx"
 ARNES = pathlib.Path(__file__).parent / "js/pegar_grilla.js"

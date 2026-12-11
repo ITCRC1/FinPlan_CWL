@@ -6992,3 +6992,47 @@ export async function volverLibroAAnterior(id: string): Promise<Libro> {
 export async function quitarLibro(id: string): Promise<void> {
   await api.delete(`/libros/${id}/`);
 }
+
+// ── Supuestos del ingreso (modo drivers) ─────────────────────────────────────
+// Owner, 2026-12-10: «¿dónde quedó el descuento por los que no pagan, el % de
+// Retail… todo lo que había en el modelo antiguo?» · «sí, mete todo».
+export interface SupuestosIngreso {
+  no_consume_pct: number;
+  sust_no_paga_pct: number | null;   // null = la semilla del hotel
+  retail_modo: "manual" | "pct_rooms";
+  retail_pct: number;
+  innoceana_modo: "manual" | "pct_rooms";
+  innoceana_pct: number;
+}
+
+export interface SupuestosRespuesta {
+  scenario_id: string;
+  source: RevenueSource;
+  supuestos: SupuestosIngreso;
+  sust_no_paga_efectivo: number;
+  sust_no_paga_semilla: number;
+  beverage_pct: number | null;
+  modelo_anterior: Record<string, number>;
+}
+
+export interface SupuestosSimulacion {
+  supuestos: SupuestosIngreso;
+  total_antes: number;
+  total_despues: number;
+  diferencia: number;
+  lineas: { linea: string; antes: number; despues: number; diferencia: number }[];
+  saved?: boolean;
+  falta_recalcular?: boolean;
+}
+
+export async function getSupuestosIngreso(scenarioId: string): Promise<SupuestosRespuesta> {
+  return api.get(`/scenarios/${scenarioId}/revenue/supuestos/`);
+}
+
+export async function simularSupuestosIngreso(scenarioId: string, supuestos: SupuestosIngreso): Promise<SupuestosSimulacion> {
+  return api.post(`/scenarios/${scenarioId}/revenue/supuestos/simular/`, { supuestos });
+}
+
+export async function guardarSupuestosIngreso(scenarioId: string, supuestos: SupuestosIngreso): Promise<SupuestosSimulacion> {
+  return api.put(`/scenarios/${scenarioId}/revenue/supuestos/`, { supuestos });
+}

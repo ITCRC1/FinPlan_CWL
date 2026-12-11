@@ -53,8 +53,12 @@ def espias(monkeypatch):
     def _registrar(*a, **k):
         llamadas["registrar"].append(a)
 
+    async def _sin_master(db, sid):
+        return None
+
     monkeypatch.setattr(ra, "persistir_ingreso_de_driver", _persistir)
     monkeypatch.setattr(ra, "registrar_cambio_ingreso", _registrar)
+    monkeypatch.setattr(ra, "_sm_de", _sin_master)
     return llamadas
 
 
@@ -102,7 +106,7 @@ async def test_una_linea_manual_llega_al_pl_y_queda_registrada(espias):
 
 
 @pytest.mark.asyncio
-async def test_un_colaborador_no_mueve_el_pl(espias):
+async def test_un_colaborador_no_mueve_el_pl(espias):  # noqa: D103
     with pytest.raises(Exception) as e:
         await ra._guardar_checkbook_en_drivers(
             _Db(), _escenario(), [_fila("RETAIL", 20)],

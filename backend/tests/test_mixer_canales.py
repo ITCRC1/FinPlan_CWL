@@ -310,9 +310,12 @@ def test_el_motor_sigue_aplicando_el_factor_donde_creemos():
     from app.engine import revenue_calculator as rc
 
     fuente = inspect.getsource(rc.calculate_revenue)
+    # Desde 2026-12-10 el factor pasa por `_factor_de(cfg, nf, <por defecto>)`:
+    # la casilla «Comisionable» del Paquete manda y, sin casilla, el defecto es
+    # el de siempre (paquete SÍ comisiona, Sustainability NO).
     for linea in ("food_rev", "act_rev", "trans_rev"):
-        assert f"{linea} = " in fuente and "* nf" in fuente.split(f"{linea} = ")[1][:120], \
+        tramo = fuente.split(f"{linea} = ")[1][:160]
+        assert f"{linea} = " in fuente and "nf, True)" in tramo, \
             f"{linea} ya no se multiplica por el factor"
-    # La sostenibilidad se calcula despues y sin `nf`.
-    sust = fuente.split("sust_cfg")[-1]
-    assert "* nf" not in sust.split("result.sustainability")[0]
+    sust = fuente.split("sust_rev = ")[1][:160]
+    assert "* nf" not in sust and "nf, False)" in sust

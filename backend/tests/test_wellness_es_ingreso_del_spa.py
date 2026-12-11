@@ -64,5 +64,5 @@ def test_el_guardar_del_spa_la_deposita_por_el_camino_de_los_drivers():
 
 def test_la_pantalla_del_spa_la_edita():
     raiz = Path(__file__).resolve().parents[2] / "frontend"
-    pantalla = (raiz / "app" / "revenue" / "spa" / "page.tsx").read_text(encoding="utf-8")
+    pantalla = (raiz / "app" / "revenue" / "spa" / "Panel.tsx").read_text(encoding="utf-8")
     assert "setWellCell" in pantalla and "saveSpaBudget(scenarioId, price, months, wellnessN)" in pantalla
