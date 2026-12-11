@@ -3518,6 +3518,8 @@ export interface PLManualInput {
   rent: string;
   mgmt_fee_pct_3: string;
   mgmt_fee_pct_5: string;
+  /** Piso del management fee en USD: fee = max(ingreso × %, mínimo). */
+  mgmt_fee_min?: string;
   properties_insurance: string;
   capital_reserve: string;
   capital_reserve_pct: string;

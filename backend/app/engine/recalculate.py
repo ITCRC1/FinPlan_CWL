@@ -268,6 +268,7 @@ async def manual_for(session, scenario_id: str, month: int) -> pl_engine.ManualI
         rent=row.rent,
         mgmt_fee_pct_3=row.mgmt_fee_pct_3,
         mgmt_fee_pct_5=row.mgmt_fee_pct_5,
+        mgmt_fee_min=row.mgmt_fee_min or ZERO,
         properties_insurance=row.properties_insurance,
         capital_reserve=row.capital_reserve,
         capital_reserve_pct=row.capital_reserve_pct,

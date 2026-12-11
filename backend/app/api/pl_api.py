@@ -862,6 +862,7 @@ class ManualInputPayload(BaseModel):
     rent: Decimal = Decimal("0")
     mgmt_fee_pct_3: Decimal = Decimal("0")   # opt-in driver; real fee = 8xxx accounts
     mgmt_fee_pct_5: Decimal = Decimal("0")
+    mgmt_fee_min: Decimal = Decimal("0")     # piso del mgmt fee en USD
     properties_insurance: Decimal = Decimal("0")
     capital_reserve: Decimal = Decimal("0")
     capital_reserve_pct: Decimal = Decimal("0")
@@ -877,6 +878,7 @@ def _manual_to_dict(m: PLManualInput) -> dict:
         "rent": str(m.rent),
         "mgmt_fee_pct_3": str(m.mgmt_fee_pct_3),
         "mgmt_fee_pct_5": str(m.mgmt_fee_pct_5),
+        "mgmt_fee_min": str(m.mgmt_fee_min or 0),
         "properties_insurance": str(m.properties_insurance),
         "capital_reserve": str(m.capital_reserve),
         "capital_reserve_pct": str(m.capital_reserve_pct),
@@ -918,7 +920,11 @@ async def upsert_manual_input(scenario_id: str, month: int, payload: ManualInput
             )
         )).scalar_one_or_none()
 
-        fields = payload.model_dump()
+        # ⚠️ Solo lo que el cliente MANDÓ. Con `model_dump()` a secas, cada campo
+        # que no venía se escribía con su default: guardar el «Management Fee 3 %»
+        # desde los 12 meses del P&L ponía en cero el capital reserve y el
+        # mínimo, y la pantalla de Management Fees borraba la renta.
+        fields = payload.model_dump(exclude_unset=True)
         if existing:
             for k, v in fields.items():
                 setattr(existing, k, v)

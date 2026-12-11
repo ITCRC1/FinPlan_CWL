@@ -37,6 +37,9 @@ export default function ManagementFeesPage() {
   const [pct3, setPct3] = useState<number[]>(Array(12).fill(0));   // % (0..100)
   const [pct5, setPct5] = useState<number[]>(Array(12).fill(0));
   const [pctReserve, setPctReserve] = useState<number[]>(Array(12).fill(0));
+  // Mínimo del management fee en USD por mes. Owner, 2026-12-10: «si no hay
+  // revenue en el mes se cobra al menos 5K». El fee = max(ingreso × %, mínimo).
+  const [minFee, setMinFee] = useState<number[]>(Array(12).fill(0));
   const [taxRate, setTaxRate] = useState(30);   // impuesto de renta % (0..100)
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -54,14 +57,15 @@ export default function ManagementFeesPage() {
       rev[m.month - 1] = r ? r.amount_usd : 0;
     }
     setRevByMonth(rev);
-    const p3 = Array(12).fill(0), p5 = Array(12).fill(0), pr = Array(12).fill(0);
+    const p3 = Array(12).fill(0), p5 = Array(12).fill(0), pr = Array(12).fill(0), mn = Array(12).fill(0);
     for (const mi of manual) {
       // ⚠️ `pctDeFraccion`: `* 100` sobre 0,07 deja 7.000000000000001 en la casilla.
       p3[mi.month - 1] = pctDeFraccion(mi.mgmt_fee_pct_3);
       p5[mi.month - 1] = pctDeFraccion(mi.mgmt_fee_pct_5);
       pr[mi.month - 1] = pctDeFraccion(mi.capital_reserve_pct);
+      mn[mi.month - 1] = Math.round((parseFloat(mi.mgmt_fee_min ?? "0") || 0) * 100) / 100;
     }
-    setPct3(p3); setPct5(p5); setPctReserve(pr);
+    setPct3(p3); setPct5(p5); setPctReserve(pr); setMinFee(mn);
     // impuesto de renta: tasa única; tomar la primera fila o default 30%
     setTaxRate(manual.length
       ? pctDeFraccion(manual[0].income_tax_rate || "0.30") : 30);
@@ -91,8 +95,9 @@ export default function ManagementFeesPage() {
     load(scenarioId).catch(e => setError(e instanceof Error ? e.message : tc("error"))).finally(() => setLoading(false));
   }, [scenarioId, load]);
 
-  function applyAll(which: 3 | 5 | 0, value: number) {
-    if (which === 3) setPct3(Array(12).fill(value));
+  function applyAll(which: 3 | 5 | 0 | "min", value: number) {
+    if (which === "min") setMinFee(Array(12).fill(value));
+    else if (which === 3) setPct3(Array(12).fill(value));
     else if (which === 5) setPct5(Array(12).fill(value));
     else setPctReserve(Array(12).fill(value));
   }
@@ -105,6 +110,7 @@ export default function ManagementFeesPage() {
         await savePLManualInput(scenarioId, m, {
           mgmt_fee_pct_3: String((pct3[m - 1] || 0) / 100),
           mgmt_fee_pct_5: String((pct5[m - 1] || 0) / 100),
+          mgmt_fee_min: String(minFee[m - 1] || 0),
           capital_reserve_pct: String((pctReserve[m - 1] || 0) / 100),
           income_tax_rate: String((taxRate || 0) / 100),
         });
@@ -116,7 +122,8 @@ export default function ManagementFeesPage() {
     } finally { setSaving(false); }
   }
 
-  const fee3 = (i: number) => revByMonth[i] * (pct3[i] || 0) / 100;
+  // Mismo cálculo que el motor del P&L: el mínimo es un piso, no un reemplazo.
+  const fee3 = (i: number) => Math.max(revByMonth[i] * (pct3[i] || 0) / 100, minFee[i] || 0);
   const fee5 = (i: number) => revByMonth[i] * (pct5[i] || 0) / 100;
   const feeRes = (i: number) => revByMonth[i] * (pctReserve[i] || 0) / 100;
   const totalRev = revByMonth.reduce((s, v) => s + v, 0);
@@ -133,6 +140,7 @@ export default function ManagementFeesPage() {
       { label: t("totalRevenue"), valores: [...revByMonth, totalRev] },
       { label: "Mgmt Fee %", nivel: 1, formato: "pct",
         valores: [...pct3.map(v => (v || 0) / 100), null] },
+      { label: t("minFee"), nivel: 1, valores: [...minFee.map(v => v || 0), null] },
       { label: "Mgmt Fee $", nivel: 1, valores: [...revByMonth.map((_v, i) => fee3(i)), totalFee3] },
       { label: "Royalties %", nivel: 1, formato: "pct",
         valores: [...pct5.map(v => (v || 0) / 100), null] },
@@ -214,6 +222,7 @@ export default function ManagementFeesPage() {
           {/* Quick "apply to all" */}
           <div style={{ display: "flex", gap: 20, marginBottom: 14, flexWrap: "wrap" }}>
             <ApplyAll label={t("applyMgmtFee")} onApply={v => applyAll(3, v)} />
+            <ApplyAll label={t("applyMinFee")} inicial={5000} ancho={80} onApply={v => applyAll("min", v)} />
             <ApplyAll label={t("applyRoyalties")} onApply={v => applyAll(5, v)} />
             <ApplyAll label={t("applyCapitalReserve")} onApply={v => applyAll(0, v)} />
           </div>
@@ -256,6 +265,25 @@ export default function ManagementFeesPage() {
                           const vals: Record<number, number> = {};
                           pegarEnFila(b, i, 12, (j, s2) => { vals[j] = numeroDePorcentaje(s2); });
                           setPct3(p => p.map((x, j) => (j in vals ? vals[j] : x)));
+                        })} />
+                    </td>
+                  ))}
+                  <td></td>
+                </tr>
+                {/* Mínimo del mgmt fee (USD) */}
+                <tr>
+                  <td style={{ color: "var(--text-primary)" }} title={t("minFeeHint")}>{t("minFee")}</td>
+                  {minFee.map((v, i) => (
+                    <td key={i} style={{ textAlign: "right" }}>
+                      <input type="number" value={v} style={{ ...numInp, width: 70 }}
+                        onChange={e => setMinFee(p => p.map((x, j) => j === i ? Number(e.target.value) : x))}
+                        onPaste={e => manejarPegado(e, b => {
+                          const vals: Record<number, number> = {};
+                          pegarEnFila(b, i, 12, (j, s2) => {
+                            const n = Number(String(s2).replace(/[$,\s]/g, ""));
+                            if (isFinite(n)) vals[j] = n;
+                          });
+                          setMinFee(p => p.map((x, j) => (j in vals ? vals[j] : x)));
                         })} />
                     </td>
                   ))}
@@ -331,14 +359,15 @@ export default function ManagementFeesPage() {
   );
 }
 
-function ApplyAll({ label, onApply }: { label: string; onApply: (v: number) => void }) {
+function ApplyAll({ label, onApply, inicial = 3, ancho = 56 }:
+  { label: string; onApply: (v: number) => void; inicial?: number; ancho?: number }) {
   const t = useTranslations("mgmtFees");
-  const [v, setV] = useState(3);
+  const [v, setV] = useState(inicial);
   return (
     <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
       <span style={{ fontSize: 11, color: "var(--text-secondary)" }}>{label}:</span>
       <input type="number" value={v} onChange={e => setV(Number(e.target.value))}
-        style={{ width: 56, textAlign: "right", background: "var(--bg-input)", color: "var(--text-primary)",
+        style={{ width: ancho, textAlign: "right", background: "var(--bg-input)", color: "var(--text-primary)",
           border: "1px solid var(--border-medium)", borderRadius: 3, fontSize: 12, padding: "3px 6px" }} />
       <button onClick={() => onApply(v)}
         style={{ padding: "3px 10px", fontSize: 11, borderRadius: 3, cursor: "pointer",

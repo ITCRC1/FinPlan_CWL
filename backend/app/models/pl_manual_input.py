@@ -27,6 +27,9 @@ class PLManualInput(Base):
     rent: Mapped[Decimal] = mapped_column(Numeric(14, 4), default=Decimal("0"))
     mgmt_fee_pct_3: Mapped[Decimal] = mapped_column(Numeric(8, 6), default=Decimal("0"))
     mgmt_fee_pct_5: Mapped[Decimal] = mapped_column(Numeric(8, 6), default=Decimal("0"))
+    # Piso del management fee en USD (owner, 2026-12-10: «si no hay revenue en el
+    # mes se cobra al menos 5K»). El fee del mes = max(ingreso × %, mínimo).
+    mgmt_fee_min: Mapped[Decimal] = mapped_column(Numeric(14, 4), default=Decimal("0"))
     properties_insurance: Mapped[Decimal] = mapped_column(Numeric(14, 4), default=Decimal("0"))
     capital_reserve: Mapped[Decimal] = mapped_column(Numeric(14, 4), default=Decimal("0"))
     capital_reserve_pct: Mapped[Decimal] = mapped_column(Numeric(8, 6), default=Decimal("0"))

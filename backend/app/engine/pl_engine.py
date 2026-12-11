@@ -804,6 +804,9 @@ class ManualInputs:
     # that had no manual inputs, inflating Non Allocated Expenses. Keep it 0.
     mgmt_fee_pct_3: Decimal = ZERO
     mgmt_fee_pct_5: Decimal = ZERO          # royalties, when applicable
+    # Piso del management fee en USD: fee = max(ingreso × %, mínimo). Owner,
+    # 2026-12-10: un mes sin ingreso (octubre, cerrado) igual cobra al menos 5K.
+    mgmt_fee_min: Decimal = ZERO
     properties_insurance: Decimal = ZERO
     other_expenses: Decimal = ZERO          # 8025 — multas y no deducibles
     capital_reserve: Decimal = ZERO
@@ -1192,7 +1195,7 @@ def calculate_full_pl(
         other_exp = _d(nonop.other_expenses)
     else:
         rent = _d(manual.rent)
-        mgmt_fee = total_revenue * _d(manual.mgmt_fee_pct_3)
+        mgmt_fee = max(total_revenue * _d(manual.mgmt_fee_pct_3), _d(manual.mgmt_fee_min))
         royalties = total_revenue * _d(manual.mgmt_fee_pct_5)
         insurance = _d(manual.properties_insurance)
         other_exp = _d(manual.other_expenses)
@@ -1449,6 +1452,11 @@ def calculate_budget_pl_from_mapping(
             seeds[_lc] = total_rev * _d(_pct)
         else:
             seeds.setdefault(_lc, ZERO)
+    # El mínimo del management fee: un PISO, no un reemplazo. Si el % del ingreso
+    # da más, manda el %; si el mes no tiene ingreso (o da menos), se cobra el
+    # mínimo. Sin % cargado, el piso se aplica sobre lo que haya digitado.
+    if _d(manual.mgmt_fee_min) > ZERO:
+        seeds["MGMT_FEE_3"] = max(seeds["MGMT_FEE_3"], _d(manual.mgmt_fee_min))
     # Capital Reserve as % of revenue (owner-validated). Overrides any manual
     # amount only when a pct is set.
     if _d(manual.capital_reserve_pct) > ZERO:
