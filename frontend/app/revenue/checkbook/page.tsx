@@ -685,13 +685,26 @@ export default function RevenueCheckbookPage() {
 
       <AvisoLineasObligatorias scenarioId={scenarioId} />
 
-      <p style={{ color: "var(--text-secondary)", fontSize: 13, marginTop: 6 }}>
-        {t.rich("intro", { b: (c: React.ReactNode) => <b>{c}</b> })}
-      </p>
+      {/* Owner, 2026-12-10: «acá hay que quitar botones que no aplican». En una
+          versión por drivers el texto de cómo escribir el checkbook, el
+          interruptor de fuente, las perillas y «Llenar desde drivers» son de la
+          CALCULADORA del modo checkbook: no mueven el P&L y confundían (la
+          perilla decía Beverage 32 % con el P&L en 34 %). Solo se muestran en
+          modo checkbook; en drivers se dice dónde se cambia cada supuesto. */}
+      {source === "checkbook" && (
+        <p style={{ color: "var(--text-secondary)", fontSize: 13, marginTop: 6 }}>
+          {t.rich("intro", { b: (c: React.ReactNode) => <b>{c}</b> })}
+        </p>
+      )}
 
       {/* Source toggle */}
       <div style={{ display: "flex", alignItems: "center", gap: 12, margin: "14px 0" }}>
         <span style={{ fontSize: 13, color: "var(--text-secondary)" }}>{t("plSource")}</span>
+        {source === "drivers" ? (
+          <span style={{ padding: "6px 14px", fontSize: 13, borderRadius: 6, background: "#2962FF", color: "#fff" }}>
+            {t("optDrivers")}
+          </span>
+        ) : (
         <div style={{ display: "inline-flex", border: "1px solid var(--border)", borderRadius: 6, overflow: "hidden" }}>
           {(["drivers", "checkbook"] as RevenueSource[]).map(opt => (
             <button
@@ -708,6 +721,7 @@ export default function RevenueCheckbookPage() {
             </button>
           ))}
         </div>
+        )}
         <div style={{ flex: 1 }} />
         <button onClick={handleSave} disabled={saving || !dirty || sel?.is_locked}
           style={btnStyle(!saving && dirty && !sel?.is_locked)}>
@@ -723,7 +737,20 @@ export default function RevenueCheckbookPage() {
         </button>
       </div>
 
-      {/* Llenar desde drivers */}
+      {source === "drivers" && (
+        <div style={{ padding: "10px 14px", marginBottom: 12, borderRadius: 8, fontSize: 13,
+                      border: "1px solid var(--border)", background: "var(--bg-surface)",
+                      color: "var(--text-secondary)", display: "flex", gap: 14, flexWrap: "wrap", alignItems: "center" }}>
+          <span>{t("dondeSeCambia")}</span>
+          <a href="/revenue/occupancy" style={{ color: "var(--brand)" }}>{t("irOcupacion")} →</a>
+          <a href="/revenue/rates" style={{ color: "var(--brand)" }}>{t("irTarifas")} →</a>
+          <a href="/revenue/packages" style={{ color: "var(--brand)" }}>{t("irPaquete")} →</a>
+          <a href="/revenue/spa" style={{ color: "var(--brand)" }}>Spa →</a>
+        </div>
+      )}
+
+      {/* Llenar desde drivers — solo la calculadora del modo checkbook */}
+      {source === "checkbook" && (
       <div style={{
         display: "flex", alignItems: "flex-end", gap: 14, flexWrap: "wrap",
         padding: "12px 14px", marginBottom: 12, borderRadius: 8,
@@ -753,8 +780,7 @@ export default function RevenueCheckbookPage() {
             />
           </label>
         ))}
-        <button onClick={fillFromDrivers} disabled={!stats || !hayTarifas || sel?.is_locked || source === "drivers"}
-          title={source === "drivers" ? t("fillOnlyCheckbook") : undefined}
+        <button onClick={fillFromDrivers} disabled={!stats || !hayTarifas || sel?.is_locked}
           style={btnStyle(!!stats && hayTarifas && !sel?.is_locked)}>
           {t("fillFromDrivers")}
         </button>
@@ -814,6 +840,7 @@ export default function RevenueCheckbookPage() {
           </div>
         )}
       </div>
+      )}
 
       {msg && <div style={{ color: "var(--accent-green, #1A7F4B)", fontSize: 13, marginBottom: 8 }}>{msg}</div>}
       {error && <div style={{ color: "var(--accent-red, #C0392B)", fontSize: 13, marginBottom: 8 }}>{error}</div>}

@@ -2666,7 +2666,10 @@
     "ownerSpa": "pantalla del Spa",
     "ownerClub": "pantalla del Club",
     "ownerHint": "Esta versión calcula esta línea: se cambia en su pantalla, no acá. Lo que se escriba acá no contaría.",
-    "fillOnlyCheckbook": "Solo para versiones por checkbook: en esta versión las líneas calculadas ya salen de los drivers."
+    "dondeSeCambia": "Esta versión calcula el ingreso con drivers. Los supuestos (ocupación, tarifas, paquete y Beverage % de Food) se cambian en:",
+    "irOcupacion": "Ocupación",
+    "irTarifas": "Tarifas",
+    "irPaquete": "Paquete (incluye Beverage % de Food)"
   },
   "pax": {
     "title": "Pax (Huéspedes) por Mes",

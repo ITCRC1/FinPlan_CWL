@@ -2666,7 +2666,10 @@
     "ownerSpa": "Spa screen",
     "ownerClub": "Club screen",
     "ownerHint": "This version calculates this line: change it in its screen, not here. What is typed here would not count.",
-    "fillOnlyCheckbook": "Only for checkbook versions: in this version the calculated lines already come from the drivers."
+    "dondeSeCambia": "This version calculates revenue with drivers. The assumptions (occupancy, rates, package and Beverage % of Food) are changed in:",
+    "irOcupacion": "Occupancy",
+    "irTarifas": "Rates",
+    "irPaquete": "Package (includes Beverage % of Food)"
   },
   "pax": {
     "title": "Pax (Guests) per Month",
