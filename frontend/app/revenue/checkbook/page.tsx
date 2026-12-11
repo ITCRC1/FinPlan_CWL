@@ -401,7 +401,15 @@ export default function RevenueCheckbookPage() {
 
   useEffect(() => { if (scenarioId) load(scenarioId); }, [scenarioId, load]);
 
+  // Owner, 2026-12-10: escribió en líneas que la versión calcula con drivers,
+  // se guardó como «espejo» y se perdió. En modo drivers solo se escriben las
+  // líneas manuales; las demás se ven, con su dueño, pero no se editan.
+  function bloqueada(r: RevenueCheckbookRow): boolean {
+    return source === "drivers" && !!r.dueno && r.dueno !== "manual" && r.dueno !== "checkbook";
+  }
+
   function setCell(rowIdx: number, mk: MonthKey, value: string) {
+    if (rows[rowIdx] && bloqueada(rows[rowIdx])) return;
     setRows(prev => prev.map((r, i) => i === rowIdx ? { ...r, [mk]: value } : r));
     setDirty(true);
   }
@@ -422,7 +430,7 @@ export default function RevenueCheckbookPage() {
       setRows(prev => {
         const next = prev.map(r => ({ ...r }));
         repartirPegado(bloque, rowIdx, monthIdx, next.length, MONTH_KEYS.length,
-          (f, c, valor) => { next[f][MONTH_KEYS[c]] = money2(valor); });
+          (f, c, valor) => { if (!bloqueada(next[f])) next[f][MONTH_KEYS[c]] = money2(valor); });
         return next;
       });
       setDirty(true);
@@ -745,7 +753,8 @@ export default function RevenueCheckbookPage() {
             />
           </label>
         ))}
-        <button onClick={fillFromDrivers} disabled={!stats || !hayTarifas || sel?.is_locked}
+        <button onClick={fillFromDrivers} disabled={!stats || !hayTarifas || sel?.is_locked || source === "drivers"}
+          title={source === "drivers" ? t("fillOnlyCheckbook") : undefined}
           style={btnStyle(!!stats && hayTarifas && !sel?.is_locked)}>
           {t("fillFromDrivers")}
         </button>
@@ -915,13 +924,21 @@ export default function RevenueCheckbookPage() {
                       </span>
                     )}
                     {r.label}
+                    {bloqueada(r) && (
+                      <span title={t("ownerHint")}
+                        style={{ fontSize: 10, marginLeft: 6, padding: "1px 6px", borderRadius: 8,
+                                 background: "var(--bg-elevated)", color: "var(--text-secondary)" }}>
+                        {r.dueno === "spa" ? t("ownerSpa") : r.dueno === "club" ? t("ownerClub") : t("ownerDrivers")}
+                      </span>
+                    )}
                   </td>
                   {MONTH_KEYS.map((mk, mi) => (
                     <td key={mk} style={{ padding: "1px 2px" }}>
                       <input
                         className="fin-input mono"
                         value={r[mk]}
-                        disabled={sel?.is_locked}
+                        disabled={sel?.is_locked || bloqueada(r)}
+                        title={bloqueada(r) ? t("ownerHint") : undefined}
                         onChange={e => setCell(ri, mk, e.target.value)}
                         onPaste={e => handlePaste(ri, mi, e)}
                         onFocus={e => e.target.select()}

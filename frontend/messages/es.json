@@ -2607,7 +2607,7 @@
   },
   "revCheckbook": {
     "plSource": "Fuente del P&L:",
-    "driversNote": "Nota: la fuente activa es <b>Drivers</b>. Estos montos se guardan pero el P&L no los usará hasta que cambiés la fuente a <b>Checkbook</b>.",
+    "driversNote": "La fuente activa es <b>Drivers</b>. Las líneas con etiqueta las calcula su pantalla (Tarifas, Ocupación y Paquete; Spa; Club) y acá solo se ven. <b>Retail, Lavandería, Innoceana y F&B Misc</b> se escriben acá y sí llegan al P&L.",
     "drvBevRatio": "Beverage % de Food",
     "drvFood": "Food $/pax/noche",
     "drvInnoceanaPct": "Innoceana % de Room net",
@@ -2661,7 +2661,12 @@
     "histDetail": "Por línea",
     "histSource": "Fuente {antes} → {despues}",
     "histPush": "Ingreso calculado → checkbook",
-    "histSave": "Guardado del checkbook"
+    "histSave": "Guardado del checkbook",
+    "ownerDrivers": "calculada · drivers",
+    "ownerSpa": "pantalla del Spa",
+    "ownerClub": "pantalla del Club",
+    "ownerHint": "Esta versión calcula esta línea: se cambia en su pantalla, no acá. Lo que se escriba acá no contaría.",
+    "fillOnlyCheckbook": "Solo para versiones por checkbook: en esta versión las líneas calculadas ya salen de los drivers."
   },
   "pax": {
     "title": "Pax (Huéspedes) por Mes",

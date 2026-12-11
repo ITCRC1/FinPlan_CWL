@@ -3957,6 +3957,11 @@ async def get_revenue_checkbook(scenario_id: str, db: AsyncSession = Depends(get
             # agregan varias, así que van sin código: poner uno sería mentir.
             "dept": dept_cta[0] if dept_cta else None,
             "account": dept_cta[1] if dept_cta else None,
+            # De dónde sale la línea (owner, 2026-12-10: «todo debe ser
+            # transparente»). En modo checkbook todo se escribe acá; en modo
+            # drivers solo las «manual» — la pantalla bloquea las demás.
+            "dueno": ("checkbook" if getattr(scenario, "revenue_source", "drivers") == "checkbook"
+                      else dueno_de_linea(line)),
             **{
                 mk: (str(e.get_month(i + 1)) if e else "0")
                 for i, mk in enumerate(_MONTH_KEYS)
@@ -3978,6 +3983,82 @@ class RevenueCheckbookRow(BaseModel):
     jul: Decimal = Decimal("0"); aug: Decimal = Decimal("0")
     sep: Decimal = Decimal("0"); oct: Decimal = Decimal("0")
     nov: Decimal = Decimal("0"); dec: Decimal = Decimal("0")
+
+
+# ── Quién es dueño de cada línea en una versión que calcula por drivers ──────────
+# Owner, 2026-12-10: escribió en el checkbook de ingresos del Budget 2027 Working
+# (Retail +13.000; Food −74.030; Tours −66.980…), la versión leía drivers, el
+# guardado quedó como «espejo», el siguiente Recalcular lo pisó y el P&L nunca se
+# movió. «No sé cuándo debe ser por driver y cuándo por otra cosa… estandaricemos.»
+#
+# La regla, una sola: en modo drivers cada línea tiene UN dueño.
+#   · drivers → Rooms, Food, Beverage, Tours, Transporte, Sustainability: se
+#     calculan (tarifas × ocupación × paquete). Se cambian en sus pantallas.
+#   · spa / club → las deposita su propio driver (capture rate, cuota del Club).
+#   · manual → Retail, Lavandería, Innoceana, F&B Misc: monto mensual que SE
+#     ESCRIBE EN EL CHECKBOOK y llega al P&L (va a `RevenueOther`, la fuente que
+#     el motor lee en este modo). Antes no tenían ninguna pantalla que contara.
+# Escribir en una línea que no es «manual» se RECHAZA diciendo dónde se cambia:
+# nunca más un guardado que se acepta y no cuenta.
+DUENO_EN_DRIVERS: dict[str, str] = {
+    **{ln: "drivers" for ln in ("ROOMS", "FOOD", "BEVERAGE", "ACTIVITIES",
+                                "TRANSPORT", "SUSTAINABILITY")},
+    "SPA": "spa", "WELLNESS": "spa",
+    "CLUB": "club", "CLUB_ACTIVIDAD": "club", "CLUB_VISITANTES": "club",
+}
+
+
+def dueno_de_linea(linea: str) -> str:
+    """'drivers' | 'spa' | 'club' | 'manual' — de dónde sale la línea en modo drivers."""
+    return DUENO_EN_DRIVERS.get((linea or "").upper(), "manual")
+
+
+async def _guardar_checkbook_en_drivers(db, scenario, rows, por_linea_antes,
+                                        por_linea_despues, user):
+    """Guardado del checkbook cuando la versión calcula el ingreso por drivers.
+
+    Solo las líneas «manual» se pueden cambiar, y el cambio SÍ llega al P&L. Una
+    línea calculada que viene distinta frena todo el guardado (409) y dice dónde
+    se cambia: no se guarda a medias.
+    """
+    cambiadas = sorted(
+        k for k in set(por_linea_antes) | set(por_linea_despues)
+        if abs(por_linea_despues.get(k, Decimal("0")) - por_linea_antes.get(k, Decimal("0"))) >= Decimal("0.01"))
+    ajenas = [k for k in cambiadas if dueno_de_linea(k) != "manual"]
+    if ajenas:
+        raise ErrorApi(
+            409, "revenue.linea_de_drivers",
+            lineas=", ".join(REVENUE_LINE_LABELS.get(k, k) for k in ajenas),
+            extra={"lineas": ajenas, "duenos": {k: dueno_de_linea(k) for k in ajenas}})
+    if not cambiadas:
+        return {"saved": 0, "scenario_id": scenario.id,
+                "total_antes": round(float(sum(por_linea_antes.values(), Decimal("0"))), 2),
+                "total_despues": round(float(sum(por_linea_antes.values(), Decimal("0"))), 2),
+                "mueve_el_pl": False}
+    antes_m = {k: por_linea_antes.get(k, Decimal("0")) for k in cambiadas}
+    despues_m = {k: por_linea_despues.get(k, Decimal("0")) for k in cambiadas}
+    total_antes = sum(por_linea_antes.values(), Decimal("0"))
+    total_despues = total_antes + sum(despues_m.values(), Decimal("0")) - sum(antes_m.values(), Decimal("0"))
+    # Mueve el P&L: la misma regla que en modo checkbook.
+    if getattr(user, "role", "") != "admin":
+        raise HTTPException(status_code=403, detail=(
+            "Guardar estas líneas cambia el P&L "
+            f"(${total_antes:,.0f} → ${total_despues:,.0f}). Solo un administrador puede hacerlo."))
+    montos = {}
+    for r in rows:
+        ln = r.line.upper()
+        if ln in cambiadas:
+            montos[ln] = [Decimal(str(getattr(r, mk) or 0)) for mk in _MONTH_KEYS]
+    await persistir_ingreso_de_driver(db, scenario, montos)
+    registrar_cambio_ingreso(
+        db, scenario, getattr(user, "email", ""), "checkbook",
+        scenario.revenue_source, scenario.revenue_source, total_antes, total_despues,
+        "mueve el P&L (líneas manuales en versión por drivers) · "
+        + detalle_por_linea(antes_m, despues_m))
+    await db.commit()
+    return {"saved": len(montos), "scenario_id": scenario.id,
+            "total_antes": round(float(total_antes), 2), "total_despues": round(float(total_despues), 2),
+            "mueve_el_pl": True}
 
 
 @router.put("/scenarios/{scenario_id}/revenue/checkbook/bulk/")
@@ -4020,8 +4101,12 @@ async def bulk_replace_revenue_checkbook(
     cambia = any(abs(por_linea_despues.get(k, Decimal("0")) - por_linea_antes.get(k, Decimal("0"))) >= Decimal("0.01")
                  for k in set(por_linea_antes) | set(por_linea_despues))
     lee_checkbook = getattr(scenario, "revenue_source", "drivers") == "checkbook"
+
+    if not lee_checkbook:
+        return await _guardar_checkbook_en_drivers(
+            db, scenario, rows, por_linea_antes, por_linea_despues, user)
+
     # ⚠️ Si la versión LEE el checkbook, guardarlo mueve el P&L: solo admin.
-    # En modo drivers el checkbook es un espejo que el recálculo reescribe.
     if cambia and lee_checkbook and getattr(user, "role", "") != "admin":
         raise HTTPException(status_code=403, detail=(
             "Esta versión toma el ingreso del checkbook: guardarlo cambia el P&L "
@@ -4040,12 +4125,11 @@ async def bulk_replace_revenue_checkbook(
         registrar_cambio_ingreso(
             db, scenario, getattr(user, "email", ""), "checkbook",
             scenario.revenue_source, scenario.revenue_source, total_antes, total_despues,
-            ("mueve el P&L · " if lee_checkbook else "espejo (la versión lee drivers) · ")
-            + detalle_por_linea(por_linea_antes, por_linea_despues))
+            "mueve el P&L · " + detalle_por_linea(por_linea_antes, por_linea_despues))
     await db.commit()
     return {"saved": len(rows), "scenario_id": scenario_id,
             "total_antes": round(float(total_antes), 2), "total_despues": round(float(total_despues), 2),
-            "mueve_el_pl": lee_checkbook and cambia}
+            "mueve_el_pl": cambia}
 
 
 @router.post("/scenarios/{scenario_id}/revenue/push-to-checkbook/")

@@ -1579,6 +1579,10 @@ export interface RevenueCheckbookRow {
    *  agregan varias (Rooms, Food…): poner un código ahí sería mentir. */
   dept: string | null;
   account: string | null;
+  /** De dónde sale la línea. En modo checkbook todo es «checkbook» (se escribe
+   *  acá). En modo drivers solo las «manual» se escriben acá; las demás las
+   *  calcula su pantalla (owner, 2026-12-10: «todo debe ser transparente»). */
+  dueno?: "checkbook" | "drivers" | "spa" | "club" | "manual";
   jan: string; feb: string; mar: string; apr: string; may: string; jun: string;
   jul: string; aug: string; sep: string; oct: string; nov: string; dec: string;
 }

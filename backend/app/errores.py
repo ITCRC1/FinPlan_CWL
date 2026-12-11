@@ -240,6 +240,9 @@ MENSAJES: dict[str, dict[str, str]] = {
     "revenue.fuente_invalida": {
         "es": "revenue_source debe ser 'drivers' o 'checkbook'",
         "en": "revenue_source must be 'drivers' or 'checkbook'"},
+    "revenue.linea_de_drivers": {
+        "es": "Esta versión calcula {lineas} con drivers: lo que se escriba acá no cuenta y no se guardó nada. Rooms, Food, Beverage, Tours, Transporte y Sustainability se cambian en Tarifas, Ocupación y Paquete; Spa y Wellness en la pantalla del Spa; el Club en la del Club. En este checkbook solo se escriben Retail, Lavandería, Innoceana y F&B Misc.",
+        "en": "This version calculates {lineas} with drivers: what is typed here does not count and nothing was saved. Rooms, Food, Beverage, Tours, Transportation and Sustainability are changed in Rates, Occupancy and Package; Spa and Wellness in the Spa screen; the Club in the Club screen. In this checkbook only Retail, Laundry, Innoceana and F&B Misc are typed."},
     "revenue.lineas_invalidas": {
         "es": "Líneas inválidas: {lineas}",
         "en": "Invalid lines: {lineas}"},
