@@ -135,6 +135,23 @@ def _effective_net_factor(rate_cards: list[RateCard]) -> Decimal | None:
     return avg.quantize(Decimal("0.000001"))
 
 
+def _factor_de(cfg, nf: Decimal, comisiona_por_defecto: bool) -> Decimal:
+    """El factor neto de un componente del paquete según SU casilla «Comisionable».
+
+    Owner, 2026-12-10, en la pantalla del Paquete: «¿por qué no tiene check
+    sustainability fee?». Tenía la respuesta correcta (no comisiona: lo paga el
+    huésped en el hotel), pero la casilla no hacía nada: el motor aplicaba el
+    factor a Food, Tours y Transporte y nunca al Sustainability, por regla fija.
+    Ahora manda la casilla. Si viniera vacía, la regla de siempre. El 2026-12-10
+    las 65 casillas de CWL coincidían con esa regla: el cambio no movió ningún
+    ingreso, solo hizo que la casilla cuente.
+    """
+    comisiona = getattr(cfg, "is_commissionable", None)
+    if comisiona is None:
+        comisiona = comisiona_por_defecto
+    return nf if comisiona else Decimal("1")
+
+
 def calculate_revenue(
     month: int,
     year: int,
@@ -211,7 +228,7 @@ def calculate_revenue(
 
     food_cfg = pkg_by_component.get(COMPONENT_FOOD)
     if food_cfg:
-        food_rev = total_rooms_occ * avg_pax * food_cfg.rate_per_pax_night * nf
+        food_rev = total_rooms_occ * avg_pax * food_cfg.rate_per_pax_night * _factor_de(food_cfg, nf, True)
         result.food = food_rev.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
         bev_cfg = pkg_by_component.get(COMPONENT_BEV)
@@ -221,18 +238,19 @@ def calculate_revenue(
 
     act_cfg = pkg_by_component.get(COMPONENT_ACTIVITIES)
     if act_cfg:
-        act_rev = total_rooms_occ * avg_pax * act_cfg.rate_per_pax_night * nf
+        act_rev = total_rooms_occ * avg_pax * act_cfg.rate_per_pax_night * _factor_de(act_cfg, nf, True)
         result.activities = act_rev.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
     trans_cfg = pkg_by_component.get(COMPONENT_TRANSPORT)
     if trans_cfg:
-        trans_rev = total_rooms_occ * avg_pax * trans_cfg.rate_per_pax_night * nf
+        trans_rev = total_rooms_occ * avg_pax * trans_cfg.rate_per_pax_night * _factor_de(trans_cfg, nf, True)
         result.transport = trans_rev.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
-    # Sustainability: non-commissionable flat fee per guest per night
+    # Sustainability: por regla no comisiona (lo paga el huésped en el hotel);
+    # manda su casilla «Comisionable», que viene sin marcar.
     sust_cfg = pkg_by_component.get(COMPONENT_SUSTAINABILITY)
     if sust_cfg:
-        sust_rev = total_rooms_occ * avg_pax * sust_cfg.rate_per_pax_night
+        sust_rev = total_rooms_occ * avg_pax * sust_cfg.rate_per_pax_night * _factor_de(sust_cfg, nf, False)
         result.sustainability = sust_rev.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
     # Líneas de monto mensual: todo lo que el motor no deriva.
