@@ -190,9 +190,26 @@ async def load_revenue_results(session, scenario: Scenario,
             room_type_units=room_type_units,
         )
     from app.engine import supuestos_ingreso as SI
-    SI.aplicar(results, SI.validar(supuestos) if supuestos is not None else SI.leer(sm),
-               factor_sust=factor_sust)
+    sup = SI.validar(supuestos) if supuestos is not None else SI.leer(sm)
+    # Owner, 2026-12-11: «que cuando se corra vaya a buscar su parámetro su
+    # respectivo mes». Cada mes toma SU valor de `sup["mensual"]` (vacío = anual).
+    SI.aplicar(results, sup, factor_sust=factor_sust,
+               ctx=await contexto_supuestos(session, scenario.id, sup))
     return results
+
+
+async def contexto_supuestos(session, scenario_id: str, sup: dict) -> dict:
+    """La base anual contra la que se aplican los supuestos de cada mes: el % que
+    no paga del año y, solo si hay tarifas mensuales, las tarifas del paquete."""
+    from app.engine import supuestos_ingreso as SI
+    ctx: dict = {"np_anual": SI.sust_no_paga_efectivo(sup)}
+    if SI.usa_tarifas_mensuales(sup):
+        from app.engine.tarifas_del_paquete import experiencias_del_escenario, tarifas_del_paquete
+        der = tarifas_del_paquete(await experiencias_del_escenario(session, scenario_id))
+        if der.get("disponible"):
+            ctx["racks"] = {k: v for k, v in (der.get("tarifas") or {}).items()
+                            if k in ("food", "tours", "transport", "sust_rate")}
+    return ctx
 
 
 def revenue_line_dict(r: RevenueResult) -> dict[str, Decimal]:

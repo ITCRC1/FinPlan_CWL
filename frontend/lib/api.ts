@@ -7005,7 +7005,14 @@ export interface SupuestosIngreso {
   retail_pct: number;
   innoceana_modo: "manual" | "pct_rooms";
   innoceana_pct: number;
+  /** Owner, 2026-12-11: valor propio por mes; `null` = el anual. Solo trae los
+   *  supuestos con algún mes escrito. */
+  mensual?: Partial<Record<SupuestoMensual, (number | null)[]>>;
 }
+
+export type SupuestoMensual =
+  | "no_consume_pct" | "sust_no_paga_pct" | "retail_pct" | "innoceana_pct" | "bev_pct"
+  | "food_rate" | "tours_rate" | "transport_rate" | "sust_rate";
 
 export interface SupuestosRespuesta {
   scenario_id: string;
@@ -7015,6 +7022,12 @@ export interface SupuestosRespuesta {
   sust_no_paga_semilla: number;
   beverage_pct: number | null;
   modelo_anterior: Record<string, number>;
+  mensuales?: SupuestoMensual[];
+  /** Las tarifas del paquete que hoy valen todo el año (base de un mes vacío). */
+  anual_paquete?: {
+    food_rate?: number | null; tours_rate?: number | null; transport_rate?: number | null;
+    sust_rate?: number | null; experiencia?: string | null; noches?: number | null;
+  };
 }
 
 export interface SupuestosSimulacion {

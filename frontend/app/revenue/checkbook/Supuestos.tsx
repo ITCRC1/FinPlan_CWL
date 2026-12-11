@@ -12,6 +12,7 @@ import {
   type SupuestosIngreso, type SupuestosRespuesta, type SupuestosSimulacion,
 } from "@/lib/api";
 import PaxPanel from "../pax/Panel";
+import SupuestosMensuales, { type Fila } from "./SupuestosMensuales";
 
 const usd = (n: number) => (n < 0 ? "−$" : "$") + Math.abs(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -92,6 +93,27 @@ export default function Supuestos({ scenarioId, bloqueado, onGuardado }: {
     );
   };
   const pct = (v: number | undefined) => (v === undefined || v === null ? "—" : `${v}%`);
+  const paq = datos.anual_paquete || {};
+  const notaTarifa = paq.food_rate == null && paq.tours_rate == null
+    ? t("supMesSinPaquete") : t("supMesTarifaNota", { exp: paq.experiencia ?? "" });
+  const filasMes: Fila[] = [
+    { clave: "no_consume_pct", etiqueta: t("supNoConsume"), unidad: "%", anual: form.no_consume_pct },
+    { clave: "sust_no_paga_pct", etiqueta: t("supSustNoPaga"), unidad: "%",
+      anual: form.sust_no_paga_pct ?? datos.sust_no_paga_efectivo },
+    { clave: "retail_pct", etiqueta: `${t("supRetail")} % Rooms`, unidad: "%", anual: form.retail_pct,
+      apagada: form.retail_modo !== "pct_rooms", nota: form.retail_modo !== "pct_rooms" ? t("supMesManual") : undefined },
+    { clave: "innoceana_pct", etiqueta: `${t("supInnoceana")} % Rooms`, unidad: "%", anual: form.innoceana_pct,
+      apagada: form.innoceana_modo !== "pct_rooms", nota: form.innoceana_modo !== "pct_rooms" ? t("supMesManual") : undefined },
+    { clave: "bev_pct", etiqueta: t("supMesBeverage"), unidad: "%", anual: datos.beverage_pct },
+    { clave: "food_rate", etiqueta: t("supMesFood"), unidad: "$", anual: paq.food_rate ?? null,
+      apagada: paq.food_rate == null, nota: notaTarifa },
+    { clave: "tours_rate", etiqueta: t("supMesTours"), unidad: "$", anual: paq.tours_rate ?? null,
+      apagada: paq.tours_rate == null },
+    { clave: "transport_rate", etiqueta: t("supMesTransport"), unidad: "$", anual: paq.transport_rate ?? null,
+      apagada: paq.transport_rate == null },
+    { clave: "sust_rate", etiqueta: t("supMesSust"), unidad: "$", anual: paq.sust_rate ?? null,
+      apagada: paq.sust_rate == null },
+  ];
 
   return (
     <div>
@@ -119,6 +141,10 @@ export default function Supuestos({ scenarioId, bloqueado, onGuardado }: {
             pct(ant.bev_ratio), t("supBeverageNota"))}
         </tbody>
       </table>
+
+      <SupuestosMensuales filas={filasMes} mensual={form.mensual ?? {}} bloqueado={bloqueado}
+        onCambio={m => poner("mensual", m)} />
+      <p style={{ fontSize: 12, color: "var(--text-secondary)", margin: "-4px 0 12px" }}>{t("supMesCostos")}</p>
 
       <div style={{ display: "flex", gap: 10, alignItems: "center", marginBottom: 10 }}>
         <button onClick={verImpacto} disabled={ocupado}

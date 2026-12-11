@@ -344,12 +344,12 @@ export default function CostsCheckbookPage() {
   }
 
   // Guarda el % de un mes (fracción) y recalcula para ver el monto.
-  async function saveMonthlyRate(entry: CostEntry, monthKey: string, pct: number) {
+  async function saveMonthlyRate(entry: CostEntry, monthKey: string, pct: number, esPct = true) {
     if (!scenarioId) return;
     setSaving(entry.id);
     try {
       await conAviso(async () => {
-        await updateCostEntry(scenarioId, entry.id, { ["rate_" + monthKey]: String(pct / 100) });
+        await updateCostEntry(scenarioId, entry.id, { ["rate_" + monthKey]: String(esPct ? pct / 100 : pct) });
         await recalculateCosts(scenarioId);
         if (selectedDept) await loadDept(selectedDept);
       });
@@ -734,17 +734,21 @@ export default function CostsCheckbookPage() {
                         )}
                       </td>
 
-                      {/* Monthly cells: % editable per month for REVENUE_LINE driver,
-                          else editable amount (MANUAL) or read-only (other drivers) */}
+                      {/* Monthly cells: con driver, la tasa de CADA mes es editable
+                          (% del ingreso o $ por unidad); el monto se calcula. Owner,
+                          2026-12-11: «que cuando se corra vaya a buscar su parámetro
+                          su respectivo mes». Un mes sin tasa propia usa la base. */}
                       {MONTH_KEYS.map((mk) => (
-                        isDriver && entry.driver_type === "REVENUE_LINE" ? (
+                        isDriver ? (
                           <MonthPctCell
                             key={mk}
+                            esPct={entry.driver_type === "REVENUE_LINE"}
+                            propia={entry.rates?.[mk] != null}
                             pct={entry.rates?.[mk] != null
                               ? parseFloat(entry.rates![mk] as string)
                               : parseFloat(entry.driver_pct_or_rate || "0")}
                             amount={entry.months[mk] ?? "0"}
-                            onSave={v => saveMonthlyRate(entry, mk, v)}
+                            onSave={v => saveMonthlyRate(entry, mk, v, entry.driver_type === "REVENUE_LINE")}
                           />
                         ) : (
                           <NumCell
@@ -963,12 +967,17 @@ function RateCell({
 
 // ── Celda de mes: % editable arriba, monto calculado abajo ──────────────────────
 function MonthPctCell({
-  pct, amount, onSave,
+  pct, amount, onSave, esPct = true, propia = false,
 }: {
   pct: number; amount: string; onSave: (pctValue: number) => void;
+  /** false = tarifa por unidad en USD (por noche, huésped, FTE…), no un %. */
+  esPct?: boolean;
+  /** true = este mes tiene su propia tasa (no la base del año). */
+  propia?: boolean;
 }) {
   const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState((pct * 100).toFixed(1));
+  const mostrar = () => (esPct ? (pct * 100).toFixed(1) : pct.toFixed(2));
+  const [draft, setDraft] = useState(mostrar());
   function commit() {
     const n = parseFloat(draft);
     if (!isNaN(n)) onSave(n);
@@ -987,9 +996,11 @@ function MonthPctCell({
             className="fin-input" style={{ width: 52, textAlign: "right", fontSize: 11 }}
           />
         ) : (
-          <span onClick={() => { setDraft((pct * 100).toFixed(1)); setEditing(true); }}
-            className="mono" style={{ cursor: "pointer", color: "var(--brand)", fontSize: 11 }}>
-            {(pct * 100).toFixed(1)}%
+          <span onClick={() => { setDraft(mostrar()); setEditing(true); }}
+            className="mono" title={propia ? "Tasa propia de este mes" : "Base del año (escriba para cambiar este mes)"}
+            style={{ cursor: "pointer", color: "var(--brand)", fontSize: 11,
+                     fontWeight: propia ? 700 : 400, textDecoration: propia ? "underline" : "none" }}>
+            {esPct ? mostrar() + "%" : "$" + mostrar()}
           </span>
         )}
         <span className="mono" style={{ fontSize: 10, color: "var(--text-secondary)" }}>

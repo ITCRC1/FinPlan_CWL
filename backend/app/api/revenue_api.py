@@ -344,7 +344,24 @@ async def get_supuestos_ingreso(scenario_id: str, db: AsyncSession = Depends(get
         "sust_no_paga_semilla": semilla_np,
         "beverage_pct": round(float(bev) * 100, 2) if bev is not None else None,
         "modelo_anterior": _perillas_guardadas(sm),
+        # Owner, 2026-12-11: los supuestos por mes. La base anual de cada fila de
+        # la grilla mensual: lo que vale un mes que se deja vacío.
+        "mensuales": list(SI.MENSUALES.keys()),
+        "anual_paquete": await _tarifas_anuales_del_paquete(db, scenario_id),
     }
+
+
+async def _tarifas_anuales_del_paquete(db, scenario_id: str) -> dict:
+    """Food por día, Tours y Transfer por estadía, Sustainability por noche: las
+    tarifas del paquete que hoy valen para todo el año (vacío si no hay paquete)."""
+    from app.engine.tarifas_del_paquete import experiencias_del_escenario, tarifas_del_paquete
+    der = tarifas_del_paquete(await experiencias_del_escenario(db, scenario_id))
+    if not der.get("disponible"):
+        return {}
+    t = der.get("tarifas") or {}
+    return {"food_rate": t.get("food"), "tours_rate": t.get("tours"),
+            "transport_rate": t.get("transport"), "sust_rate": t.get("sust_rate"),
+            "experiencia": der.get("experiencia"), "noches": der.get("nights")}
 
 
 class SupuestosBody(BaseModel):

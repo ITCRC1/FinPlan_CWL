@@ -2705,7 +2705,20 @@
     "supDif": "Diferencia",
     "supTotal": "Total ingreso del año",
     "supSinCambio": "Con estos supuestos el ingreso no cambia.",
-    "supPax": "Pax por habitación (de aquí salen los huéspedes)"
+    "supPax": "Pax por habitación (de aquí salen los huéspedes)",
+    "supMesTitulo": "Por mes",
+    "supMesIntro": "Escribí solo los meses que se comportan distinto: un mes vacío usa el valor anual (columna gris). Al recalcular, cada mes toma su propio valor. Se puede pegar una fila o un bloque desde Excel.",
+    "supMesAnual": "Anual",
+    "supMesLimpiar": "Volver toda la fila al valor anual",
+    "supMesBeverage": "Beverage % de Food",
+    "supMesFood": "Food — tarifa por pax/día",
+    "supMesTours": "Tours — tarifa por estadía",
+    "supMesTransport": "Transfer — tarifa por estadía",
+    "supMesSust": "Sustainability — tarifa por pax/noche",
+    "supMesTarifaNota": "Rack del paquete «{exp}». El mes vacío usa la del Paquete.",
+    "supMesSinPaquete": "Sin paquete base: no hay tarifa anual contra la cual aplicar el mes.",
+    "supMesManual": "Solo aplica con «% de Rooms».",
+    "supMesCostos": "El % de Food Cost, Beverage Cost y los demás costos de venta se cambia por mes en Costos → Checkbook: cada mes de una línea con driver es editable (en negrita y subrayado = el mes tiene su propio %)."
   },
   "pax": {
     "title": "Pax (Huéspedes) por Mes",

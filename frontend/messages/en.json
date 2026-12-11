@@ -2705,7 +2705,20 @@
     "supDif": "Difference",
     "supTotal": "Total revenue for the year",
     "supSinCambio": "With these assumptions revenue does not change.",
-    "supPax": "Pax per room (guests come from here)"
+    "supPax": "Pax per room (guests come from here)",
+    "supMesTitulo": "By month",
+    "supMesIntro": "Type only the months that behave differently: an empty month uses the annual value (grey column). On recalculation each month takes its own value. You can paste a row or a block from Excel.",
+    "supMesAnual": "Annual",
+    "supMesLimpiar": "Reset the whole row to the annual value",
+    "supMesBeverage": "Beverage % of Food",
+    "supMesFood": "Food — rate per pax/day",
+    "supMesTours": "Tours — rate per stay",
+    "supMesTransport": "Transfer — rate per stay",
+    "supMesSust": "Sustainability — rate per pax/night",
+    "supMesTarifaNota": "Rack of package «{exp}». An empty month uses the Package rate.",
+    "supMesSinPaquete": "No base package: there is no annual rate to apply the month against.",
+    "supMesManual": "Only applies with «% of Rooms».",
+    "supMesCostos": "Food Cost, Beverage Cost and other cost-of-sales % are changed by month in Costs → Checkbook: every month of a driver line is editable (bold and underlined = the month has its own %)."
   },
   "pax": {
     "title": "Pax (Guests) per Month",

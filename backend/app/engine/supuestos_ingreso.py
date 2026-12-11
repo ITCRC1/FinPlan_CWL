@@ -33,6 +33,27 @@ P&L, a los costos, al GL y al checkbook:
 **Los valores por defecto reproducen exactamente el cálculo de antes** (0 %, la
 semilla, manual): crear este módulo no movió ningún ingreso. Cambiar un supuesto
 sí lo mueve, y queda en `cambios_de_ingreso`.
+
+## Por mes (owner, 2026-12-11)
+
+«Necesito poder cambiar los supuestos en forma mensual… no todos los meses se
+comportan igual» · «y que cuando se corra vaya a buscar su parámetro su respectivo
+mes». Cada supuesto conserva su valor ANUAL y puede tener, además, un valor
+distinto en cualquier mes: `mensual = {supuesto: [12 valores]}`, donde `None` es
+«usa el anual». Al recalcular, cada mes toma SU valor. Entran también las tarifas
+del paquete (Food por día, Tours y Transfer por estadía, Sustainability por noche)
+y el Beverage % de Food, que hasta hoy eran un solo número para todo el año.
+
+* Un mes vacío es exactamente el anual: **guardar sin escribir meses no mueve un
+  centavo** (lo cuida `test_supuestos_mensuales.py`).
+* El motor es lineal en cada tarifa (`noches × pax × tarifa × factor`), así que el
+  valor del mes se aplica como el cociente contra el anual del paquete: el mes
+  queda igual que si la tarifa de ese mes fuera la del año.
+* El Sustainability junta dos cosas: su tarifa del mes y el % que no paga del mes
+  (`cobrado = 1 − % que no paga`), las dos contra el anual con que se armó la
+  tarifa del motor.
+* Beverage del mes = Food del mes × su % (antes del % que no consume, que después
+  baja las cuatro líneas igual que siempre).
 """
 from __future__ import annotations
 
@@ -49,7 +70,26 @@ DEFECTO: dict = {
     "retail_pct": 0.0,
     "innoceana_modo": "manual",
     "innoceana_pct": 0.0,
+    "mensual": {},                 # {supuesto: [12 × valor | None]}; None = el anual
 }
+
+#: Los supuestos que se pueden abrir por mes: (tipo, mínimo, máximo).
+#: Los % van en porcentaje (7 = 7 %); las tarifas, en USD de rack.
+MENSUALES: dict[str, tuple[str, float, float]] = {
+    "no_consume_pct":   ("pct", 0, 99.99),
+    "sust_no_paga_pct": ("pct", 0, 99.99),
+    "retail_pct":       ("pct", 0, 99.99),
+    "innoceana_pct":    ("pct", 0, 99.99),
+    "bev_pct":          ("pct", 0, 300),
+    "food_rate":        ("usd", 0, 100000),
+    "tours_rate":       ("usd", 0, 100000),
+    "transport_rate":   ("usd", 0, 100000),
+    "sust_rate":        ("usd", 0, 100000),
+}
+#: Las tarifas del paquete por mes: supuesto → (clave en las tarifas del paquete,
+#: línea del RevenueResult que mueve).
+TARIFAS_MES = {"food_rate": ("food", "food"), "tours_rate": ("tours", "activities"),
+               "transport_rate": ("transport", "transport"), "sust_rate": ("sust_rate", "sustainability")}
 
 
 class SupuestoInvalido(ValueError):
@@ -70,9 +110,41 @@ def _pct(nombre: str, v, permitir_none: bool = False):
     return x
 
 
+def _mensual(crudo) -> dict:
+    """Limpia `mensual`: doce valores por supuesto, `None` = el anual. Un supuesto
+    sin ningún mes escrito no se guarda (así el JSON dice solo lo que se cambió)."""
+    if not crudo:
+        return {}
+    if not isinstance(crudo, dict):
+        raise SupuestoInvalido("mensual: va un objeto {supuesto: [12 valores]}")
+    out: dict = {}
+    for k, vals in crudo.items():
+        if k not in MENSUALES:
+            raise SupuestoInvalido(f"mensual: «{k}» no es un supuesto que se abra por mes")
+        if not isinstance(vals, (list, tuple)) or len(vals) != 12:
+            raise SupuestoInvalido(f"mensual: «{k}» lleva 12 meses")
+        _tipo, lo, hi = MENSUALES[k]
+        limpio: list = []
+        for i, v in enumerate(vals):
+            if v is None or v == "":
+                limpio.append(None)
+                continue
+            try:
+                x = float(v)
+            except (TypeError, ValueError):
+                raise SupuestoInvalido(f"{k} mes {i + 1}: «{v}» no es un número")
+            if not (lo <= x <= hi):
+                raise SupuestoInvalido(f"{k} mes {i + 1}: {x} fuera de rango ({lo} a {hi})")
+            limpio.append(x)
+        if any(v is not None for v in limpio):
+            out[k] = limpio
+    return out
+
+
 def validar(d: dict) -> dict:
     """Mezcla con los valores por defecto y valida. Porcentajes en % (7 = 7 %)."""
     out = dict(DEFECTO)
+    out["mensual"] = {}
     for k in DEFECTO:
         if k in (d or {}):
             out[k] = d[k]
@@ -84,45 +156,113 @@ def validar(d: dict) -> dict:
             raise SupuestoInvalido(f"{linea}: modo «{modo}» (va «manual» o «pct_rooms»)")
         out[f"{linea}_modo"] = modo
         out[f"{linea}_pct"] = _pct(f"{linea.title()} % de Rooms", out[f"{linea}_pct"])
+    out["mensual"] = _mensual((d or {}).get("mensual"))
     return out
+
+
+def sust_no_paga_efectivo(sup: dict) -> float:
+    """El % que no paga del año: el de la versión o, vacío, la semilla del hotel."""
+    if sup.get("sust_no_paga_pct") is not None:
+        return float(sup["sust_no_paga_pct"])
+    from app.seed_data import semilla
+    from app.engine.tarifas_del_paquete import SUST_NO_PAGA_DEFECTO
+    v = ((semilla("driver_rates") or {}).get("tarifas") or {}).get("sust_non_pay")
+    return float(SUST_NO_PAGA_DEFECTO if v is None else v)
+
+
+def usa_tarifas_mensuales(sup: dict) -> bool:
+    return any(k in (sup.get("mensual") or {}) for k in TARIFAS_MES)
 
 
 def leer(sm) -> dict:
     """Los supuestos guardados de la versión, o los de siempre si no hay."""
     crudo = (getattr(sm, "supuestos_json", "") or "").strip() if sm is not None else ""
     if not crudo:
-        return dict(DEFECTO)
+        return {**DEFECTO, "mensual": {}}
     try:
         return validar(json.loads(crudo))
     except (ValueError, SupuestoInvalido):
         # Un JSON roto no puede tirar el P&L: se cae a lo de siempre.
-        return dict(DEFECTO)
+        return {**DEFECTO, "mensual": {}}
 
 
 def _q(x: Decimal) -> Decimal:
     return x.quantize(CENT, rounding=ROUND_HALF_UP)
 
 
-def aplicar(resultados: dict, sup: dict, factor_sust: Decimal | None = None) -> None:
+def aplicar(resultados: dict, sup: dict, factor_sust: Decimal | None = None,
+            ctx: dict | None = None) -> None:
     """Aplica los supuestos a los RevenueResult de los doce meses (los modifica).
 
-    `factor_sust` solo lo usa la SIMULACIÓN: el % que no paga del Sustainability
-    llega al motor por la tarifa del paquete, que se reescribe al recalcular; para
-    mostrar el efecto antes de guardar se reescala la línea.
+    Cada mes toma SU valor de `sup["mensual"]`; si ese mes está vacío, el anual.
+
+    `factor_sust` solo lo usa la SIMULACIÓN: el % que no paga ANUAL del
+    Sustainability llega al motor por la tarifa del paquete, que se reescribe al
+    recalcular; para mostrar el efecto antes de guardar se reescala la línea.
+
+    `ctx` trae lo que hace falta para los meses distintos del anual:
+    `np_anual` (% que no paga del año) y `racks` (tarifas anuales del paquete:
+    food, tours, transport, sust_rate). Sin la tarifa anual, esa tarifa mensual no
+    se aplica: la pantalla la muestra como no disponible en vez de inventar base.
     """
-    nc = Decimal(str(sup.get("no_consume_pct") or 0))
-    consume = Decimal("1") - nc / Decimal("100")
-    for r in resultados.values():
+    ctx = ctx or {}
+    mens = sup.get("mensual") or {}
+    racks = ctx.get("racks") or {}
+    np_a = Decimal(str(ctx.get("np_anual") if ctx.get("np_anual") is not None else 0))
+
+    def mes(k: str, m: int):
+        vals = mens.get(k)
+        if not vals or not (1 <= m <= 12):
+            return None
+        v = vals[m - 1]
+        return None if v is None else Decimal(str(v))
+
+    for m, r in resultados.items():
+        # 1 · Tarifas del paquete del mes (contra la anual del paquete).
+        f_food = Decimal("1")
+        for k, (clave, linea) in TARIFAS_MES.items():
+            if linea == "sustainability":
+                continue                      # va junto con el % que no paga
+            v = mes(k, m)
+            base = racks.get(clave)
+            if v is None or not base:
+                continue
+            f = v / Decimal(str(base))
+            if linea == "food":
+                f_food = f
+            setattr(r, linea, _q(getattr(r, linea) * f))
+        # 2 · Beverage: % de Food del mes; si no hay, sigue al Food del mes.
+        bm = mes("bev_pct", m)
+        if bm is not None:
+            r.beverage = _q(r.food * bm / Decimal("100"))
+        elif f_food != 1:
+            r.beverage = _q(r.beverage * f_food)
+        # 3 · Sustainability: tarifa del mes y % que no paga del mes.
+        fs = Decimal(str(factor_sust)) if factor_sust is not None else Decimal("1")
+        sv, sb = mes("sust_rate", m), racks.get("sust_rate")
+        if sv is not None and sb:
+            fs *= sv / Decimal(str(sb))
+        npm = mes("sust_no_paga_pct", m)
+        if npm is not None and np_a < 100:
+            fs *= (Decimal("1") - npm / Decimal("100")) / (Decimal("1") - np_a / Decimal("100"))
+        if fs != 1:
+            r.sustainability = _q(r.sustainability * fs)
+        # 4 · % que no consume del mes (o el anual).
+        nc = mes("no_consume_pct", m)
+        if nc is None:
+            nc = Decimal(str(sup.get("no_consume_pct") or 0))
         if nc:
+            consume = Decimal("1") - nc / Decimal("100")
             r.food = _q(r.food * consume)
             r.beverage = _q(r.beverage * consume)
             r.activities = _q(r.activities * consume)
             r.transport = _q(r.transport * consume)
-        if factor_sust is not None and factor_sust != 1:
-            r.sustainability = _q(r.sustainability * factor_sust)
+        # 5 · Retail / Innoceana como % de Rooms (del mes o el anual).
         for linea in ("retail", "innoceana"):
             if sup.get(f"{linea}_modo") == "pct_rooms":
-                pct = Decimal(str(sup.get(f"{linea}_pct") or 0))
+                pct = mes(f"{linea}_pct", m)
+                if pct is None:
+                    pct = Decimal(str(sup.get(f"{linea}_pct") or 0))
                 setattr(r, linea, _q(r.rooms * pct / Decimal("100")))
 
 
