@@ -2666,10 +2666,16 @@
     "ownerSpa": "Spa screen",
     "ownerClub": "Club screen",
     "ownerHint": "This version calculates this line: change it in its screen, not here. What is typed here would not count.",
-    "dondeSeCambia": "This version calculates revenue with drivers. The assumptions (occupancy, rates, package and Beverage % of Food) are changed in:",
-    "irOcupacion": "Occupancy",
-    "irTarifas": "Rates",
-    "irPaquete": "Package (includes Beverage % of Food)"
+    "dondeSeCambia": "This version calculates revenue with drivers. The assumptions (occupancy, rates, channels, pax, package with Beverage % of Food, and Spa) are changed in the tabs above.",
+    "tabCheckbook": "Checkbook",
+    "tabOcupacion": "Occupancy",
+    "tabRack": "Rack Rates",
+    "tabCanales": "Channels",
+    "tabNeta": "Net Rate",
+    "tabPax": "Pax",
+    "tabPaquete": "Package",
+    "tabSpa": "Spa",
+    "pestanaNota": "What you change here is saved in this version. To see it in the checkbook and the P&L, press Recalculate P&L."
   },
   "pax": {
     "title": "Pax (Guests) per Month",

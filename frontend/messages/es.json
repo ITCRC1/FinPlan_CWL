@@ -2666,10 +2666,16 @@
     "ownerSpa": "pantalla del Spa",
     "ownerClub": "pantalla del Club",
     "ownerHint": "Esta versión calcula esta línea: se cambia en su pantalla, no acá. Lo que se escriba acá no contaría.",
-    "dondeSeCambia": "Esta versión calcula el ingreso con drivers. Los supuestos (ocupación, tarifas, paquete y Beverage % de Food) se cambian en:",
-    "irOcupacion": "Ocupación",
-    "irTarifas": "Tarifas",
-    "irPaquete": "Paquete (incluye Beverage % de Food)"
+    "dondeSeCambia": "Esta versión calcula el ingreso con drivers. Los supuestos (ocupación, tarifas, canales, pax, paquete con Beverage % de Food, y Spa) se cambian en las pestañas de arriba.",
+    "tabCheckbook": "Checkbook",
+    "tabOcupacion": "Ocupación",
+    "tabRack": "Rack Rates",
+    "tabCanales": "Canales",
+    "tabNeta": "Net Rate",
+    "tabPax": "Pax",
+    "tabPaquete": "Paquete",
+    "tabSpa": "Spa",
+    "pestanaNota": "Lo que cambies acá se guarda en esta versión. Para verlo en el checkbook y el P&L, apretá Recalcular P&L."
   },
   "pax": {
     "title": "Pax (Huéspedes) por Mes",

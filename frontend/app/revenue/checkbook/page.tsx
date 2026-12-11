@@ -8,6 +8,13 @@ import { elegir } from "@/lib/escenarioPreferido";
 import { SET_VILLAS, SET_RESIDENCIAS } from "@/lib/roomSet";
 import { hacerTarifaNeta } from "@/lib/tarifaNeta";
 import AvisoLineasObligatorias from "@/components/AvisoLineasObligatorias";
+import OccupancyPanel from "../occupancy/Panel";
+import RackRatesPanel from "../rack-rates/Panel";
+import ChannelsPanel from "../channels/Panel";
+import NetRatePanel from "../net-rate/Panel";
+import PaxPanel from "../pax/Panel";
+import PackagesPanel from "../packages/Panel";
+import SpaBudgetPanel from "../spa/Panel";
 import { useTranslations } from "next-intl";
 import { money2 } from "@/lib/fmt";
 import { Fragment, useEffect, useRef, useState, useCallback } from "react";
@@ -158,6 +165,12 @@ export default function RevenueCheckbookPage() {
   const [rows, setRows] = useState<RevenueCheckbookRow[]>([]);
   const [stats, setStats] = useState<RoomStats | null>(null);
   const [source, setSource] = useState<RevenueSource>("drivers");
+  const [pestana, setPestana] = useState<string>("checkbook");
+  const PESTANAS: [string, string][] = [
+    ["checkbook", t("tabCheckbook")], ["ocupacion", t("tabOcupacion")], ["rack", t("tabRack")],
+    ["canales", t("tabCanales")], ["neta", t("tabNeta")], ["pax", t("tabPax")],
+    ["paquete", t("tabPaquete")], ["spa", t("tabSpa")],
+  ];
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [recalc, setRecalc] = useState(false);
@@ -500,6 +513,10 @@ export default function RevenueCheckbookPage() {
     try {
       if (dirty && !(await handleSave())) return;
       const aviso = await recalcularYContar(scenarioId, t("plRecalculated"));
+      // Volver a leer el checkbook: el recálculo reescribe las líneas que
+      // calculan los drivers. Sin esto, después de cambiar un parámetro en
+      // una pestaña se seguían viendo los montos de antes.
+      await load(scenarioId);
       setMsg(aviso);
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : t("errorRecalc"));
@@ -685,6 +702,51 @@ export default function RevenueCheckbookPage() {
 
       <AvisoLineasObligatorias scenarioId={scenarioId} />
 
+      {/* Owner, 2026-12-10: «¿por qué no haces subtabs acá mismo para cambiarlo
+          acá mismo?». Los parámetros que calculan el ingreso de una versión por
+          drivers, como pestañas de esta misma pantalla y con ESTA versión. */}
+      {source === "drivers" && (
+        <div style={{ display: "flex", gap: 2, flexWrap: "wrap", borderBottom: "1px solid var(--border)",
+                      margin: "14px 0 12px" }}>
+          {PESTANAS.map(([clave, etiqueta]) => (
+            <button key={clave} onClick={() => setPestana(clave)}
+              style={{ padding: "7px 14px", fontSize: 13, border: "none", cursor: "pointer",
+                       background: "transparent", marginBottom: -1,
+                       borderBottom: pestana === clave ? "2px solid #2962FF" : "2px solid transparent",
+                       color: pestana === clave ? "var(--text-primary)" : "var(--text-secondary)",
+                       fontWeight: pestana === clave ? 600 : 400 }}>
+              {etiqueta}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {source === "drivers" && pestana !== "checkbook" && scenarioId && (
+        <div>
+          <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 12,
+                        fontSize: 12, color: "var(--text-secondary)" }}>
+            <span>{t("pestanaNota")}</span>
+            <div style={{ flex: 1 }} />
+            <button onClick={handleRecalc} disabled={recalc || sel?.is_locked}
+              style={btnStyle(!recalc && !sel?.is_locked)}>
+              {recalc ? tc("recalc.running") : t("recalcPl")}
+            </button>
+          </div>
+          {msg && <div style={{ color: "var(--accent-green, #1A7F4B)", fontSize: 13, marginBottom: 8 }}>{msg}</div>}
+          {pestana === "ocupacion" && <OccupancyPanel escenarioFijo={scenarioId} embebido />}
+          {pestana === "rack" && <RackRatesPanel escenarioFijo={scenarioId} embebido />}
+          {pestana === "canales" && <ChannelsPanel escenarioFijo={scenarioId} embebido />}
+          {pestana === "neta" && <NetRatePanel escenarioFijo={scenarioId} embebido />}
+          {pestana === "pax" && <PaxPanel escenarioFijo={scenarioId} embebido />}
+          {pestana === "paquete" && <PackagesPanel escenarioFijo={scenarioId} embebido />}
+          {pestana === "spa" && <SpaBudgetPanel escenarioFijo={scenarioId} embebido />}
+        </div>
+      )}
+
+      {/* El checkbook queda montado (y con lo que se esté escribiendo) aunque se
+          mire otra pestaña. */}
+      <div style={{ display: source === "drivers" && pestana !== "checkbook" ? "none" : undefined }}>
+
       {/* Owner, 2026-12-10: «acá hay que quitar botones que no aplican». En una
           versión por drivers el texto de cómo escribir el checkbook, el
           interruptor de fuente, las perillas y «Llenar desde drivers» son de la
@@ -742,10 +804,6 @@ export default function RevenueCheckbookPage() {
                       border: "1px solid var(--border)", background: "var(--bg-surface)",
                       color: "var(--text-secondary)", display: "flex", gap: 14, flexWrap: "wrap", alignItems: "center" }}>
           <span>{t("dondeSeCambia")}</span>
-          <a href="/revenue/occupancy" style={{ color: "var(--brand)" }}>{t("irOcupacion")} →</a>
-          <a href="/revenue/rates" style={{ color: "var(--brand)" }}>{t("irTarifas")} →</a>
-          <a href="/revenue/packages" style={{ color: "var(--brand)" }}>{t("irPaquete")} →</a>
-          <a href="/revenue/spa" style={{ color: "var(--brand)" }}>Spa →</a>
         </div>
       )}
 
@@ -1079,6 +1137,7 @@ export default function RevenueCheckbookPage() {
           </div>
         )}
       </details>
+      </div>
     </div>
   );
 }
