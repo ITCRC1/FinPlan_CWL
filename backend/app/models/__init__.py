@@ -25,6 +25,7 @@ from app.models.historical_kpi import HistoricalKpi
 from app.models.payroll_position import PayrollPosition, get_fte
 from app.models.payroll_concept_entry import PayrollConceptEntry
 from app.models.payroll_concepto_borrado import PayrollConceptoBorrado
+from app.models.payroll_dept_manual import PayrollDeptManual
 from app.models.cambio_ingreso import CambioIngreso
 from app.models.payroll_params import PayrollParams
 from app.models.cost_entry import CostEntry

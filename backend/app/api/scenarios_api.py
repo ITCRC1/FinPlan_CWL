@@ -31,6 +31,7 @@ from app.models.room_type_config import RoomTypeConfig
 from app.models.scenario_master import ScenarioMaster
 from app.models.payroll_position import PayrollPosition
 from app.models.payroll_concept_entry import PayrollConceptEntry
+from app.models.payroll_dept_manual import PayrollDeptManual
 from app.models.payroll_params import PayrollParams
 from app.models.opex_entry import OpexEntry
 from app.models.cost_entry import CostEntry
@@ -198,7 +199,9 @@ COPY_DATASETS: dict[str, list] = {
     # copiar se perdían los 14 conceptos manuales (horas extra, comisiones,
     # cafetería, cesantía, vacaciones, bonos…) que «Recalcular» NO repone —
     # solo repone SW, CCSS y aguinaldo.
-    "payroll":  [PayrollPosition, PayrollParams, PayrollConceptEntry],
+    # PayrollDeptManual (montos por departamento, p. ej. la cesantía 6026) viaja con
+    # la planilla: si no, la copia perdería la cesantía en el primer recálculo.
+    "payroll":  [PayrollPosition, PayrollParams, PayrollConceptEntry, PayrollDeptManual],
     "opex":     [OpexEntry],
     "costs":    [CostEntry],
     "revenue":  [RateCard, OccupancyBudget, SalesChannelConfig, PackageConfig, RevenueOther,

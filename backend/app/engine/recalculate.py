@@ -53,6 +53,8 @@ from app.engine.revenue_calculator import calculate_revenue, RevenueResult
 from app.engine.payroll_calculator import (
     recalculate_entry, total_entry, repartir_beneficio, sin_gente,
 )
+from app.models.payroll_dept_manual import PayrollDeptManual
+from app.models.payroll_position import get_fte, es_contrato
 from app.engine.tarifas_del_paquete import sincronizar_tarifas_del_motor
 from app.engine.allocation_calculator import (
     calculate_cafeteria_distribution,
@@ -1067,6 +1069,58 @@ def separar_notas(mensajes: list[str]) -> tuple[list[str], list[str]]:
 
 
 # ─── Orchestration steps ──────────────────────────────────────────────────────
+async def _aplicar_planilla_por_depto(session, scenario: Scenario, filas, cerrados: set[int],
+                                     avisos: list) -> None:
+    """Reparte cada monto de `PayrollDeptManual` entre las posiciones activas del
+    departamento ese mes, por FTE, y PISA esa cuenta en esas filas.
+
+    Owner, 2026-12-11: «esto es departamental, no es por persona» y «asegúrate que
+    no se borre cuando se recalcule por otra cosa». El total del departamento
+    queda al centavo: la última fila se lleva el redondeo. Un mes cerrado no se
+    toca. Si el departamento no tiene a nadie ese mes, el monto no se puede poner
+    y se avisa con la cifra (no se pierde en silencio).
+    """
+    montos = (await session.execute(
+        select(PayrollDeptManual).where(PayrollDeptManual.scenario_id == scenario.id)
+    )).scalars().all()
+    if not montos:
+        return
+    cent = Decimal("0.01")
+    puestos = 0
+    total = ZERO
+    for dm in sorted(montos, key=lambda x: (x.account, x.dept_code, x.month)):
+        col = dm.columna
+        if not col or dm.month in cerrados:
+            continue
+        monto = Decimal(dm.amount_usd or 0)
+        del_depto = [(e, p) for e, p in filas
+                     if p.dept_code == dm.dept_code and e.month == dm.month]
+        activas = sorted([(e, p) for e, p in del_depto
+                          if get_fte(p, dm.month) > 0 and not es_contrato(p)],
+                         key=lambda ep: (ep[1].position_code or "", ep[1].id or ""))
+        if not activas:
+            if monto:
+                avisos.append(
+                    f"Cuenta {dm.account} del depto {dm.dept_code}, mes {dm.month}: "
+                    f"${monto:,.2f} cargados por departamento NO se pudieron poner — "
+                    f"ese mes no hay posiciones con FTE en el departamento.")
+            continue
+        for e, _ in del_depto:
+            setattr(e, col, ZERO)
+        peso = sum(get_fte(p, dm.month) for _, p in activas)
+        resto = monto
+        for i, (e, p) in enumerate(activas):
+            v = resto if i == len(activas) - 1 else (monto * get_fte(p, dm.month) / peso).quantize(cent)
+            setattr(e, col, v)
+            resto -= v
+        puestos += 1
+        total += monto
+    if puestos:
+        avisos.append(Nota(
+            f"Planilla por departamento: ${total:,.2f} vueltos a poner en {puestos} "
+            f"departamento-mes (se reparten por FTE dentro de cada departamento)."))
+
+
 async def _recalc_payroll(session, scenario: Scenario,
                           avisos: list[str] | None = None,
                           cerrados: set[int] | None = None) -> int:
@@ -1205,6 +1259,11 @@ async def _recalc_payroll(session, scenario: Scenario,
                 avisos.append(Nota(
                     f"{cfg.label or cfg.account} repartido por {cfg.basis} entre "
                     f"{len(para_ins)} filas de planilla: ${repartido:,.2f}."))
+    # Montos por DEPARTAMENTO (p. ej. la cesantía 6026 del Budget 2027): se vuelven
+    # a poner en cada recálculo, así que no importa qué les pasó a las filas antes.
+    # Va después de los repartos y antes de devolver los meses cerrados.
+    await _aplicar_planilla_por_depto(session, scenario, para_ins, cerrados, avisos)
+
     # Devolver los meses cerrados a como estaban. Va DESPUÉS del reparto a
     # propósito: durante el reparto tenían que estar, para que el denominador
     # fuera el del año entero.
