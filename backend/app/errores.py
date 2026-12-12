@@ -377,6 +377,15 @@ MENSAJES: dict[str, dict[str, str]] = {
     "libro.carpeta_invalida": {
         "es": "Esa carpeta no existe. Son: {carpetas}",
         "en": "No such folder. They are: {carpetas}"},
+    "control.sin_presupuesto": {
+        "es": "No hay un Budget {anio} para controlar. Elegilo en Control del Budget → Configuración.",
+        "en": "There is no {anio} Budget to control against. Pick one in Budget Control → Settings."},
+    "control.sin_acceso": {
+        "es": "No sos responsable de ese departamento.",
+        "en": "You are not responsible for that department."},
+    "control.rol_invalido": {
+        "es": "Rol inválido: {rol}. Son encargado o vigilante.",
+        "en": "Invalid role: {rol}. Use encargado or vigilante."},
     "auth.requiere_admin": {
         "es": "Requiere rol admin",
         "en": "Requires the admin role"},

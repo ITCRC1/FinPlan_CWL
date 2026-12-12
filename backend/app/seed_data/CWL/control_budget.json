@@ -1,0 +1,100 @@
+{
+  "_que_es": "Unidades de control del Budget de CWL (owner, 2026-12-11). Ver app/engine/control_budget.py.",
+  "reglas": [
+    [
+      "0115",
+      "Villas",
+      [
+        "0115"
+      ],
+      "0000",
+      "9999"
+    ],
+    [
+      "0113",
+      "Housekeeping",
+      [
+        "0113"
+      ],
+      "0000",
+      "9999"
+    ],
+    [
+      "0110",
+      "Rooms",
+      [
+        "0110*"
+      ],
+      "7080",
+      "7080"
+    ],
+    [
+      "0113",
+      "Housekeeping",
+      [
+        "0110*"
+      ],
+      "7000",
+      "7999"
+    ],
+    [
+      "0120",
+      "Alimentos y Bebidas (Cocina y Restaurante)",
+      [
+        "0120*"
+      ],
+      "0000",
+      "9999"
+    ]
+  ],
+  "metricas": [
+    [
+      "0120",
+      "Food cost %",
+      "Cocina",
+      [
+        "5100",
+        "5149"
+      ],
+      [
+        "4110",
+        "4119"
+      ]
+    ],
+    [
+      "0120",
+      "Beverage cost %",
+      "Restaurante",
+      [
+        "5150",
+        "5199"
+      ],
+      [
+        "4120",
+        "4139"
+      ]
+    ]
+  ],
+  "sdg_departamento": {
+    "ACTIVIDADES": "0150",
+    "TOURS": "0150",
+    "COCINA": "0122",
+    "RESTAURANTE": "0123",
+    "COMEDOR DE EMPLEADOS": "0220",
+    "COMPRAS": "0183",
+    "DIRECCION": "0181",
+    "FINANZAS": "0182",
+    "LIMPIEZA": "0113",
+    "MANTENIMIENTO": "0200",
+    "RECEPCION": "0111",
+    "SEGURIDAD": "0186",
+    "SPA": "0132",
+    "TRANSPORTE": "0152"
+  },
+  "sdg_puesto": {
+    "APOYO DE PROPIEDADES": "0200",
+    "OPERADOR DE SALAS Y AREAS PUBLICAS": "0200",
+    "ENCARGADO DE LA LAVANDERIA": "0161",
+    "BOTONES (TRANSPORTISTA INTERNO)": "0114"
+  }
+}

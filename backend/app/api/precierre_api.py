@@ -488,6 +488,11 @@ async def crear(
         await db.rollback()
         espejo = {"escrito": False, "error": str(e)[:300]}
 
+    # Control del Budget: con el gasto del día ya cargado, avisar a los
+    # responsables de lo que se pasó. En segundo plano y sin poder tumbar nada.
+    from app.api.control_budget_api import lanzar_avisos
+    lanzar_avisos(anio)
+
     return {"id": pc.id, "anio": anio, "mes": mes, "tc": float(tc),
             "filas": len(leido["filas"]), "espejo": espejo,
             # A cuál reemplazó y cuántas vueltas lleva el mes. Reemplazar sin

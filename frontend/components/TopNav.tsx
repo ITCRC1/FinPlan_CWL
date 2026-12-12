@@ -78,6 +78,10 @@ export const NAV: NavGroup[] = [
       { key: "progress", header: true },
       { key: "command", href: "/command" },
       { key: "control", href: "/admin/control" },
+      // Control del Budget por departamento (owner, 2026-12-11): acá se configura
+      // —Budget del año, responsables, avisos—; los gerentes lo ven en la app de
+      // Operaciones (pestaña 10), que lee de FinPlan.
+      { key: "controlBudget", href: "/control-budget", soloAdmin: true },
       { key: "budget", header: true },
       { key: "bigPicture", href: "/planning/big-picture" },
       { key: "planningReport", href: "/planning/report" },

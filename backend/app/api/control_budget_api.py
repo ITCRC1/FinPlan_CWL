@@ -1,0 +1,882 @@
+# -*- coding: utf-8 -*-
+"""Control del Budget por departamento — la pantalla de los gerentes y sus avisos.
+
+Owner, 2026-12-11 (ver `app/engine/control_budget.py` para el porqué de cada
+número). Decisiones del owner ese día:
+
+* Avisos por **correo + pantalla**.
+* Lo permitido: **lo variable sigue la ocupación**, lo fijo queda en el Budget.
+* Planilla: los gerentes ven **nombres y FTE, sin salarios**.
+* El gasto real entra con el **Pre-Cierre que el owner sube cada viernes**
+  (*«yo subo pre cierre los viernes y actualiza sus gastos y sus métricas»*):
+  los avisos de exceso salen después de cada subida. El mes en curso queda
+  A MEDIAS hasta el cierre: la pantalla dice hasta qué fecha llega el dato.
+
+⚠️ **Lo que ve cada uno.** Un admin ve todos los departamentos. Cualquier otro
+usuario ve SOLO los departamentos donde es encargado o vigilante: la lista y el
+detalle se filtran acá, en el backend, no escondiendo botones en la pantalla.
+
+⚠️ **Los salarios no salen de este módulo.** La planilla viaja con nombre,
+puesto y FTE; el monto de planilla viaja sólo como total por cuenta del
+departamento — el mismo que ya está en el mayor.
+"""
+from __future__ import annotations
+
+import asyncio
+import logging
+import time
+from collections import defaultdict
+from datetime import datetime, timedelta, timezone
+
+from fastapi import APIRouter, Depends, Query
+from pydantic import BaseModel
+from sqlalchemy import delete, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.auth import get_current_admin, get_current_user, lector_del_consolidado
+from app.db import get_db, get_session
+from app.engine import break_even as be
+from app.engine import control_budget as cb
+from app.engine.pl_engine import consolidate_dept, consolidate_dept_raiz
+from app.errores import ErrorApi
+from app.hotel_actual import HOTEL_ID
+from app.models.control_budget import (ROLES_CONTROL, ControlAviso, ControlConfig,
+                                       ControlResponsable)
+from app.models.department_catalog import DepartmentCatalog
+from app.models.payroll_position import PayrollPosition, get_fte, es_contrato
+from app.models.scenario import Scenario, actual_de_verdad
+from app.models.user import User
+
+log = logging.getLogger(__name__)
+router = APIRouter()
+
+MESES_ES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto",
+            "setiembre", "octubre", "noviembre", "diciembre"]
+_TZ_CR = timezone(timedelta(hours=-6))   # Costa Rica no tiene horario de verano
+
+
+# ───────────────────────────── configuración ─────────────────────────────
+async def _config(db: AsyncSession) -> dict[str, str]:
+    filas = (await db.execute(select(ControlConfig).where(
+        ControlConfig.hotel_id == HOTEL_ID))).scalars().all()
+    return {f.clave: f.valor for f in filas}
+
+
+async def _poner_config(db: AsyncSession, clave: str, valor: str) -> None:
+    fila = (await db.execute(select(ControlConfig).where(
+        ControlConfig.hotel_id == HOTEL_ID, ControlConfig.clave == clave))).scalar_one_or_none()
+    if fila is None:
+        db.add(ControlConfig(hotel_id=HOTEL_ID, clave=clave, valor=valor))
+    else:
+        fila.valor = valor
+
+
+def _umbral(cfg: dict) -> float:
+    try:
+        u = float(cfg.get("umbral_amarillo") or cb.UMBRAL_AMARILLO)
+        return u if 0 < u <= 1 else cb.UMBRAL_AMARILLO
+    except ValueError:
+        return cb.UMBRAL_AMARILLO
+
+
+async def _presupuesto(db: AsyncSession, anio: int, cfg: dict) -> Scenario | None:
+    """El Budget contra el que se controla el año.
+
+    El que eligió el admin; si no eligió, el Budget más reciente del año. No se
+    adivina con el nombre de la versión: cada hotel les pone otro.
+    """
+    elegido = cfg.get(f"presupuesto_{anio}")
+    if elegido:
+        esc = await db.get(Scenario, elegido)
+        if esc is not None:
+            return esc
+    return (await db.execute(
+        select(Scenario).where(Scenario.hotel_id == HOTEL_ID, Scenario.year == anio,
+                               Scenario.type == "BUDGET")
+        .order_by(Scenario.created_at.desc()))).scalars().first()
+
+
+def _etiqueta(esc: Scenario | None) -> dict | None:
+    if esc is None:
+        return None
+    return {"id": esc.id, "tipo": esc.type, "anio": esc.year, "version": esc.version}
+
+
+# ───────────────────────────── permisos ─────────────────────────────
+async def _responsables(db: AsyncSession) -> list[ControlResponsable]:
+    return list((await db.execute(select(ControlResponsable).where(
+        ControlResponsable.hotel_id == HOTEL_ID))).scalars().all())
+
+
+async def _visibles(db: AsyncSession, user: User) -> set[str] | None:
+    """None = todo (admin). Si no, los departamentos donde responde por algo."""
+    if user.role == "admin":
+        return None
+    yo = (user.email or "").strip().lower()
+    return {r.dept_code for r in await _responsables(db) if r.email.strip().lower() == yo}
+
+
+def _quien(r: ControlResponsable) -> str:
+    return r.nombre or r.email
+
+
+# ───────────────────────────── los datos ─────────────────────────────
+async def _ocupacion_de(db: AsyncSession, esc: Scenario | None) -> list[float | None]:
+    """Noches ocupadas por mes de un escenario. None donde no hay dato."""
+    if esc is None:
+        return [None] * 12
+    from app.models.scenario_stat import ScenarioStat
+    filas = (await db.execute(select(ScenarioStat).where(
+        ScenarioStat.scenario_id == esc.id))).scalars().all()
+    out: list[float | None] = [None] * 12
+    for f in filas:
+        if 1 <= f.month <= 12 and f.rooms_occupied:
+            out[f.month - 1] = float(f.rooms_occupied)
+    if any(v for v in out) or esc.type == "ACTUAL":
+        return out
+    # Un Budget por drivers puede no tener la tabla llena: se toma del P&L.
+    try:
+        from app.api.pl_api import _monthly_results
+        for r in await _monthly_results(db, esc):
+            occ = (r.get("kpis") or {}).get("rooms_occupied")
+            if occ:
+                out[r["month"] - 1] = float(occ)
+    except Exception:   # noqa: BLE001 — sin ocupación queda el Budget, no un 500
+        log.exception("control: no se pudo leer la ocupación de %s", esc.id)
+    return out
+
+
+async def _pacing(db: AsyncSession, anio: int) -> tuple[list, list]:
+    """(en libros, proyección) por mes, del pacing de habitaciones."""
+    otb, proy = [None] * 12, [None] * 12
+    try:
+        from app.api.pacing_api import _tecnico
+        r = await _tecnico(db, anio, "rooms", "avail", "auto", "es")
+        for m in r.get("meses") or []:
+            i = int(m.get("i") or 0) - 1
+            if 0 <= i < 12:
+                otb[i] = float(m.get("otb") or 0) or None
+                proy[i] = float(m.get("proj") or 0) or None
+    except Exception:   # noqa: BLE001
+        log.exception("control: no se pudo leer el pacing de %s", anio)
+    return otb, proy
+
+
+async def _filas_gasto(db: AsyncSession, esc: Scenario | None) -> tuple[list[dict], list[dict]]:
+    """(gasto, ingreso) del mayor del escenario. El ingreso sólo sirve para las
+    métricas de costo (food cost %, beverage cost %)."""
+    if esc is None:
+        return [], []
+    from app.api import gl_api
+    grilla, *_ = await gl_api._grilla(db, esc)
+    grilla = [r for r in grilla if r.get("categoria") != "STATISTICS"]
+    return ([r for r in grilla if r["clase"] in cb.CLASES_DE_GASTO],
+            [r for r in grilla if r["clase"] == "4"])
+
+
+async def _nombres_dept(db: AsyncSession) -> dict[str, str]:
+    return {d.dept_code: (d.dept_name or d.dept_code)
+            for d in (await db.execute(select(DepartmentCatalog))).scalars()}
+
+
+def _cadena(dept: str) -> list[str]:
+    """El departamento y sus padres, hasta la raíz."""
+    out = [dept]
+    while True:
+        p = consolidate_dept(out[-1])
+        if not p or p == out[-1] or p in out:
+            return out
+        out.append(p)
+
+
+def _reglas_de(cfg: dict) -> list[cb.Regla]:
+    """Las unidades de control. Se pueden reemplazar con `unidades` (JSON) en la
+    configuración; si no, las de CWL que definió el owner."""
+    import json
+    crudo = cfg.get("unidades")
+    if crudo:
+        try:
+            return cb.reglas_desde(json.loads(crudo))
+        except (ValueError, TypeError):
+            log.warning("control: «unidades» no es un JSON válido; uso las de la semilla del hotel")
+    return cb.config_del_hotel(HOTEL_ID)["reglas"]
+
+
+def _sdg_personal() -> tuple[list[dict] | None, str]:
+    """El personal activo de la app de SDG. (None, motivo) si no se puede leer.
+
+    Variables: SDG_API_URL (p. ej. https://sdg-rh-management.up.railway.app),
+    SDG_API_KEY (la SERVICIO_API_KEY de SDG) y SDG_PROPIEDAD (default corcovado).
+    """
+    import json
+    import os
+    import urllib.request
+    base = (os.getenv("SDG_API_URL") or "").rstrip("/")
+    llave = os.getenv("SDG_API_KEY") or ""
+    if not base or not llave:
+        return None, "SDG no está conectado (faltan SDG_API_URL y SDG_API_KEY)."
+    prop = os.getenv("SDG_PROPIEDAD") or "corcovado"
+    req = urllib.request.Request(f"{base}/api/servicio/personal-activo?propiedad={prop}",
+                                 headers={"X-API-Key": llave, "Accept": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            return json.loads(r.read().decode("utf-8")).get("personas") or [], ""
+    except Exception as e:   # noqa: BLE001 — sin SDG queda el Budget, no un 500
+        log.warning("control: no se pudo leer SDG: %s", e)
+        return None, f"No se pudo leer SDG: {e}"
+
+
+_CACHE: dict = {}
+_CACHE_SEG = 90
+
+
+async def _contexto(db: AsyncSession, anio: int) -> dict:
+    """Todo lo que la pantalla y los avisos necesitan del año, armado una vez."""
+    cfg = await _config(db)
+    pres = await _presupuesto(db, anio, cfg)
+    if pres is None:
+        raise ErrorApi(404, "control.sin_presupuesto", anio=anio)
+    actual = (await db.execute(
+        select(Scenario).where(Scenario.hotel_id == HOTEL_ID, Scenario.year == anio,
+                               actual_de_verdad())
+        .order_by(Scenario.created_at.desc()))).scalars().first()
+    espejo = (await db.execute(
+        select(Scenario).where(Scenario.hotel_id == HOTEL_ID, Scenario.year == anio,
+                               Scenario.es_precierre.is_(True)))).scalars().first()
+
+    llave = (anio, pres.id, getattr(pres, "last_recalc_at", None),
+             actual.id if actual else None, espejo.id if espejo else None,
+             tuple(sorted(cfg.items())))
+    hit = _CACHE.get(anio)
+    if hit and hit[0] == llave and time.monotonic() - hit[1] < _CACHE_SEG:
+        return hit[2]
+
+    from app.api.break_even_api import _reglas
+    exactas, por_linea = be._indexar(await _reglas(db))
+
+    lineas: dict[tuple[str, str], cb.Linea] = {}
+    reglas = _reglas_de(cfg)
+    nombres_unidad: dict[str, str] = {}
+
+    def unidad(dept: str, cuenta: str) -> str:
+        u, n = cb.unidad_de(_cadena(dept), cuenta, reglas)
+        if n:
+            nombres_unidad[u] = n
+        return u
+
+    def linea(r: dict) -> cb.Linea:
+        raiz = unidad(r["dept_code"], r["account_code"])
+        k = (raiz, r["account_code"])
+        ln = lineas.get(k)
+        if ln is None:
+            regla = be.resolver(be.Monto(r["dept_code"], r["account_code"],
+                                         r.get("pl_line_code") or "", 0), exactas, por_linea)
+            ln = lineas[k] = cb.Linea(dept=raiz, cuenta=r["account_code"],
+                                      nombre=r.get("account_name") or "",
+                                      pct_variable=float(regla.pct_variable) if regla else 0.0)
+        if not ln.nombre and r.get("account_name"):
+            ln.nombre = r["account_name"]
+        ln.subdeptos.add(r["dept_code"])
+        return ln
+
+    # Ingreso por (unidad, cuenta) y mes, en positivo (la grilla lo trae negativo).
+    ingreso_pres: dict = defaultdict(lambda: [0.0] * 12)
+    ingreso_real: dict = defaultdict(lambda: [0.0] * 12)
+
+    def sumar_ingreso(dest: dict, filas: list[dict], meses: set[int] | None) -> None:
+        for r in filas:
+            k = (unidad(r["dept_code"], r["account_code"]), r["account_code"][:4])
+            for i in range(12):
+                if meses is None or (i + 1) in meses:
+                    dest[k][i] -= float(r["meses"][i] or 0)
+
+    gasto_pres, ing_pres = await _filas_gasto(db, pres)
+    sumar_ingreso(ingreso_pres, ing_pres, None)
+    for r in gasto_pres:
+        ln = linea(r)
+        for i in range(12):
+            ln.presupuesto[i] += float(r["meses"][i] or 0)
+
+    from app.engine.meses_cerrados import meses_con_dato
+    meses_reales: set[int] = set()
+    if actual is not None:
+        cerrados = await meses_con_dato(db, actual.id)
+        meses_reales |= cerrados
+        g_act, i_act = await _filas_gasto(db, actual)
+        sumar_ingreso(ingreso_real, i_act, cerrados)
+        for r in g_act:
+            ln = linea(r)
+            for i in range(12):
+                if (i + 1) in cerrados:
+                    ln.gastado[i] += float(r["meses"][i] or 0)
+    if espejo is not None:
+        del_espejo = await meses_con_dato(db, espejo.id) - meses_reales
+        meses_reales |= del_espejo
+        g_esp, i_esp = await _filas_gasto(db, espejo)
+        sumar_ingreso(ingreso_real, i_esp, del_espejo)
+        for r in g_esp:
+            ln = linea(r)
+            for i in range(12):
+                if (i + 1) in del_espejo:
+                    ln.gastado[i] += float(r["meses"][i] or 0)
+
+    occ_pres = await _ocupacion_de(db, pres)
+    occ_real = await _ocupacion_de(db, actual)
+    if espejo is not None:
+        for i, v in enumerate(await _ocupacion_de(db, espejo)):
+            if v and not occ_real[i]:
+                occ_real[i] = v
+    otb, proy = await _pacing(db, anio)
+    refs = [cb.ocupacion_de_referencia(m, real=occ_real, proyectada=proy, otb=otb,
+                                       meses_reales=meses_reales, presupuesto=occ_pres)
+            for m in range(1, 13)]
+    factores = [cb.factor_ocupacion(refs[i][0], occ_pres[i]) for i in range(12)]
+    todas = list(lineas.values())
+    cb.calcular_permitidos(todas, factores)
+
+    # Planilla del Budget: nombre, puesto y FTE. Sin salario, a propósito.
+    posiciones: dict[str, list[dict]] = defaultdict(list)
+    for p in (await db.execute(select(PayrollPosition).where(
+            PayrollPosition.scenario_id == pres.id))).scalars():
+        fte = [float(get_fte(p, m) or 0) for m in range(1, 13)]
+        if not any(fte):
+            continue
+        posiciones[unidad(p.dept_code, "6000")].append({
+            "nombre": (p.employee_name or "").strip() or "VACANTE",
+            "puesto": (p.position_name or "").strip(),
+            "subdepto": p.dept_code, "contrato": bool(es_contrato(p)), "fte": fte})
+
+    # El checkbook OPEX del Budget, línea por línea (800, 801…): lo que el
+    # departamento dijo que iba a comprar. El real llega por cuenta, no por
+    # línea (el mayor no tiene ese tercer nivel): las líneas son la explicación
+    # del presupuesto de la cuenta, no algo contra lo que se mida el gasto.
+    from app.models.opex_entry import OpexEntry
+    _M = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
+    checkbook: dict[tuple[str, str], list[dict]] = defaultdict(list)
+    for e in (await db.execute(select(OpexEntry).where(OpexEntry.scenario_id == pres.id))).scalars():
+        meses = [float(getattr(e, m) or 0) for m in _M]
+        if not any(meses):
+            continue
+        checkbook[(unidad(e.dept_code, e.account_code), e.account_code)].append({
+            "detalle": e.detail_code or "", "descripcion": (e.detail_desc or "").strip(),
+            "subdepto": e.dept_code, "meses": meses})
+
+    fte_real: dict[str, list[float | None]] = defaultdict(lambda: [None] * 12)
+    if actual is not None:
+        from app.models.actual_dept_fte import ActualDeptFte
+        for f in (await db.execute(select(ActualDeptFte).where(
+                ActualDeptFte.scenario_id == actual.id))).scalars():
+            if 1 <= f.month <= 12:
+                fila = fte_real[unidad(f.dept_code, "6000")]
+                fila[f.month - 1] = (fila[f.month - 1] or 0) + float(f.fte or 0)
+
+    personas, motivo_sdg = await asyncio.to_thread(_sdg_personal)
+    reales_sdg: dict[str, list[dict]] = {}
+    if personas is not None:
+        reales_sdg = cb.ubicar_personas(
+            personas, posiciones, lambda d: unidad(d, "6000"),
+            cb.config_del_hotel(HOTEL_ID)["sdg_departamento"],
+            cb.config_del_hotel(HOTEL_ID)["sdg_puesto"])
+
+    ctx = {
+        "anio": anio, "cfg": cfg, "sdg": reales_sdg, "sdg_motivo": motivo_sdg,
+        "sdg_conectado": personas is not None, "umbral": _umbral(cfg),
+        "presupuesto": pres, "actual": actual, "espejo": espejo,
+        "meses_reales": meses_reales, "lineas": todas,
+        "ocupacion": {"presupuesto": occ_pres, "real": occ_real, "en_libros": otb,
+                      "proyeccion": proy, "referencia": [r[0] for r in refs],
+                      "fuente": [r[1] for r in refs], "factor": factores},
+        "posiciones": posiciones, "fte_real": fte_real, "checkbook": checkbook,
+        "ingreso_pres": ingreso_pres, "ingreso_real": ingreso_real,
+        "nombres": {**await _nombres_dept(db), **nombres_unidad},
+    }
+    _CACHE[anio] = (llave, time.monotonic(), ctx)
+    return ctx
+
+
+def _suma(lineas: list[cb.Linea], campo: str) -> list[float]:
+    return [sum(getattr(ln, campo)[i] for ln in lineas) for i in range(12)]
+
+
+def _hc(posiciones: list[dict]) -> list[float]:
+    return [round(sum(p["fte"][i] for p in posiciones), 2) for i in range(12)]
+
+
+def _mes_actual_cr() -> tuple[int, int]:
+    hoy = datetime.now(_TZ_CR)
+    return hoy.year, hoy.month
+
+
+# ───────────────────────────── endpoints de lectura ─────────────────────────────
+@router.get("/control-budget/{anio}/")
+async def resumen(anio: int, user: User = Depends(get_current_user),
+                  db: AsyncSession = Depends(get_db)):
+    """Todos los departamentos que el usuario puede ver, con sus doce meses."""
+    return await _armar_resumen(db, anio, await _visibles(db, user), user.role == "admin")
+
+
+async def _ultimo_precierre(db: AsyncSession, anio: int) -> dict | None:
+    from app.models.precierre import Precierre
+    pc = (await db.execute(select(Precierre).where(
+        Precierre.hotel_id == HOTEL_ID, Precierre.anio == anio, Precierre.estado != "descartado")
+        .order_by(Precierre.creado_en.desc()))).scalars().first()
+    if pc is None:
+        return None
+    return {"mes": pc.mes, "estado": pc.estado,
+            "subido": pc.creado_en.isoformat() if pc.creado_en else None}
+
+
+async def _armar_resumen(db: AsyncSession, anio: int, vis: set[str] | None, es_admin: bool) -> dict:
+    ctx = await _contexto(db, anio)
+    resp = await _responsables(db)
+    por_dept: dict[str, list[cb.Linea]] = defaultdict(list)
+    for ln in ctx["lineas"]:
+        por_dept[ln.dept].append(ln)
+    deptos = []
+    for d in sorted(set(por_dept) | set(ctx["posiciones"])):
+        if vis is not None and d not in vis:
+            continue
+        ls = por_dept.get(d, [])
+        pres, perm, gast = _suma(ls, "presupuesto"), _suma(ls, "permitido"), _suma(ls, "gastado")
+        if not any(pres) and not any(gast) and not ctx["posiciones"].get(d):
+            continue
+        deptos.append({
+            "dept": d, "nombre": ctx["nombres"].get(d, d),
+            "presupuesto": pres, "permitido": perm, "gastado": gast,
+            "nivel": [cb.nivel(gast[i], perm[i], ctx["umbral"]) if (i + 1) in ctx["meses_reales"]
+                      else "" for i in range(12)],
+            "headcount_presupuesto": _hc(ctx["posiciones"].get(d, [])),
+            "headcount_real": ctx["fte_real"].get(d, [None] * 12),
+            "personas_sdg": len(ctx["sdg"].get(d, [])) if ctx["sdg_conectado"] else None,
+            "encargados": sorted({_quien(r) for r in resp
+                                  if r.dept_code == d and not r.account_code}),
+        })
+    return {
+        "anio": anio, "es_admin": es_admin,
+        "presupuesto": _etiqueta(ctx["presupuesto"]), "actual": _etiqueta(ctx["actual"]),
+        "precierre": _etiqueta(ctx["espejo"]),
+        "ultimo_precierre": await _ultimo_precierre(db, anio),
+        "meses_reales": sorted(ctx["meses_reales"]), "umbral": ctx["umbral"],
+        "ocupacion": ctx["ocupacion"], "departamentos": deptos,
+        "sdg": {"conectado": ctx["sdg_conectado"], "motivo": ctx["sdg_motivo"],
+                "sin_departamento": [{k: p.get(k) for k in ("nombre", "apellidos", "departamento", "puesto")}
+                                     for p in ctx["sdg"].get("SIN_DEPTO", [])]},
+    }
+
+
+@router.get("/control-budget/{anio}/dept/{dept}/")
+async def detalle(anio: int, dept: str, user: User = Depends(get_current_user),
+                  db: AsyncSession = Depends(get_db)):
+    """Un departamento: cuenta por cuenta, su planilla y los cambios de cada mes."""
+    vis = await _visibles(db, user)
+    if vis is not None and dept not in vis:
+        raise ErrorApi(403, "control.sin_acceso")
+    return await _armar_detalle(db, anio, dept)
+
+
+async def _armar_detalle(db: AsyncSession, anio: int, dept: str) -> dict:
+    ctx = await _contexto(db, anio)
+    resp = await _responsables(db)
+    vig = defaultdict(list)
+    for r in resp:
+        if r.dept_code == dept and r.account_code:
+            vig[r.account_code].append(_quien(r))
+    cuentas = []
+    for ln in sorted((x for x in ctx["lineas"] if x.dept == dept), key=lambda x: x.cuenta):
+        if not any(ln.presupuesto) and not any(ln.gastado):
+            continue
+        cuentas.append({
+            "cuenta": ln.cuenta, "nombre": ln.nombre, "clase": ln.clase,
+            "pct_variable": 0.0 if ln.clase == cb.CLASE_PLANILLA else ln.pct_variable,
+            "subdeptos": sorted(ln.subdeptos),
+            "presupuesto": ln.presupuesto, "permitido": ln.permitido, "gastado": ln.gastado,
+            "nivel": [cb.nivel(ln.gastado[i], ln.permitido[i], ctx["umbral"])
+                      if (i + 1) in ctx["meses_reales"] else "" for i in range(12)],
+            "vigilantes": sorted(vig.get(ln.cuenta, [])),
+            "lineas_checkbook": sorted(ctx["checkbook"].get((dept, ln.cuenta), []),
+                                       key=lambda x: (x["subdepto"], x["detalle"])),
+        })
+    pos = sorted(ctx["posiciones"].get(dept, []), key=lambda p: (p["subdepto"], p["puesto"], p["nombre"]))
+    metricas = []
+    for u, nombre, quien, (cd, ch), (idd, ih) in cb.config_del_hotel(HOTEL_ID)["metricas"]:
+        if u != dept:
+            continue
+        lns = [x for x in ctx["lineas"] if x.dept == dept and cd <= x.cuenta[:4] <= ch]
+        def ingreso(fuente: dict) -> list[float]:
+            return [sum(v[i] for (uu, c), v in fuente.items() if uu == dept and idd <= c <= ih)
+                    for i in range(12)]
+        metricas.append({
+            "nombre": nombre, "quien": quien,
+            "costo_presupuesto": _suma(lns, "presupuesto"), "costo_real": _suma(lns, "gastado"),
+            "ingreso_presupuesto": ingreso(ctx["ingreso_pres"]), "ingreso_real": ingreso(ctx["ingreso_real"]),
+        })
+    hc_sub: dict = defaultdict(lambda: [0.0] * 12)
+    for p in pos:
+        for i in range(12):
+            hc_sub[p["subdepto"]][i] += p["fte"][i]
+    return {
+        "anio": anio, "dept": dept, "nombre": ctx["nombres"].get(dept, dept),
+        "meses_reales": sorted(ctx["meses_reales"]), "umbral": ctx["umbral"],
+        "ocupacion": ctx["ocupacion"], "cuentas": cuentas, "posiciones": pos,
+        "headcount_presupuesto": _hc(pos),
+        "headcount_por_subdepto": [{"subdepto": k, "nombre": ctx["nombres"].get(k, k),
+                                    "fte": [round(x, 2) for x in v]} for k, v in sorted(hc_sub.items())],
+        "metricas": metricas,
+        "sdg_conectado": ctx["sdg_conectado"], "sdg_motivo": ctx["sdg_motivo"],
+        "personas_sdg": ctx["sdg"].get(dept, []),
+        "exceso_sdg": cb.exceso_por_mes(ctx["sdg"].get(dept, []), pos) if ctx["sdg_conectado"] else [],
+        "headcount_real": ctx["fte_real"].get(dept, [None] * 12),
+        "cambios": [cb.cambios_de_planilla(pos, m) for m in range(1, 13)],
+        "encargados": sorted({_quien(r) for r in resp
+                              if r.dept_code == dept and not r.account_code}),
+    }
+
+
+# ───────────────────────────── configuración (admin) ─────────────────────────────
+class ConfigIn(BaseModel):
+    anio: int | None = None
+    presupuesto_id: str | None = None
+    umbral_amarillo: float | None = None
+    copia_a: str | None = None
+    avisos_automaticos: bool | None = None
+
+
+class ResponsableIn(BaseModel):
+    email: str
+    nombre: str = ""
+    dept_code: str
+    account_code: str = ""
+    rol: str = "encargado"
+
+
+@router.get("/control-budget-config/")
+async def ver_config(admin: User = Depends(get_current_admin), db: AsyncSession = Depends(get_db)):
+    cfg = await _config(db)
+    budgets = (await db.execute(select(Scenario).where(
+        Scenario.hotel_id == HOTEL_ID, Scenario.type == "BUDGET")
+        .order_by(Scenario.year.desc(), Scenario.created_at.desc()))).scalars().all()
+    usuarios = (await db.execute(select(User).where(User.active.is_(True))
+                                 .order_by(User.name))).scalars().all()
+    deptos = (await db.execute(select(DepartmentCatalog).where(DepartmentCatalog.active.is_(True))
+                               .order_by(DepartmentCatalog.display_order))).scalars().all()
+    from app.guillermo import correo
+    con = correo.estado(cfg.get("copia_a"))
+    return {
+        "config": cfg,
+        "presupuestos": [_etiqueta(b) for b in budgets],
+        "usuarios": [{"id": u.id, "nombre": u.name, "email": u.email, "rol": u.role} for u in usuarios],
+        "departamentos": sorted(
+            {**{d.dept_code: d.dept_name for d in deptos
+                if consolidate_dept_raiz(d.dept_code) == d.dept_code},
+             **{r.unidad: r.nombre for r in _reglas_de(cfg)}}.items()),
+        "responsables": [{"id": r.id, "email": r.email, "nombre": r.nombre, "dept_code": r.dept_code,
+                          "account_code": r.account_code, "rol": r.rol}
+                         for r in await _responsables(db)],
+        "correo": {"configurado": con.configurado, "motivo": con.motivo, "remitente": con.remitente},
+    }
+
+
+@router.put("/control-budget-config/")
+async def guardar_config(body: ConfigIn, admin: User = Depends(get_current_admin),
+                         db: AsyncSession = Depends(get_db)):
+    if body.anio and body.presupuesto_id is not None:
+        await _poner_config(db, f"presupuesto_{body.anio}", body.presupuesto_id)
+    if body.umbral_amarillo is not None:
+        await _poner_config(db, "umbral_amarillo", str(body.umbral_amarillo))
+    if body.copia_a is not None:
+        await _poner_config(db, "copia_a", body.copia_a.strip())
+    if body.avisos_automaticos is not None:
+        await _poner_config(db, "avisos_automaticos", "1" if body.avisos_automaticos else "0")
+    await db.commit()
+    _CACHE.clear()
+    return await ver_config(admin, db)
+
+
+@router.put("/control-budget-config/responsables/")
+async def guardar_responsables(body: list[ResponsableIn], admin: User = Depends(get_current_admin),
+                               db: AsyncSession = Depends(get_db)):
+    """Reemplaza la lista entera. El encargado no lleva cuenta; el vigilante sí."""
+    vistos = set()
+    nuevos = []
+    for r in body:
+        rol = (r.rol or "").strip().lower()
+        if rol not in ROLES_CONTROL:
+            raise ErrorApi(422, "control.rol_invalido", rol=r.rol)
+        cuenta = (r.account_code or "").strip() if rol == "vigilante" else ""
+        email = (r.email or "").strip().lower()
+        if "@" not in email:
+            continue
+        k = (r.dept_code.strip(), cuenta, email)
+        if k in vistos:
+            continue
+        vistos.add(k)
+        nuevos.append(ControlResponsable(hotel_id=HOTEL_ID, email=email, nombre=(r.nombre or "").strip(),
+                                         dept_code=k[0], account_code=cuenta, rol=rol))
+    await db.execute(delete(ControlResponsable).where(ControlResponsable.hotel_id == HOTEL_ID))
+    db.add_all(nuevos)
+    await db.commit()
+    return await ver_config(admin, db)
+
+
+# ───────────────────────────── avisos ─────────────────────────────
+async def _armar_avisos(db: AsyncSession, anio: int, hoy: tuple[int, int]) -> list[dict]:
+    """Los avisos que tocan hoy, sin filtrar todavía por lo ya enviado."""
+    out: list[dict] = []
+    ctx = await _contexto(db, anio)
+    reales = sorted(ctx["meses_reales"])
+    if reales:
+        # Los dos últimos meses con dato: el que se está cargando y el anterior,
+        # que puede haber cerrado con ajustes. Los viejos ya se avisaron.
+        out += cb.avisos_de_exceso(ctx["lineas"], reales[-2:], ctx["umbral"])
+
+    # El anticipo: en el mes M se avisa lo del mes M+1.
+    a_hoy, m_hoy = hoy
+    a_sig, m_sig = (a_hoy + 1, 1) if m_hoy == 12 else (a_hoy, m_hoy + 1)
+    try:
+        ctx_sig = ctx if a_sig == anio else await _contexto(db, a_sig)
+    except ErrorApi:
+        ctx_sig = None
+    if ctx_sig is not None:
+        i = m_sig - 1
+        por_dept = defaultdict(list)
+        for ln in ctx_sig["lineas"]:
+            por_dept[ln.dept].append(ln)
+        for d in sorted(set(por_dept) | set(ctx_sig["posiciones"])):
+            ls = por_dept.get(d, [])
+            pos = ctx_sig["posiciones"].get(d, [])
+            pres = sum(x.presupuesto[i] for x in ls)
+            perm = sum(x.permitido[i] for x in ls)
+            if not pres and not pos:
+                continue
+            cambios = cb.cambios_de_planilla(pos, m_sig)
+            sobran = (cb.exceso_por_mes(ctx_sig["sdg"].get(d, []), pos)[i]
+                      if ctx_sig.get("sdg_conectado") else None)
+            cuentas = sorted(({"cuenta": x.cuenta, "nombre": x.nombre,
+                               "presupuesto": x.presupuesto[i], "permitido": x.permitido[i]}
+                              for x in ls if x.permitido[i] or x.presupuesto[i]),
+                             key=lambda c: -c["permitido"])
+            out.append({"tipo": "anticipo", "anio": a_sig, "mes": m_sig, "dept": d, "cuenta": "",
+                        "nombre": ctx_sig["nombres"].get(d, d), "nivel": "info",
+                        "presupuesto": pres, "permitido": perm,
+                        "ocupacion_presupuesto": ctx_sig["ocupacion"]["presupuesto"][i],
+                        "ocupacion_referencia": ctx_sig["ocupacion"]["referencia"][i],
+                        "fuente": ctx_sig["ocupacion"]["fuente"][i],
+                        "headcount": round(sum(p["fte"][i] for p in pos), 2),
+                        "salen": cambios["salen"], "entran": cambios["entran"], "sdg": sobran,
+                        "cuentas": cuentas})
+    for a in out:
+        a.setdefault("anio", anio)
+        a["dept_nombre"] = (ctx_sig if a["tipo"] == "anticipo" and ctx_sig else ctx)["nombres"].get(a["dept"], a["dept"])
+    return out
+
+
+def _texto_exceso(a: dict) -> str:
+    pct = (a["gastado"] / a["permitido"] * 100) if a["permitido"] else None
+    estado = "SE PASÓ" if a["nivel"] == "rojo" else "está cerca del tope"
+    pct_txt = f" ({pct:.0f}% de lo permitido)" if pct is not None else " (sin presupuesto)"
+    return (f"- {a['dept_nombre']} · {a['cuenta']} {a['nombre']} · {MESES_ES[a['mes'] - 1]}: "
+            f"{estado}. Gastado {cb.usd(a['gastado'])} contra {cb.usd(a['permitido'])} permitido{pct_txt}.")
+
+
+def _texto_anticipo(a: dict) -> str:
+    mes = f"{MESES_ES[a['mes'] - 1]} {a['anio']}"
+    lineas = [f"{a['dept_nombre']} — {mes}",
+              f"  Puede gastar: {cb.usd(a['permitido'])} (Budget {cb.usd(a['presupuesto'])})."]
+    if a.get("ocupacion_referencia") and a.get("ocupacion_presupuesto"):
+        fuente = {"proyeccion": "proyección", "en_libros": "en libros", "real": "real"}.get(a["fuente"], a["fuente"])
+        lineas.append(f"  Ocupación: {a['ocupacion_referencia']:,.0f} noches {fuente} contra "
+                      f"{a['ocupacion_presupuesto']:,.0f} del Budget.")
+    lineas.append(f"  Headcount del Budget: {a['headcount']:.1f} FTE.")
+    sdg = a.get("sdg")
+    if sdg:
+        lineas.append(f"  Gente activa hoy (SDG): {sdg['personas']} · plazas del Budget ese mes: {sdg['plazas_budget']}.")
+        if sdg["sobran"]:
+            lineas.append(f"  Sobran {sdg['sobran']}. Por fecha de ingreso, los más nuevos:")
+            lineas += [f"    · {p['apellidos']} {p['nombre']} — {p['puesto']} (ingresó {p['fecha_ingreso'] or 'sin fecha'})"
+                       for p in sdg["candidatos"]]
+    if a["salen"]:
+        lineas.append("  Deben salir o bajar jornada:")
+        lineas += [f"    · {p['puesto']} — {p['nombre']} ({p['fte_antes']:.1f} → {p['fte_ahora']:.1f})" for p in a["salen"]]
+    if a["entran"]:
+        lineas.append("  Entran o suben jornada:")
+        lineas += [f"    · {p['puesto']} — {p['nombre']} ({p['fte_antes']:.1f} → {p['fte_ahora']:.1f})" for p in a["entran"]]
+    top = [c for c in a["cuentas"] if c["permitido"] > 0][:8]
+    if top:
+        lineas.append("  Cuentas principales (permitido):")
+        lineas += [f"    · {c['cuenta']} {c['nombre']}: {cb.usd(c['permitido'])}" for c in top]
+    return "\n".join(lineas)
+
+
+async def _destinatarios(db: AsyncSession, avisos: list[dict], cfg: dict) -> dict[str, list[dict]]:
+    """correo → los avisos que le tocan. Encargado: todo su departamento.
+    Vigilante: su cuenta (y el anticipo de su departamento). Copia: todo."""
+    resp = await _responsables(db)
+    from app.guillermo import correo
+    copia = correo.destinatarios_de(cfg.get("copia_a"))
+    por_correo: dict[str, list[dict]] = defaultdict(list)
+    for a in avisos:
+        para = set(copia)
+        for r in resp:
+            if r.dept_code != a["dept"]:
+                continue
+            if not r.account_code or a["tipo"] == "anticipo" or r.account_code == a["cuenta"]:
+                para.add(r.email)
+        for e in para:
+            por_correo[e].append(a)
+    return por_correo
+
+
+def _cuerpo(avisos: list[dict]) -> tuple[str, str]:
+    exc = [a for a in avisos if a["tipo"] == "exceso"]
+    ant = [a for a in avisos if a["tipo"] == "anticipo"]
+    partes = []
+    if exc:
+        rojos = [a for a in exc if a["nivel"] == "rojo"]
+        partes.append("CUENTAS PASADAS O CERCA DEL TOPE\n" + "\n".join(
+            _texto_exceso(a) for a in sorted(exc, key=lambda a: (a["nivel"] != "rojo", a["dept"], a["cuenta"]))))
+    if ant:
+        partes.append("LO QUE PUEDEN GASTAR EL MES QUE VIENE\n\n" + "\n\n".join(_texto_anticipo(a) for a in ant))
+    if exc and ant:
+        asunto = f"Control del Budget: {len(exc)} cuenta(s) en alerta y el plan del mes que viene"
+    elif exc:
+        n_rojo = sum(1 for a in exc if a["nivel"] == "rojo")
+        asunto = (f"Control del Budget: {n_rojo} cuenta(s) se pasaron" if n_rojo
+                  else f"Control del Budget: {len(exc)} cuenta(s) cerca del tope")
+    else:
+        a = ant[0]
+        asunto = f"Control del Budget: lo que pueden gastar en {MESES_ES[a['mes'] - 1]} {a['anio']}"
+    pie = ("\n\n—\nLo permitido = parte fija del Budget + parte variable ajustada por la ocupación. "
+           "El detalle por cuenta está en FinPlan → Control del Budget.")
+    return asunto, "\n\n".join(partes) + pie
+
+
+async def _ya_enviados(db: AsyncSession) -> set[tuple]:
+    return {(a.anio, a.mes, a.tipo, a.dept_code, a.account_code, a.nivel)
+            for a in (await db.execute(select(ControlAviso).where(
+                ControlAviso.hotel_id == HOTEL_ID))).scalars()}
+
+
+def _llave(a: dict) -> tuple:
+    return (a["anio"], a["mes"], a["tipo"], a["dept"], a["cuenta"], a["nivel"])
+
+
+async def correr_avisos(db: AsyncSession, anio: int, *, enviar: bool) -> dict:
+    """Arma los avisos que tocan, saca los ya enviados y (si `enviar`) los manda.
+
+    Un aviso queda registrado sólo si salió a alguien: si todavía no hay
+    responsable para ese departamento, se vuelve a intentar en la próxima
+    corrida en vez de perderse.
+    """
+    cfg = await _config(db)
+    avisos = await _armar_avisos(db, anio, _mes_actual_cr())
+    enviados = await _ya_enviados(db)
+    nuevos = [a for a in avisos if _llave(a) not in enviados]
+    por_correo = await _destinatarios(db, nuevos, cfg)
+    from app.guillermo import correo
+    con = correo.estado(None)
+    correos, salieron = [], defaultdict(set)
+    for email, lista in sorted(por_correo.items()):
+        asunto, cuerpo = _cuerpo(lista)
+        ok, motivo = (False, "vista previa")
+        if enviar and con.configurado:
+            ok, motivo = await asyncio.to_thread(correo.enviar, asunto, cuerpo, email)
+            if ok:
+                for a in lista:
+                    salieron[_llave(a)].add(email)
+        correos.append({"para": email, "asunto": asunto, "cuerpo": cuerpo,
+                        "avisos": len(lista), "enviado": ok, "motivo": motivo})
+    if enviar:
+        for a in nuevos:
+            para = salieron.get(_llave(a))
+            if not para:
+                continue
+            det = (_texto_exceso(a) if a["tipo"] == "exceso" else
+                   f"Permitido {cb.usd(a['permitido'])} · Budget {cb.usd(a['presupuesto'])}")
+            db.add(ControlAviso(hotel_id=HOTEL_ID, anio=a["anio"], mes=a["mes"], tipo=a["tipo"],
+                                dept_code=a["dept"], account_code=a["cuenta"], nivel=a["nivel"],
+                                detalle=det[:400], enviado_a=", ".join(sorted(para))[:400]))
+        await db.commit()
+    sin_responsable = sorted({a["dept_nombre"] for a in nuevos
+                              if not any(a in l for l in por_correo.values())})
+    return {"avisos_nuevos": len(nuevos), "ya_enviados": len(avisos) - len(nuevos),
+            "correo_configurado": con.configurado, "motivo_correo": con.motivo,
+            "sin_responsable": sin_responsable, "correos": correos,
+            "pendientes": [{k: v for k, v in a.items() if k not in ("cuentas",)} for a in nuevos]}
+
+
+@router.post("/control-budget/{anio}/avisos/")
+async def avisos(anio: int, enviar: bool = Query(False), admin: User = Depends(get_current_admin),
+                 db: AsyncSession = Depends(get_db)):
+    """Vista previa (por defecto) o envío de los avisos que tocan hoy."""
+    return await correr_avisos(db, anio, enviar=enviar)
+
+
+@router.get("/control-budget/{anio}/avisos/historial/")
+async def historial(anio: int, user: User = Depends(get_current_user),
+                    db: AsyncSession = Depends(get_db)):
+    vis = await _visibles(db, user)
+    filas = (await db.execute(select(ControlAviso).where(
+        ControlAviso.hotel_id == HOTEL_ID, ControlAviso.anio == anio)
+        .order_by(ControlAviso.creado_en.desc()).limit(300))).scalars().all()
+    return [{"mes": f.mes, "tipo": f.tipo, "dept": f.dept_code, "cuenta": f.account_code,
+             "nivel": f.nivel, "detalle": f.detalle, "enviado_a": f.enviado_a,
+             "creado_en": f.creado_en.isoformat() if f.creado_en else None}
+            for f in filas if vis is None or f.dept_code in vis]
+
+
+async def avisar_tras_subida(anio: int) -> None:
+    """Se llama DESPUÉS de que una subida del mayor quedó guardada.
+
+    Nunca levanta: una falla de los avisos no puede tumbar una subida que ya
+    se grabó. Corre en su propia sesión para no tocar la de la subida.
+    """
+    try:
+        async with get_session() as db:
+            cfg = await _config(db)
+            if cfg.get("avisos_automaticos", "1") != "1":
+                return
+            _CACHE.clear()
+            await correr_avisos(db, anio, enviar=True)
+    except Exception:   # noqa: BLE001
+        log.exception("control: los avisos tras la subida de %s fallaron", anio)
+
+
+# ───────────────────────────── para la app de Operaciones ─────────────────────────────
+#: Owner, 2026-12-11: *«el app que usa operación es el app ops… sería bueno abrir
+#: un tab ahí y meter todo esto»*. La app de Operaciones le pide los números a
+#: FinPlan con la llave de solo lectura (la misma del Excel en vivo), desde SU
+#: servidor: la llave nunca llega al navegador.
+#:
+#: ⚠️ La app de Operaciones no tiene login (decisión del owner, 2026-07-27): lo
+#: que sale por acá lo ve cualquiera con la URL de Ops. Por eso este camino no
+#: lleva salarios — ningún camino de este módulo los lleva.
+servicio_router = APIRouter()
+
+
+@servicio_router.get("/control-budget-servicio/{anio}/")
+async def servicio_resumen(anio: int, quien: str = Depends(lector_del_consolidado),
+                           db: AsyncSession = Depends(get_db)):
+    return await _armar_resumen(db, anio, None, False)
+
+
+@servicio_router.get("/control-budget-servicio/{anio}/dept/{dept}/")
+async def servicio_detalle(anio: int, dept: str, quien: str = Depends(lector_del_consolidado),
+                           db: AsyncSession = Depends(get_db)):
+    return await _armar_detalle(db, anio, dept)
+
+
+_TAREAS: set = set()
+
+
+def lanzar_avisos(anio: int) -> None:
+    """Dispara los avisos en segundo plano: la subida responde sin esperar el correo.
+
+    Se guarda la tarea: una tarea de asyncio sin referencia la puede recoger el
+    recolector de basura a mitad de camino.
+    """
+    try:
+        t = asyncio.get_running_loop().create_task(avisar_tras_subida(anio))
+        _TAREAS.add(t)
+        t.add_done_callback(_TAREAS.discard)
+    except Exception:   # noqa: BLE001
+        log.exception("control: no se pudieron lanzar los avisos de %s", anio)

@@ -28,7 +28,10 @@ def _nav() -> str:
 # Su PRIMERA llamada exige admin: sin el rol, la pantalla no muestra nada.
 #   /admin/users     -> GET /auth/users     (auth_api, get_current_admin)
 #   /admin/origenes  -> GET /origenes/      (origenes_api, get_current_admin)
-SOLO_ADMIN = {"/admin/users", "/admin/origenes"}
+# /control-budget: es la CONFIGURACIÓN del control (Budget, responsables, avisos);
+# sus endpoints piden `get_current_admin`. Los gerentes ven el tablero en la app
+# de Operaciones, no acá (owner, 2026-12-11).
+SOLO_ADMIN = {"/admin/users", "/admin/origenes", "/control-budget"}
 
 # Cuelgan del menú Admin pero NO se esconden: un colaborador las usa.
 #   provisioning  -> sus GET son abiertos, y la matriz la guarda cualquiera;

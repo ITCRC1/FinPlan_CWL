@@ -2463,6 +2463,10 @@ async def import_gl_detail(
 
     if not dry_run:
         await db.commit()
+        # Control del Budget: el cierre trae el gasto real; avisar lo que se pasó.
+        from app.api.control_budget_api import lanzar_avisos
+        for _anio in sorted({yr for _h, yr, _m in actual_uploads}):
+            lanzar_avisos(_anio)
     return {"dry_run": dry_run, "blocks": results, "cut_advanced": cut_advanced,
             # Qué camino se recorrió, dicho por el servidor y no supuesto por la
             # pantalla. Sin esto, un cierre mensual y una carga histórica se ven

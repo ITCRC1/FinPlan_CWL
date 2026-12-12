@@ -79,6 +79,7 @@ from app.api.informe_api import router as informe_router
 from app.api.usali_api import router as usali_router
 from app.api.libros_colgados_api import router as libros_router
 from app.api.pacing_api import router as pacing_router
+from app.api.control_budget_api import router as control_budget_router, servicio_router as control_budget_servicio_router
 from app.api.deposits_api import router as deposits_router
 from app.hotel_actual import HOTEL_ID, HOTEL_NAME
 
@@ -233,6 +234,11 @@ app.include_router(cierre_router, prefix="/api", dependencies=_guard)
 app.include_router(guillermo_router, prefix="/api", dependencies=_guard)
 # PACING: fotos de Opera y reservas, de la PROPIEDAD (ver app/api/pacing_api.py).
 app.include_router(pacing_router, prefix="/api", dependencies=_guard)
+# Control del Budget por departamento (owner, 2026-12-11). Los endpoints de
+# admin piden admin adentro; los de lectura filtran por responsable.
+app.include_router(control_budget_router, prefix="/api", dependencies=[Depends(get_current_user)])
+# La app de Operaciones lee por acá con la llave de solo lectura, como el consolidado.
+app.include_router(control_budget_servicio_router, prefix="/api")
 app.include_router(informe_router, prefix="/api", dependencies=_guard)
 app.include_router(usali_router, prefix="/api", dependencies=_guard)
 app.include_router(libros_router, prefix="/api", dependencies=_guard)
