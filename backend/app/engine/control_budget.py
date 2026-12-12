@@ -286,10 +286,11 @@ def ubicar_personas(personas: list[dict], posiciones: dict[str, list[dict]],
             n = len(f & fp)
             if n >= 2 or (n == 1 and len(fp) == 1):
                 pares.append((-n, i, u, j))
-    asignada, usadas = {}, set()
+    asignada, usadas, sub = {}, set(), {}
     for _n, i, u, j in sorted(pares):
         if i not in asignada and (u, j) not in usadas:
             asignada[i] = u
+            sub[i] = posiciones[u][j].get("subdepto")
             usadas.add((u, j))
     out: dict[str, list[dict]] = {}
     for i, per in enumerate(personas):
@@ -298,7 +299,10 @@ def ubicar_personas(personas: list[dict], posiciones: dict[str, list[dict]],
         if u is None:
             d = mapa_puesto.get(_norm(per.get("puesto", ""))) or mapa_depto.get(_norm(per.get("departamento", "")))
             u = depto_de(d) if d else "SIN_DEPTO"
-        out.setdefault(u, []).append({**per, "en_budget": en_budget})
+            sub[i] = d
+        # `subdepto`: el depto contable de la persona (Housekeeping 0113 dentro de Rooms),
+        # para agrupar el horario igual que el headcount.
+        out.setdefault(u, []).append({**per, "en_budget": en_budget, "subdepto": sub.get(i) or u})
     for xs in out.values():
         xs.sort(key=lambda p: (p.get("fecha_ingreso") or "0000"), reverse=True)   # más nuevo primero
     return out
@@ -338,3 +342,30 @@ def config_del_hotel(hotel_id: str) -> dict:
         "sdg_departamento": {_norm(k): v for k, v in (j.get("sdg_departamento") or {}).items()},
         "sdg_puesto": {_norm(k): v for k, v in (j.get("sdg_puesto") or {}).items()},
     }
+
+
+# ───────────────────────────── horario (labour schedule) ─────────────────────────────
+def horas_de_tramo(inicio: str, fin: str) -> float:
+    """Horas de un tramo de turno escrito en SDG.
+
+    Medido el 2026-12-12 en los 68 turnos de CWL: muchos están escritos en reloj de 12
+    horas sin AM/PM («TURNO AM» 05:00–01:00 es de 5 a 1 de la tarde; «TURNO PM» 02:00–
+    10:00 es de 2 a 10 de la noche) y otros en 24 horas («Nocturno hotel» 18:00–02:00).
+    Regla: si el fin no pasa al inicio se le suman 12 horas, y otras 12 si todavía no;
+    un tramo de más de 13 horas se lee en reloj de 12 («REF TK PM» 00:00–20:00 = 8 h).
+    """
+    def h(t: str) -> float:
+        hh, mm = (str(t or "0:0").split(":") + ["0"])[:2]
+        return int(hh) + int(mm) / 60
+    d = h(fin) - h(inicio)
+    if d <= 0:
+        d += 12
+    if d <= 0:
+        d += 12
+    if d > 13:
+        d -= 12
+    return round(d, 2)
+
+
+def horas_de_turno(tramos: list) -> float:
+    return round(sum(horas_de_tramo(a, b) for a, b in (tramos or []) if a and b), 2)

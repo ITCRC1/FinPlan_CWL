@@ -32,7 +32,7 @@ import asyncio
 import logging
 import time
 from collections import defaultdict
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
@@ -230,6 +230,33 @@ def _sdg_personal() -> tuple[list[dict] | None, str]:
     except Exception as e:   # noqa: BLE001 — sin SDG queda el Budget, no un 500
         log.warning("control: no se pudo leer SDG: %s", e)
         return None, f"No se pudo leer SDG: {e}"
+
+
+def _sdg_horarios(desde: str, hasta: str) -> tuple[dict | None, str]:
+    """Los turnos asignados en SDG para el rango. (None, motivo) si no se puede leer."""
+    import json
+    import os
+    import urllib.parse
+    import urllib.request
+    base = (os.getenv("SDG_API_URL") or "").rstrip("/")
+    llave = os.getenv("SDG_API_KEY") or ""
+    if not base or not llave:
+        return None, "SDG no está conectado (faltan SDG_API_URL y SDG_API_KEY)."
+    q = urllib.parse.urlencode({"propiedad": os.getenv("SDG_PROPIEDAD") or "corcovado",
+                                "desde": desde, "hasta": hasta})
+    req = urllib.request.Request(f"{base}/api/servicio/horarios?{q}",
+                                 headers={"X-API-Key": llave, "Accept": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            return json.loads(r.read().decode("utf-8")), ""
+    except Exception as e:   # noqa: BLE001
+        log.warning("control: no se pudo leer el horario de SDG: %s", e)
+        return None, f"No se pudo leer el horario de SDG: {e}"
+
+
+#: Jornada ordinaria en Costa Rica: 48 horas por semana. Una posición con FTE 1,00
+#: del Budget equivale a 48 h / 7 días en promedio por día calendario.
+HORAS_SEMANA_FTE = 48.0
 
 
 _CACHE: dict = {}
@@ -1020,6 +1047,87 @@ async def servicio_gasto_de_cuenta(anio: int, dept: str, cuenta: str,
     if desde > hasta or not cuenta.isdigit():
         raise ErrorApi(422, "control.cuenta_invalida")
     return await _gasto_de_la_cuenta(db, anio, dept.strip(), cuenta.strip(), desde, hasta, limite)
+
+
+@servicio_router.get("/control-budget-servicio/{anio}/dept/{dept}/horario/")
+async def horario_del_departamento(
+    anio: int, dept: str, desde: str = Query(...), hasta: str = Query(...),
+    db: AsyncSession = Depends(get_db), _=Depends(lector_del_consolidado),
+):
+    """El labour schedule del departamento: los turnos de SDG de cada persona, por día.
+
+    Owner, 2026-12-12: «un tab por departamento del labour schedule… a la par de
+    headcount; los horarios del personal están en el app de SDG». Cada persona se
+    ubica en su departamento igual que en el headcount (por nombre contra el Budget, y
+    si no, por puesto o departamento de SDG). Las horas salen del turno; se comparan
+    contra el FTE del Budget del mes (48 h por semana por FTE).
+    """
+    try:
+        d0, d1 = date.fromisoformat(desde), date.fromisoformat(hasta)
+    except ValueError:
+        raise ErrorApi(422, "control.rango_invalido")
+    if d1 < d0 or (d1 - d0).days > 62:
+        raise ErrorApi(422, "control.rango_invalido")
+    ctx = await _contexto(db, anio)
+    dias = [(d0 + timedelta(days=i)).isoformat() for i in range((d1 - d0).days + 1)]
+    hc = _hc(ctx["posiciones"].get(dept, []))
+    fte_dia = [hc[date.fromisoformat(f).month - 1] if date.fromisoformat(f).year == anio else None for f in dias]
+    base = {"anio": anio, "dept": dept, "nombre": ctx["nombres"].get(dept, dept), "dias": dias,
+            "fte_budget": fte_dia, "horas_semana_fte": HORAS_SEMANA_FTE}
+    datos, motivo = await asyncio.to_thread(_sdg_horarios, desde, hasta)
+    if datos is None:
+        return {**base, "conectado": False, "motivo": motivo, "personas": [], "por_dia": [],
+                "subdeptos": []}
+    reglas = _reglas_de(await _config(db))
+    gente = datos.get("personas") or []
+    for i, p in enumerate(gente):
+        p["_i"] = i
+    conf = cb.config_del_hotel(HOTEL_ID)
+
+    def ubicar(posiciones):
+        r = cb.ubicar_personas(gente, posiciones, lambda d: cb.unidad_de(_cadena(d), "6000", reglas)[0],
+                               conf["sdg_departamento"], conf["sdg_puesto"])
+        return {p["_i"]: (u, p) for u, ps in r.items() for p in ps}
+    # A cada persona se la busca por nombre en el Budget del año; si no está, en el
+    # del año siguiente. Medido el 2026-12-12: contra el Budget 2026 casi nadie se
+    # encuentra por nombre y contra el 2027 sí (136 de 151): en diciembre la gente de
+    # hoy es la del Budget que viene.
+    lugar = ubicar(ctx["posiciones"])
+    try:
+        sig = ubicar((await _contexto(db, anio + 1))["posiciones"])
+    except ErrorApi:
+        sig = {}
+    for i, (u, p) in list(lugar.items()):
+        if not p.get("en_budget") and i in sig and sig[i][1].get("en_budget"):
+            lugar[i] = sig[i]
+    mias = {i: p for i, (u, p) in lugar.items() if u == dept}
+    personas: dict[int, dict] = {}
+    sin_turno = 0
+    for a in datos.get("asignaciones") or []:
+        p = mias.get(a.get("persona"))
+        if p is None or a.get("fecha") not in dias:
+            continue
+        fila = personas.setdefault(p["_i"], {
+            "nombre": p.get("nombre", ""), "apellidos": p.get("apellidos", ""),
+            "puesto": p.get("puesto", ""), "subdepto": p.get("subdepto") or dept,
+            "en_budget": p.get("en_budget", False), "turnos": {}, "horas": 0.0})
+        horas = cb.horas_de_turno(a.get("tramos"))
+        sin_turno += not a.get("turno")
+        fila["turnos"][a["fecha"]] = {"turno": a.get("turno") or "", "lugar": a.get("lugar") or "",
+                                      "tramos": a.get("tramos") or [], "horas": horas}
+        fila["horas"] = round(fila["horas"] + horas, 2)
+    lista = sorted(personas.values(), key=lambda x: (x["subdepto"], x["puesto"], x["apellidos"], x["nombre"]))
+    por_dia = []
+    for k, f in enumerate(dias):
+        tr = [x["turnos"][f] for x in lista if f in x["turnos"]]
+        horas = round(sum(t["horas"] for t in tr), 2)
+        fte = fte_dia[k]
+        por_dia.append({"fecha": f, "personas": len(tr), "horas": horas,
+                        "horas_budget": round(fte * HORAS_SEMANA_FTE / 7, 2) if fte is not None else None})
+    subs = sorted({x["subdepto"] for x in lista})
+    return {**base, "conectado": True, "motivo": "", "personas": lista, "por_dia": por_dia,
+            "subdeptos": [{"subdepto": s_, "nombre": ctx["nombres"].get(s_, s_)} for s_ in subs],
+            "sin_turno": sin_turno}
 
 
 _TAREAS: set = set()

@@ -383,6 +383,9 @@ MENSAJES: dict[str, dict[str, str]] = {
     "control.sin_acceso": {
         "es": "No sos responsable de ese departamento.",
         "en": "You are not responsible for that department."},
+    "control.rango_invalido": {
+        "es": "Las fechas tienen que ser AAAA-MM-DD, «desde» antes que «hasta», y no más de 62 días.",
+        "en": "Dates must be YYYY-MM-DD, «from» before «to», and no more than 62 days."},
     "control.cuenta_invalida": {
         "es": "La cuenta tiene que ser un número y el mes «desde» no puede ser mayor que «hasta».",
         "en": "The account must be a number and the «from» month cannot be after «to»."},

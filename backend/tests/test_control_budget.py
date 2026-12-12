@@ -143,3 +143,25 @@ def test_el_costo_de_ventas_va_aparte_del_opex():
     assert cb.es_costo(ln("5350")) and cb.es_controlable(ln("5350")) and not cb.es_opex(ln("5350"))
     assert cb.es_opex(ln("7065")) and cb.es_controlable(ln("7065"))
     assert not cb.es_controlable(ln("6000"))
+
+
+def test_las_horas_del_turno_entienden_el_reloj_de_12_horas():
+    """Owner 2026-12-12: labour schedule desde SDG. Los turnos de CWL están escritos
+    en 12 horas sin AM/PM y en 24 horas: todos son de 8 horas."""
+    from app.engine.control_budget import horas_de_tramo, horas_de_turno
+    for a, b in (("05:00", "01:00"), ("02:00", "10:00"), ("18:00", "02:00"), ("21:00", "05:00"),
+                 ("00:00", "20:00"), ("08:00", "16:00"), ("12:30", "08:30")):
+        assert horas_de_tramo(a, b) == 8.0, (a, b)
+    assert horas_de_turno([["10:00", "14:00"], ["18:00", "22:00"]]) == 8.0   # turno quebrado
+    assert horas_de_turno([]) == 0
+
+
+def test_cada_persona_queda_con_su_subdepartamento():
+    """El horario se agrupa como el headcount: Housekeeping (0113) dentro de Rooms."""
+    from app.engine import control_budget as cb
+    pos = {"0110": [{"nombre": "PEREZ MORA ANA", "subdepto": "0113", "fte": [1.0] * 12}]}
+    gente = [{"nombre": "Ana", "apellidos": "Pérez Mora", "puesto": "Camarera", "departamento": ""},
+             {"nombre": "Luis", "apellidos": "Soto", "puesto": "", "departamento": "RECEPCION"}]
+    out = cb.ubicar_personas(gente, pos, lambda d: "0110", {"RECEPCION": "0111"}, {})
+    sub = {p["nombre"]: p["subdepto"] for p in out["0110"]}
+    assert sub == {"Ana": "0113", "Luis": "0111"}
