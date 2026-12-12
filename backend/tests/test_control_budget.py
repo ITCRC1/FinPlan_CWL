@@ -118,7 +118,28 @@ def test_el_gerente_controla_solo_opex():
     ls = [cb.Linea(dept="0120", cuenta=c) for c in ("5101", "6000", "7065")]
     assert [x.cuenta for x in ls if cb.es_opex(x)] == ["7065"]
     fuente = inspect.getsource(api._armar_resumen) + inspect.getsource(api._armar_avisos)
-    assert fuente.count("cb.es_opex(") >= 3, "resumen, exceso y anticipo filtran por OPEX"
+    assert fuente.count("cb.es_opex(") >= 2, "resumen y anticipo filtran por OPEX"
+    assert "cb.es_controlable(x)" in fuente, "el exceso mira OPEX y costo de ventas, nunca planilla"
     # Los correos llegan a gerentes: sin nombres de personas.
     texto = inspect.getsource(api._texto_exceso) + inspect.getsource(api._texto_anticipo)
     assert "p['nombre']" not in texto and "p['apellidos']" not in texto
+
+
+def test_un_numero_de_factura_en_notacion_cientifica_no_se_muestra():
+    """Owner 2026-12-12: «hasta por vendor, factura y costo». Un número de factura
+    que Excel guardó como 1.00015010000023e+17 perdió dígitos: mejor el asiento."""
+    from app.api.control_budget_api import _documento
+    assert _documento("1.00015010000023e+17") == ""
+    assert _documento("FE-00012345") == "FE-00012345"
+    assert _documento(None) == ""
+
+
+def test_el_costo_de_ventas_va_aparte_del_opex():
+    """Owner 2026-12-12: Tours, Transporte y Cafetería ven su costo (tickets, tours
+    tercerizados, comida); la planilla no es plata que el gerente maneja."""
+    from app.engine import control_budget as cb
+    def ln(cuenta):
+        return cb.Linea(dept="0150", cuenta=cuenta, nombre="", pct_variable=1.0)
+    assert cb.es_costo(ln("5350")) and cb.es_controlable(ln("5350")) and not cb.es_opex(ln("5350"))
+    assert cb.es_opex(ln("7065")) and cb.es_controlable(ln("7065"))
+    assert not cb.es_controlable(ln("6000"))

@@ -383,6 +383,9 @@ MENSAJES: dict[str, dict[str, str]] = {
     "control.sin_acceso": {
         "es": "No sos responsable de ese departamento.",
         "en": "You are not responsible for that department."},
+    "control.cuenta_invalida": {
+        "es": "La cuenta tiene que ser un número y el mes «desde» no puede ser mayor que «hasta».",
+        "en": "The account must be a number and the «from» month cannot be after «to»."},
     "control.rol_invalido": {
         "es": "Rol inválido: {rol}. Son encargado o vigilante.",
         "en": "Invalid role: {rol}. Use encargado or vigilante."},

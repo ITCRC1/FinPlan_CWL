@@ -41,8 +41,25 @@ CLASE_PLANILLA = "6"
 CLASE_OPEX = "7"
 
 
+#: El costo de ventas (5xxx) va aparte del OPEX. Owner, 2026-12-12: «Food cost y
+#: Beverage cost es para F&B… en Cafetería hay que meter el costo de alimentos, en
+#: Transporte y Tours hay que meter el costo, ya que ahí se compran tickets y se pagan
+#: tours tercerizados». Cada unidad ve el suyo: medido en FinPlan, ninguna unidad sin
+#: venta (Rooms, Admin, Mantenimiento) tiene costo de ventas, así que no les aparece.
+CLASE_COSTO = "5"
+
+
 def es_opex(ln) -> bool:
     return ln.clase == CLASE_OPEX
+
+
+def es_costo(ln) -> bool:
+    return ln.clase == CLASE_COSTO
+
+
+def es_controlable(ln) -> bool:
+    """Lo que el gerente maneja con plata: su OPEX y su costo de ventas (no la planilla)."""
+    return ln.clase in (CLASE_OPEX, CLASE_COSTO)
 MINIMO_SIN_PRESUPUESTO = 100.0
 
 

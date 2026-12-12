@@ -315,8 +315,42 @@ async def _contexto(db: AsyncSession, anio: int) -> dict:
             for i in range(12):
                 if (i + 1) in cerrados:
                     ln.gastado[i] += float(r["meses"][i] or 0)
+    # QUÉ MES SALE DE DÓNDE. Owner, 2026-12-12: «que tome meses cerrados y solo el
+    # mes que no se ha cerrado para construir el actual… actual hasta octubre, más
+    # forecast de noviembre, para precierre de diciembre». El espejo guarda varios
+    # meses (de pre-cierres viejos o subidos al mes equivocado: el 12-dic el archivo
+    # de diciembre quedó también como noviembre) y solo vale el que se está
+    # pre-cerrando. Los meses sin cerrar del medio salen del Forecast vigente (★),
+    # marcados como forecast: no son gasto real y no disparan avisos de exceso.
+    mes_pc = await _mes_en_precierre(db, anio) if espejo is not None else None
+    cerrado_hasta = max(meses_reales) if meses_reales else 0
+    meses_forecast: set[int] = set()
+    fcst = None
+    if mes_pc:
+        meses_forecast = set(range(cerrado_hasta + 1, mes_pc)) - meses_reales
+    if meses_forecast:
+        # El Forecast que todavía PROYECTA esos meses: el vigente (★) si su corte de
+        # actuales es anterior; si no, el de corte más reciente que lo sea. Medido el
+        # 12-dic: el ★ «November» tiene actuales hasta 12 y noviembre en $0 (espera el
+        # ACTUAL); el que proyecta noviembre es «Working», con actuales hasta octubre.
+        candidatos = (await db.execute(select(Scenario).where(
+            Scenario.hotel_id == HOTEL_ID, Scenario.year == anio, Scenario.type == "FORECAST",
+            Scenario.actuals_through < min(meses_forecast)))).scalars().all()
+        fcst = max(candidatos, key=lambda e: (bool(e.is_current_forecast), e.actuals_through or 0,
+                                               e.created_at), default=None)
+        if fcst is None:
+            meses_forecast = set()
+        else:
+            g_fc, i_fc = await _filas_gasto(db, fcst)
+            sumar_ingreso(ingreso_real, i_fc, meses_forecast)
+            for r in g_fc:
+                ln = linea(r)
+                for i in range(12):
+                    if (i + 1) in meses_forecast:
+                        ln.gastado[i] += float(r["meses"][i] or 0)
+            meses_reales |= meses_forecast
     if espejo is not None:
-        del_espejo = await meses_con_dato(db, espejo.id) - meses_reales
+        del_espejo = ({mes_pc} & await meses_con_dato(db, espejo.id)) - meses_reales if mes_pc else set()
         meses_reales |= del_espejo
         g_esp, i_esp = await _filas_gasto(db, espejo)
         sumar_ingreso(ingreso_real, i_esp, del_espejo)
@@ -328,9 +362,13 @@ async def _contexto(db: AsyncSession, anio: int) -> dict:
 
     occ_pres = await _ocupacion_de(db, pres)
     occ_real = await _ocupacion_de(db, actual)
-    if espejo is not None:
-        for i, v in enumerate(await _ocupacion_de(db, espejo)):
-            if v and not occ_real[i]:
+    if espejo is not None and mes_pc:
+        v = (await _ocupacion_de(db, espejo))[mes_pc - 1]
+        if v and not occ_real[mes_pc - 1]:
+            occ_real[mes_pc - 1] = v
+    if fcst is not None:
+        for i, v in enumerate(await _ocupacion_de(db, fcst)):
+            if (i + 1) in meses_forecast and v:
                 occ_real[i] = v
     otb, proy = await _pacing(db, anio)
     refs = [cb.ocupacion_de_referencia(m, real=occ_real, proyectada=proy, otb=otb,
@@ -389,6 +427,7 @@ async def _contexto(db: AsyncSession, anio: int) -> dict:
         "sdg_conectado": personas is not None, "umbral": _umbral(cfg),
         "presupuesto": pres, "actual": actual, "espejo": espejo,
         "meses_reales": meses_reales, "lineas": todas,
+        "meses_forecast": meses_forecast, "forecast": fcst, "mes_en_precierre": mes_pc,
         "ocupacion": {"presupuesto": occ_pres, "real": occ_real, "en_libros": otb,
                       "proyeccion": proy, "referencia": [r[0] for r in refs],
                       "fuente": [r[1] for r in refs], "factor": factores},
@@ -421,11 +460,21 @@ async def resumen(anio: int, user: User = Depends(get_current_user),
     return await _armar_resumen(db, anio, await _visibles(db, user), user.role == "admin")
 
 
+async def _mes_en_precierre(db: AsyncSession, anio: int) -> int | None:
+    """El mes que se está pre-cerrando: el más alto con una carga viva (no descartada)."""
+    from sqlalchemy import func
+    from app.models.precierre import Precierre
+    return (await db.execute(select(func.max(Precierre.mes)).where(
+        Precierre.hotel_id == HOTEL_ID, Precierre.anio == anio,
+        Precierre.estado != "descartado"))).scalar()
+
+
 async def _ultimo_precierre(db: AsyncSession, anio: int) -> dict | None:
     from app.models.precierre import Precierre
+    # El del mes más alto: dos cargas del mismo minuto (como el 12-dic) no deciden por hora.
     pc = (await db.execute(select(Precierre).where(
         Precierre.hotel_id == HOTEL_ID, Precierre.anio == anio, Precierre.estado != "descartado")
-        .order_by(Precierre.creado_en.desc()))).scalars().first()
+        .order_by(Precierre.mes.desc(), Precierre.creado_en.desc()))).scalars().first()
     if pc is None:
         return None
     return {"mes": pc.mes, "estado": pc.estado,
@@ -444,13 +493,21 @@ async def _armar_resumen(db: AsyncSession, anio: int, vis: set[str] | None, es_a
             continue
         ls = [x for x in por_dept.get(d, []) if cb.es_opex(x)]
         pres, perm, gast = _suma(ls, "presupuesto"), _suma(ls, "permitido"), _suma(ls, "gastado")
-        if not any(pres) and not any(gast) and not ctx["posiciones"].get(d):
+        lc = [x for x in por_dept.get(d, []) if cb.es_costo(x)]
+        c_pres, c_perm, c_gast = _suma(lc, "presupuesto"), _suma(lc, "permitido"), _suma(lc, "gastado")
+        if (not any(pres) and not any(gast) and not any(c_pres) and not any(c_gast)
+                and not ctx["posiciones"].get(d)):
             continue
         deptos.append({
             "dept": d, "nombre": ctx["nombres"].get(d, d),
             "presupuesto": pres, "permitido": perm, "gastado": gast,
             "nivel": [cb.nivel(gast[i], perm[i], ctx["umbral"]) if (i + 1) in ctx["meses_reales"]
                       else "" for i in range(12)],
+            # El costo de ventas, aparte del OPEX; None si la unidad no vende nada.
+            "costo": ({"presupuesto": c_pres, "permitido": c_perm, "gastado": c_gast,
+                       "nivel": [cb.nivel(c_gast[i], c_perm[i], ctx["umbral"])
+                                 if (i + 1) in ctx["meses_reales"] else "" for i in range(12)]}
+                      if any(c_pres) or any(c_gast) else None),
             "headcount_presupuesto": _hc(ctx["posiciones"].get(d, [])),
             "headcount_real": ctx["fte_real"].get(d, [None] * 12),
             "personas_sdg": len(ctx["sdg"].get(d, [])) if ctx["sdg_conectado"] else None,
@@ -463,6 +520,8 @@ async def _armar_resumen(db: AsyncSession, anio: int, vis: set[str] | None, es_a
         "precierre": _etiqueta(ctx["espejo"]),
         "ultimo_precierre": await _ultimo_precierre(db, anio),
         "meses_reales": sorted(ctx["meses_reales"]), "umbral": ctx["umbral"],
+        "meses_forecast": sorted(ctx["meses_forecast"]), "forecast": _etiqueta(ctx["forecast"]),
+        "mes_en_precierre": ctx["mes_en_precierre"],
         "ocupacion": ctx["ocupacion"], "departamentos": deptos,
         "sdg": {"conectado": ctx["sdg_conectado"], "motivo": ctx["sdg_motivo"],
                 "sin_departamento": [{k: p.get(k) for k in ("nombre", "apellidos", "departamento", "puesto")}
@@ -523,6 +582,8 @@ async def _armar_detalle(db: AsyncSession, anio: int, dept: str) -> dict:
     return {
         "anio": anio, "dept": dept, "nombre": ctx["nombres"].get(dept, dept),
         "meses_reales": sorted(ctx["meses_reales"]), "umbral": ctx["umbral"],
+        "meses_forecast": sorted(ctx["meses_forecast"]), "forecast": _etiqueta(ctx["forecast"]),
+        "mes_en_precierre": ctx["mes_en_precierre"],
         "ocupacion": ctx["ocupacion"], "cuentas": cuentas, "posiciones": pos,
         "headcount_presupuesto": _hc(pos),
         "headcount_por_subdepto": [{"subdepto": k, "nombre": ctx["nombres"].get(k, k),
@@ -629,11 +690,11 @@ async def _armar_avisos(db: AsyncSession, anio: int, hoy: tuple[int, int]) -> li
     """Los avisos que tocan hoy, sin filtrar todavía por lo ya enviado."""
     out: list[dict] = []
     ctx = await _contexto(db, anio)
-    reales = sorted(ctx["meses_reales"])
+    reales = sorted(ctx["meses_reales"] - ctx["meses_forecast"])   # el forecast no es gasto real
     if reales:
         # Los dos últimos meses con dato: el que se está cargando y el anterior,
         # que puede haber cerrado con ajustes. Los viejos ya se avisaron.
-        out += cb.avisos_de_exceso([x for x in ctx["lineas"] if cb.es_opex(x)], reales[-2:], ctx["umbral"])
+        out += cb.avisos_de_exceso([x for x in ctx["lineas"] if cb.es_controlable(x)], reales[-2:], ctx["umbral"])
 
     # El anticipo: en el mes M se avisa lo del mes M+1.
     a_hoy, m_hoy = hoy
@@ -870,6 +931,95 @@ async def servicio_resumen(anio: int, quien: str = Depends(lector_del_consolidad
 async def servicio_detalle(anio: int, dept: str, quien: str = Depends(lector_del_consolidado),
                            db: AsyncSession = Depends(get_db)):
     return await _armar_detalle(db, anio, dept)
+
+
+def _documento(num_doc: str | None) -> str:
+    """El número de factura, si llegó entero.
+
+    Medido el 2026-12-12 en el mayor de diciembre: Integrity exporta el número de
+    documento como número y Excel lo guarda en notación científica
+    («1.00015010000023e+17»): los últimos dígitos se perdieron y mostrarlo engaña.
+    En ese caso no se muestra; la pantalla usa el número de asiento, que sí está.
+    """
+    import re
+    d = (num_doc or "").strip()
+    return "" if re.fullmatch(r"[\d.]+[eE][+-]?\d+", d) else d
+
+
+async def _gasto_de_la_cuenta(db: AsyncSession, anio: int, dept: str, cuenta: str,
+                              desde: int, hasta: int, limite: int) -> dict:
+    """El detalle del gasto de UNA cuenta de UNA unidad, del mayor de Integrity.
+
+    Owner, 2026-12-12: *«que yo pueda darle click a la cuenta y me baje hasta el
+    detalle de lo que se ha comprado, hasta por vendor, factura y costo. Un
+    summary de la cuenta»*.
+
+    Sale de `mayor_movimientos` (el Full Detail que se sube en Auditoría del
+    mayor), con el MISMO camino que arma la unidad de control: puente de
+    departamentos de Integrity → FinPlan, después la cadena hasta el padre y las
+    reglas del hotel. Así lo que se abre es lo de la fila que se tocó (Rooms trae
+    también Housekeeping y Villas).
+
+    ⚠️ El mayor es para MIRAR, no suma a ningún total: el gastado de la pantalla
+    sigue saliendo del Pre-Cierre. Los dos pueden diferir en un mes a medias.
+    """
+    from app.api.auditoria_gl_api import _puente_de_departamentos, _usd
+    from app.importers.integrity_final import signo_de
+    from app.models.mayor_movimiento import MayorMovimiento
+
+    reglas = _reglas_de(await _config(db))
+    puente = _puente_de_departamentos()
+    filas = (await db.execute(select(MayorMovimiento).where(
+        MayorMovimiento.hotel_id == HOTEL_ID, MayorMovimiento.anio == anio,
+        MayorMovimiento.mes >= desde, MayorMovimiento.mes <= hasta,
+        MayorMovimiento.seg1 == cuenta))).scalars().all()
+    meses_con_mayor = sorted({m for (m,) in (await db.execute(
+        select(MayorMovimiento.mes).where(MayorMovimiento.hotel_id == HOTEL_ID,
+                                          MayorMovimiento.anio == anio).distinct())).all()})
+    mias = [f for f in filas
+            if cb.unidad_de(_cadena(puente.get(f.seg2, f.seg2)), cuenta, reglas)[0] == dept]
+    mias.sort(key=lambda f: (f.mes, f.fecha, f.asiento, f.linea))
+
+    def monto(f) -> float:
+        return signo_de(f.seg1) * _usd(f)
+
+    por_prov: dict[str, dict] = {}
+    por_mes = [0.0] * 12
+    for f in mias:
+        m = monto(f)
+        k = (f.descripcion or "").strip() or "(sin proveedor)"
+        p = por_prov.setdefault(k, {"proveedor": k, "lineas": 0, "total": 0.0, "articulos": set()})
+        p["lineas"] += 1
+        p["total"] += m
+        if (f.referencia or "").strip():
+            p["articulos"].add(f.referencia.strip())
+        por_mes[f.mes - 1] += m
+    proveedores = sorted(por_prov.values(), key=lambda p: -abs(p["total"]))
+    return {
+        "anio": anio, "dept": dept, "cuenta": cuenta, "desde": desde, "hasta": hasta,
+        "meses_con_mayor": meses_con_mayor,
+        "lineas": len(mias), "total": round(sum(monto(f) for f in mias), 2),
+        "por_mes": [round(v, 2) for v in por_mes],
+        "proveedores": [{"proveedor": p["proveedor"], "lineas": p["lineas"],
+                         "total": round(p["total"], 2),
+                         "articulos": sorted(p["articulos"])[:6]} for p in proveedores],
+        "recortado": len(mias) > limite,
+        "filas": [{"mes": f.mes, "fecha": f.fecha, "proveedor": f.descripcion,
+                   "articulo": f.referencia, "documento": _documento(f.num_doc), "asiento": f.asiento,
+                   "detalle": f.desc_asiento, "subdepto": puente.get(f.seg2, f.seg2),
+                   "monto": round(monto(f), 2)} for f in mias[:limite]],
+    }
+
+
+@servicio_router.get("/control-budget-servicio/{anio}/dept/{dept}/cuenta/{cuenta}/")
+async def servicio_gasto_de_cuenta(anio: int, dept: str, cuenta: str,
+                                   desde: int = Query(1, ge=1, le=12), hasta: int = Query(12, ge=1, le=12),
+                                   limite: int = Query(500, ge=1, le=3000),
+                                   quien: str = Depends(lector_del_consolidado),
+                                   db: AsyncSession = Depends(get_db)):
+    if desde > hasta or not cuenta.isdigit():
+        raise ErrorApi(422, "control.cuenta_invalida")
+    return await _gasto_de_la_cuenta(db, anio, dept.strip(), cuenta.strip(), desde, hasta, limite)
 
 
 _TAREAS: set = set()
