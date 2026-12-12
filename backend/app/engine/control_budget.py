@@ -75,22 +75,22 @@ def ocupacion_de_referencia(mes: int, *, real: list, proyectada: list, otb: list
                             meses_reales: set[int], presupuesto: list | None = None) -> tuple[float | None, str]:
     """La ocupación contra la que se ajusta el MES, y de dónde salió.
 
-    Mes con dato real → la real. Mes futuro → lo que está en libros SOLO si ya
-    supera al Budget. Si viene por debajo, queda el Budget: a un mes de
-    distancia lo que está en libros todavía no tiene las reservas que faltan
-    por entrar, y recortar el permiso por eso castigaría al departamento por
-    el calendario, no por la ocupación (medido el 2026-12-11: abril 2027 con
-    223 noches en libros contra 509 del Budget). La señal de que la ocupación
-    viene floja es SEMANAL —el pace— y la pantalla de Operaciones la muestra
-    semana a semana.
+    Solo un mes con dato real mueve el permiso: si se llenó más, se puede gastar
+    más; si se llenó menos, menos. Un mes que todavía no pasó queda en el Budget,
+    ni más ni menos.
+
+    LO PIDIÓ EL OWNER (2026-12-11): «¿por qué puede gastar más de lo que tiene en el
+    mes, si no ha logrado la meta?». Antes, la proyección del pacing por encima del
+    Budget subía el permiso de un mes futuro: se gastaba por adelantado una
+    ocupación que todavía no existía. Y por debajo tampoco se recorta el mes entero:
+    lo que está en libros a un mes de distancia todavía no tiene las reservas que
+    faltan (abril 2027: 223 noches en libros contra 509 del Budget). La señal de que
+    la ocupación viene floja es SEMANAL —el pace— y la pantalla de Operaciones la
+    aplica semana a semana, solo a las semanas cercanas.
     """
     i = mes - 1
     if mes in meses_reales and real[i] is not None and real[i] > 0:
         return float(real[i]), "real"
-    pres = (presupuesto or [None] * 12)[i]
-    for v, fuente in ((proyectada[i], "proyeccion"), (otb[i], "en_libros")):
-        if v is not None and v > 0 and (pres is None or v >= pres):
-            return float(v), fuente
     return None, "budget"
 
 

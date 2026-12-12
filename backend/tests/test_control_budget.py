@@ -37,22 +37,20 @@ def test_semaforo():
     assert cb.nivel(500, 0) == "rojo"
 
 
-def test_un_mes_futuro_con_pocas_reservas_NO_recorta_el_permiso():
-    """A un mes de distancia lo que está en libros no tiene todavía las reservas
-    que faltan: abril 2027 tenía 223 noches contra 509 del Budget (2026-12-11)."""
-    ref, fuente = cb.ocupacion_de_referencia(4, real=[None] * 12, proyectada=[None] * 12,
-                                             otb=[0, 0, 0, 223] + [0] * 8, meses_reales=set(),
-                                             presupuesto=[0, 0, 0, 509] + [0] * 8)
-    assert (ref, fuente) == (None, "budget")
-    # …pero si ya supera al Budget, sí se usa.
-    ref, fuente = cb.ocupacion_de_referencia(4, real=[None] * 12, proyectada=[None] * 12,
-                                             otb=[0, 0, 0, 600] + [0] * 8, meses_reales=set(),
-                                             presupuesto=[0, 0, 0, 509] + [0] * 8)
-    assert (ref, fuente) == (600.0, "proyeccion") or (ref, fuente) == (600.0, "en_libros")
-    # Un mes con real usa el real.
-    ref, fuente = cb.ocupacion_de_referencia(1, real=[400] + [None] * 11, proyectada=[None] * 12,
-                                             otb=[None] * 12, meses_reales={1}, presupuesto=[500] * 12)
-    assert (ref, fuente) == (400.0, "real")
+def test_un_mes_futuro_queda_en_el_budget_ni_mas_ni_menos():
+    """Owner 2026-12-11: no se gasta por adelantado una ocupación que no se logró,
+    y tampoco se recorta un mes entero por reservas que todavía no entraron."""
+    for otb in (223, 600):   # por debajo y por encima del Budget (509)
+        ref, fuente = cb.ocupacion_de_referencia(4, real=[None] * 12, proyectada=[0, 0, 0, otb] + [0] * 8,
+                                                 otb=[0, 0, 0, otb] + [0] * 8, meses_reales=set(),
+                                                 presupuesto=[0, 0, 0, 509] + [0] * 8)
+        assert (ref, fuente) == (None, "budget")
+    assert cb.factor_ocupacion(None, 509) == 1.0
+    # Un mes con real sí mueve el permiso, para arriba o para abajo.
+    for real in (400, 600):
+        ref, fuente = cb.ocupacion_de_referencia(1, real=[real] + [None] * 11, proyectada=[None] * 12,
+                                                 otb=[None] * 12, meses_reales={1}, presupuesto=[500] * 12)
+        assert (ref, fuente) == (float(real), "real")
 
 
 def test_las_unidades_del_owner():
