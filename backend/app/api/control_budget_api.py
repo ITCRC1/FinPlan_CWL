@@ -6,7 +6,13 @@ número). Decisiones del owner ese día:
 
 * Avisos por **correo + pantalla**.
 * Lo permitido: **lo variable sigue la ocupación**, lo fijo queda en el Budget.
-* Planilla: los gerentes ven **nombres y FTE, sin salarios**.
+* Planilla: los gerentes ven **puesto y FTE** (headcount), sin montos ni salarios.
+  Los nombres, solo quien administra (owner, 2026-12-11: «para los gerentes, solo
+  poner posición»).
+* La plata que el gerente controla es **solo OPEX (7xxx)**: el total del
+  departamento, los avisos de exceso y el anticipo del mes siguiente. El costo de
+  ventas se controla por su indicador y la planilla por headcount (owner,
+  2026-12-11: «ellos deben preocuparse solo por OPEX»).
 * El gasto real entra con el **Pre-Cierre que el owner sube cada viernes**
   (*«yo subo pre cierre los viernes y actualiza sus gastos y sus métricas»*):
   los avisos de exceso salen después de cada subida. El mes en curso queda
@@ -436,7 +442,7 @@ async def _armar_resumen(db: AsyncSession, anio: int, vis: set[str] | None, es_a
     for d in sorted(set(por_dept) | set(ctx["posiciones"])):
         if vis is not None and d not in vis:
             continue
-        ls = por_dept.get(d, [])
+        ls = [x for x in por_dept.get(d, []) if cb.es_opex(x)]
         pres, perm, gast = _suma(ls, "presupuesto"), _suma(ls, "permitido"), _suma(ls, "gastado")
         if not any(pres) and not any(gast) and not ctx["posiciones"].get(d):
             continue
@@ -627,7 +633,7 @@ async def _armar_avisos(db: AsyncSession, anio: int, hoy: tuple[int, int]) -> li
     if reales:
         # Los dos últimos meses con dato: el que se está cargando y el anterior,
         # que puede haber cerrado con ajustes. Los viejos ya se avisaron.
-        out += cb.avisos_de_exceso(ctx["lineas"], reales[-2:], ctx["umbral"])
+        out += cb.avisos_de_exceso([x for x in ctx["lineas"] if cb.es_opex(x)], reales[-2:], ctx["umbral"])
 
     # El anticipo: en el mes M se avisa lo del mes M+1.
     a_hoy, m_hoy = hoy
@@ -640,7 +646,8 @@ async def _armar_avisos(db: AsyncSession, anio: int, hoy: tuple[int, int]) -> li
         i = m_sig - 1
         por_dept = defaultdict(list)
         for ln in ctx_sig["lineas"]:
-            por_dept[ln.dept].append(ln)
+            if cb.es_opex(ln):
+                por_dept[ln.dept].append(ln)
         for d in sorted(set(por_dept) | set(ctx_sig["posiciones"])):
             ls = por_dept.get(d, [])
             pos = ctx_sig["posiciones"].get(d, [])
@@ -681,7 +688,7 @@ def _texto_exceso(a: dict) -> str:
 def _texto_anticipo(a: dict) -> str:
     mes = f"{MESES_ES[a['mes'] - 1]} {a['anio']}"
     lineas = [f"{a['dept_nombre']} — {mes}",
-              f"  Puede gastar: {cb.usd(a['permitido'])} (Budget {cb.usd(a['presupuesto'])})."]
+              f"  OPEX que puede gastar: {cb.usd(a['permitido'])} (Budget OPEX {cb.usd(a['presupuesto'])})."]
     if a.get("ocupacion_referencia") and a.get("ocupacion_presupuesto"):
         fuente = {"proyeccion": "proyección", "en_libros": "en libros", "real": "real"}.get(a["fuente"], a["fuente"])
         lineas.append(f"  Ocupación: {a['ocupacion_referencia']:,.0f} noches {fuente} contra "
@@ -692,17 +699,17 @@ def _texto_anticipo(a: dict) -> str:
         lineas.append(f"  Gente activa hoy (SDG): {sdg['personas']} · plazas del Budget ese mes: {sdg['plazas_budget']}.")
         if sdg["sobran"]:
             lineas.append(f"  Sobran {sdg['sobran']}. Por fecha de ingreso, los más nuevos:")
-            lineas += [f"    · {p['apellidos']} {p['nombre']} — {p['puesto']} (ingresó {p['fecha_ingreso'] or 'sin fecha'})"
+            lineas += [f"    · {p['puesto']} (ingresó {p['fecha_ingreso'] or 'sin fecha'})"
                        for p in sdg["candidatos"]]
     if a["salen"]:
         lineas.append("  Deben salir o bajar jornada:")
-        lineas += [f"    · {p['puesto']} — {p['nombre']} ({p['fte_antes']:.1f} → {p['fte_ahora']:.1f})" for p in a["salen"]]
+        lineas += [f"    · {p['puesto']} ({p['fte_antes']:.1f} → {p['fte_ahora']:.1f})" for p in a["salen"]]
     if a["entran"]:
         lineas.append("  Entran o suben jornada:")
-        lineas += [f"    · {p['puesto']} — {p['nombre']} ({p['fte_antes']:.1f} → {p['fte_ahora']:.1f})" for p in a["entran"]]
+        lineas += [f"    · {p['puesto']} ({p['fte_antes']:.1f} → {p['fte_ahora']:.1f})" for p in a["entran"]]
     top = [c for c in a["cuentas"] if c["permitido"] > 0][:8]
     if top:
-        lineas.append("  Cuentas principales (permitido):")
+        lineas.append("  Cuentas OPEX principales (permitido):")
         lineas += [f"    · {c['cuenta']} {c['nombre']}: {cb.usd(c['permitido'])}" for c in top]
     return "\n".join(lineas)
 

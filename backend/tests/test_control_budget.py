@@ -110,3 +110,17 @@ def test_ningun_camino_del_modulo_lleva_salarios():
     fuente = inspect.getsource(api)
     assert "salary_amount" not in fuente
     assert "salary_currency" not in fuente
+
+
+def test_el_gerente_controla_solo_opex():
+    """Owner 2026-12-11: «ellos deben preocuparse solo por OPEX, y en la nómina solo
+    deben ver el headcount». El total del depto y los avisos de exceso cuentan solo 7xxx."""
+    import inspect
+    from app.api import control_budget_api as api
+    ls = [cb.Linea(dept="0120", cuenta=c) for c in ("5101", "6000", "7065")]
+    assert [x.cuenta for x in ls if cb.es_opex(x)] == ["7065"]
+    fuente = inspect.getsource(api._armar_resumen) + inspect.getsource(api._armar_avisos)
+    assert fuente.count("cb.es_opex(") >= 3, "resumen, exceso y anticipo filtran por OPEX"
+    # Los correos llegan a gerentes: sin nombres de personas.
+    texto = inspect.getsource(api._texto_exceso) + inspect.getsource(api._texto_anticipo)
+    assert "p['nombre']" not in texto and "p['apellidos']" not in texto

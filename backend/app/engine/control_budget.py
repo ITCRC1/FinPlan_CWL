@@ -35,6 +35,14 @@ UMBRAL_AMARILLO = 0.90
 FACTOR_MIN, FACTOR_MAX = 0.0, 1.5
 CLASES_DE_GASTO = ("5", "6", "7")
 CLASE_PLANILLA = "6"
+#: Lo que el gerente maneja con plata. Owner, 2026-12-11: «ellos deben preocuparse
+#: solo por OPEX, y en la nómina solo deben ver el headcount». El costo de ventas
+#: (5xxx) se mira por su indicador (food/beverage cost), no como plata a gastar.
+CLASE_OPEX = "7"
+
+
+def es_opex(ln) -> bool:
+    return ln.clase == CLASE_OPEX
 MINIMO_SIN_PRESUPUESTO = 100.0
 
 
