@@ -1,42 +1,6 @@
 {
-  "_que_es": "Unidades de control del Budget de CWL (owner, 2026-12-11). Ver app/engine/control_budget.py.",
+  "_que_es": "Unidades de control del Budget de CWL. Owner, 2026-12-11: «organizar todo por departamentos padres, agrupar así los gastos y la planilla». Sin regla, cada depto cae en su padre del catálogo (Rooms 0110 junta Front Desk, Reservations, Concierge, Housekeeping y Villas). La única regla es la de A&B, para su nombre.",
   "reglas": [
-    [
-      "0115",
-      "Villas",
-      [
-        "0115"
-      ],
-      "0000",
-      "9999"
-    ],
-    [
-      "0113",
-      "Housekeeping",
-      [
-        "0113"
-      ],
-      "0000",
-      "9999"
-    ],
-    [
-      "0110",
-      "Rooms",
-      [
-        "0110*"
-      ],
-      "7080",
-      "7080"
-    ],
-    [
-      "0113",
-      "Housekeeping",
-      [
-        "0110*"
-      ],
-      "7000",
-      "7999"
-    ],
     [
       "0120",
       "Alimentos y Bebidas (Cocina y Restaurante)",

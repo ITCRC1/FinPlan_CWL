@@ -53,21 +53,19 @@ def test_un_mes_futuro_queda_en_el_budget_ni_mas_ni_menos():
         assert (ref, fuente) == (float(real), "real")
 
 
-def test_las_unidades_del_owner():
+def test_las_unidades_son_los_departamentos_padres():
+    """Owner 2026-12-11: «organizar todo por departamentos padres, agrupar así los
+    gastos y la planilla». Rooms junta Housekeeping y Villas; A&B junta Cocina y
+    Restaurante; lo demás cae en su raíz."""
     reglas = cb.config_del_hotel("CWL")["reglas"]
     cad = {"0122": ["0122", "0120"], "0123": ["0123", "0120"], "0120": ["0120"],
-           "0113": ["0113", "0110"], "0110": ["0110"], "0115": ["0115", "0110"], "0200": ["0200"]}
+           "0113": ["0113", "0110"], "0110": ["0110"], "0115": ["0115", "0110"],
+           "0111": ["0111", "0110"], "0200": ["0200"]}
     u = lambda d, c: cb.unidad_de(cad[d], c, reglas)[0]
-    # Cocina y Restaurante comparten la unidad de gasto de A&B.
-    assert u("0120", "5101") == "0120" and u("0120", "5150") == "0120"
-    assert u("0122", "6000") == "0120" and u("0123", "6000") == "0120"
-    # Housekeeping: los gastos generales de Rooms y su gente; las comisiones quedan en Rooms.
-    assert u("0110", "7065") == "0113"
-    assert u("0113", "6000") == "0113"
-    assert u("0110", "7080") == "0110"
-    assert u("0110", "6000") == "0110"
-    # Villas aparte; lo demás cae en su raíz.
-    assert u("0115", "7250") == "0115"
+    assert u("0120", "5101") == "0120" and u("0122", "6000") == "0120" and u("0123", "7065") == "0120"
+    for d in ("0110", "0111", "0113", "0115"):
+        for c in ("6000", "7065", "7080", "7250"):
+            assert u(d, c) == "0110", (d, c)
     assert u("0200", "7030") == "0200"
 
 

@@ -177,7 +177,8 @@ def usd(n: float) -> str:
 #:
 #: Una UNIDAD es lo que un gerente controla: no siempre coincide con un
 #: departamento contable. El costo de alimentos se registra en F&B (0120) pero
-#: lo controla Cocina; los gastos generales de Rooms los controla Housekeeping.
+#: lo controla Cocina. Owner, 2026-12-11 (tarde): «organizar todo por departamentos
+#: padres»: Housekeeping y Villas ya no son unidades aparte, van dentro de Rooms.
 #:
 #: Cada regla: (unidad, nombre, departamentos, cuenta desde, cuenta hasta).
 #: Un departamento con `*` incluye sus hijos (0110* = toda Rooms). Gana la
