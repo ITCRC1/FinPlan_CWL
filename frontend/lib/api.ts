@@ -3841,6 +3841,7 @@ export interface CashFlowBudget {
     prev: Record<string, number>;
     inputs: { revenue: number[]; costs: number[]; model_costs: number[]; payroll: number[]; fb: number[]; insurance: number[] };
     has_prior: boolean; has_next: boolean;
+    planilla?: Record<string, number[]>;
   } | null;
 }
 export async function getCashflowBudget(scenarioId: string): Promise<CashFlowBudget> {

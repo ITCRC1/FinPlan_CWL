@@ -12,15 +12,16 @@ import { Fragment, useMemo, useState } from "react";
 import { useLocale } from "next-intl";
 import type { CashFlowBudget } from "@/lib/api";
 
-type Tab = "sup" | "ing" | "pag" | "iva" | "emp" | "cap" | "otr" | "res" | "cru" | "ctl";
+type Tab = "sup" | "ing" | "pag" | "fac" | "iva" | "emp" | "cap" | "otr" | "res" | "cru" | "ctl";
 export type CalcTab = Tab;
-const CALC_TABS: Tab[] = ["ing", "pag", "iva", "emp", "cap", "otr", "res"];
+const CALC_TABS: Tab[] = ["ing", "pag", "fac", "iva", "emp", "cap", "otr", "res"];
 /** Orden de las pestañas en la barra (después de «Resumen»). */
 export const CALC_TAB_LIST: Tab[] = ["sup", ...CALC_TABS, "cru", "ctl"];
 /** Qué sub-pestaña calcula cada fila del reporte principal. */
 export const TAB_OF: Record<string, Tab> = {
   REVENUE: "ing", WC_DEP_RECV: "ing", WC_DEP_APPL: "ing", WC_AR: "ing",
   OPEX: "pag", OVERHEAD: "pag", NONALLOC: "pag", WC_AP: "pag", PAGOS: "pag",
+  FAC_BASE: "fac", FAC_CARGAS: "fac", FAC_OTROS: "fac", FAC_TOTAL: "fac", FAC_PAGO: "fac",
   WC_TAX: "iva", WC_RENTTAX: "iva", OTH_RENTA: "iva",
   WC_PROV: "emp", WC_SERVICE: "emp",
   SUBTOTAL_CAPEX: "cap", CAPEX_LARGE: "cap", CAPEX_PREV: "cap", CAPEX_NEW: "cap", CAPEX_SMALL: "cap",
@@ -38,7 +39,7 @@ const MES = { es: ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep"
 
 export const TXT = {
   es: {
-    tabs: { sup: "📋 Supuestos", ing: "💰 Ingresos y cobros", pag: "🧾 Proveedores y planilla", iva: "🏛 IVA y renta", emp: "👥 Aguinaldo y servicio", cap: "🏗 Capex", otr: "🛡 Otros (seguro)", res: "Σ Resultado", cru: "⚓ Cruce de año", ctl: "✅ Control" },
+    tabs: { sup: "📋 Supuestos", ing: "💰 Ingresos y cobros", pag: "🧾 Proveedores y planilla", fac: "👔 Factura de planilla", iva: "🏛 IVA y renta", emp: "👥 Aguinaldo y servicio", cap: "🏗 Capex", otr: "🛡 Otros (seguro)", res: "Σ Resultado", cru: "⚓ Cruce de año", ctl: "✅ Control" },
     goRow: "↗ ver en el reporte", fx: "Ver cómo se calcula",
     off: "El modelo de timing está apagado: activalo en Criterios del modelo para ver el cálculo.",
     param: "Supuesto", value: "Valor", how: "Cómo se usa / fuente",
@@ -50,7 +51,7 @@ export const TXT = {
     offs: ["4M antes", "3M antes", "2M antes", "1M antes", "Mismo mes", "+1M (crédito)"],
   },
   en: {
-    tabs: { sup: "📋 Assumptions", ing: "💰 Revenue & collections", pag: "🧾 Suppliers & payroll", iva: "🏛 IVA & income tax", emp: "👥 Aguinaldo & service", cap: "🏗 Capex", otr: "🛡 Other (insurance)", res: "Σ Result", cru: "⚓ Year boundary", ctl: "✅ Control" },
+    tabs: { sup: "📋 Assumptions", ing: "💰 Revenue & collections", pag: "🧾 Suppliers & payroll", fac: "👔 Payroll provider invoice", iva: "🏛 IVA & income tax", emp: "👥 Aguinaldo & service", cap: "🏗 Capex", otr: "🛡 Other (insurance)", res: "Σ Result", cru: "⚓ Year boundary", ctl: "✅ Control" },
     goRow: "↗ see in the report", fx: "See how it is calculated",
     off: "The timing model is off: enable it in Model criteria to see the calculation.",
     param: "Assumption", value: "Value", how: "How it is used / source",
@@ -151,6 +152,57 @@ export default function CashflowCalculo({ data, tab, onOpen, onGoRow }: {
       rows: [{ label: t("Pago de la factura de planilla", "Payroll invoice paid"), vals: payPaid },
              { label: t("Pago al resto de proveedores", "Other suppliers paid"), vals: venPaid }],
       result: payPaid.map((v, i) => v + venPaid[i]), check: inp.model_costs.map((v, i) => v - rowVals("WC_AP")[i]) });
+    // ── Factura del proveedor de planilla (desglose por concepto) ──
+    const pl = (calc.planilla ?? {}) as Record<string, number[]>;
+    const C = (k: string) => pl[k] ?? z12();
+    const NOM: Record<string, [string, string]> = {
+      c6000_sw: ["6000 Salario base", "6000 Base salary"], c6001_overtime: ["6001 Horas extra", "6001 Overtime"],
+      c6002_day_off: ["6002 Día libre trabajado", "6002 Day off worked"], c6003_working_holiday: ["6003 Feriados trabajados", "6003 Working holidays"],
+      c6004_disabilities: ["6004 Incapacidades", "6004 Disabilities"], c6010_commissions: ["6010 Comisiones", "6010 Commissions"],
+      c6024_vacations_taken: ["6024 Vacaciones disfrutadas", "6024 Vacations taken"], c6027_incentive_bonus: ["6027 Bono de incentivo", "6027 Incentive bonus"],
+      c6020_ccss: ["6020 CCSS — caja (cargas sociales)", "6020 CCSS — social security"], c6021_aguinaldo: ["6021 Provisión de aguinaldo", "6021 Aguinaldo accrual"],
+      c6022_occ_hazard: ["6022 Póliza de riesgos (INS)", "6022 Work-risk policy (INS)"], c6023_vacation_prov: ["6023 Provisión de vacaciones", "6023 Vacation provision"],
+      c6026_severance: ["6026 Preaviso y cesantía", "6026 Notice and severance"], c6025_cafeteria: ["6025 Cafetería", "6025 Cafeteria"],
+      c6028_housing: ["6028 Vivienda", "6028 Housing"], c6029_transport: ["6029 Transporte", "6029 Transport"],
+      c6030_other: ["6030 Otros beneficios", "6030 Other benefits"], c6031_contract_labour: ["6031 Contract labour", "6031 Contract labour"],
+    };
+    const fila = (k: string) => ({ label: en ? NOM[k][1] : NOM[k][0], vals: C(k) });
+    const suma = (ks: string[]) => ks.map(C).reduce((a, x) => a.map((v, i) => v + x[i]), z12());
+    const BASE = ["c6000_sw", "c6001_overtime", "c6002_day_off", "c6003_working_holiday", "c6004_disabilities", "c6010_commissions", "c6024_vacations_taken", "c6027_incentive_bonus"];
+    const CARG = ["c6020_ccss", "c6022_occ_hazard", "c6023_vacation_prov", "c6026_severance"];
+    const OTRO = ["c6025_cafeteria", "c6028_housing", "c6029_transport", "c6030_other", "c6031_contract_labour"];
+    const sBase = suma(BASE), sCarg = suma(CARG), sOtro = suma(OTRO), sAgu = C("c6021_aguinaldo");
+    if (Object.keys(pl).length) {
+      b.push({ key: "FAC_BASE", title: t("Base salarial (cotiza CCSS y aguinaldo)", "Salary base (subject to CCSS and aguinaldo)"),
+        formula: t("Todo lo que gana el empleado y que es base de la caja y del aguinaldo; el proveedor lo cobra en la factura del mes.", "Everything the employee earns that is the base for social security and aguinaldo; the provider bills it in the monthly invoice."),
+        rows: BASE.filter(k => pl[k]).map(fila), result: sBase });
+      b.push({ key: "FAC_CARGAS", title: t("Cargas sobre la base", "Charges on the base"),
+        formula: t("CCSS (caja), póliza de riesgos, provisión de vacaciones y cesantía: el proveedor las cobra cada mes en la factura.", "Social security, work-risk policy, vacation provision and severance: billed every month in the invoice."),
+        rows: CARG.filter(k => pl[k]).map(fila), result: sCarg });
+      b.push({ key: "FAC_OTROS", title: t("Otros beneficios", "Other benefits"),
+        formula: t("Beneficios que no son salario (cafetería, vivienda, transporte, otros) y mano de obra por contrato.", "Non-salary benefits (cafeteria, housing, transport, other) and contract labour."),
+        rows: OTRO.filter(k => pl[k]).map(fila), result: sOtro });
+      const mensual = sBase.map((v, i) => v + sCarg[i] + sOtro[i]);
+      b.push({ key: "FAC_TOTAL", title: t("Total de la planilla del mes", "Total payroll of the month"),
+        formula: t(`Factura mensual (base + cargas + otros) + provisión de aguinaldo (6021). El aguinaldo se factura aparte en ${M[(Number(P.aguinaldo_pay_month) || 12) - 1]} (ver pestaña Aguinaldo). IVA ${pct(P.iva_rate)} sobre la factura (memo): entra al IVA crédito.`,
+                   `Monthly invoice (base + charges + other) + aguinaldo accrual (6021). Aguinaldo is invoiced separately in ${M[(Number(P.aguinaldo_pay_month) || 12) - 1]} (see Aguinaldo tab). IVA ${pct(P.iva_rate)} on the invoice (memo): goes to IVA input.`),
+        rows: [{ label: t("Factura mensual (base + cargas + otros)", "Monthly invoice (base + charges + other)"), vals: mensual },
+               { label: t("+ Provisión de aguinaldo (se factura en diciembre)", "+ Aguinaldo accrual (invoiced in December)"), vals: sAgu },
+               { label: t(`IVA de la factura (${pct(P.iva_rate)}, memo)`, `IVA on the invoice (${pct(P.iva_rate)}, memo)`), vals: mensual.map(v => v * (Number(P.iva_rate) || 0)), memo: true }],
+        result: mensual.map((v, i) => v + sAgu[i]), check: inp.payroll });
+      const pnx = P.payroll_next_pct == null ? 0 : Number(P.payroll_next_pct);
+      const aguPay = S("agu_pay"), aguAcc = S("agu_acc");
+      const pagoFact = payPaid;
+      b.push({ key: "FAC_PAGO", title: t("Pago al proveedor de planilla (lo que sale del banco)", "Payment to the payroll provider (cash out)"),
+        formula: t(`La factura se paga ${pct(pnx)} el mes siguiente (dic del año anterior se paga en enero). La provisión de aguinaldo no sale cada mes: se paga junta con la factura de aguinaldo.`,
+                   `The invoice is paid ${pct(pnx)} the following month (prior December paid in January). The aguinaldo accrual is not paid monthly: it is paid with the aguinaldo invoice.`),
+        rows: [{ label: t("Planilla del mes (factura + provisión)", "Payroll of the month (invoice + accrual)"), vals: inp.payroll, memo: true },
+               { label: t("Pendiente de pago al cierre del mes", "Unpaid at month-end"), vals: dp, prev: pv.deferred_payroll ?? null, memo: true },
+               { label: t("Pago de la planilla del mes anterior / del mes", "Payment of prior month / current month payroll"), vals: pagoFact },
+               { label: t("(−) Provisión de aguinaldo que no se paga en el mes", "(−) Aguinaldo accrual not paid in the month"), vals: aguAcc.map(v => -v) },
+               { label: t("+ Factura de aguinaldo", "+ Aguinaldo invoice"), vals: aguPay }],
+        result: pagoFact.map((v, i) => v - aguAcc[i] + aguPay[i]) });
+    }
     const remPrev = S("payable_prev");
     b.push({ key: "WC_TAX", title: "Tax credits/debits (IVA)",
       formula: t(`IVA débito (${pct(P.iva_rate)} × revenue) − IVA crédito (${pct(P.iva_rate)} × base de costos) − retención de IVA de tarjeta (${pct(P.card_iva_ret)} × ${pct(P.card_pct)} de los cobros) − IVA remitido del mes anterior. El saldo a favor se arrastra y absorbe lo que habría que pagar.`,
@@ -316,7 +368,7 @@ export default function CashflowCalculo({ data, tab, onOpen, onGoRow }: {
                     <tr id={`calc-${b.key}`} style={{ scrollMarginTop: 120 }}>
                       <td colSpan={15} style={secTd}>
                         {String.fromCharCode(65 + bi)}. {b.title}
-                        {b.key !== "PAGOS" && <button onClick={() => onGoRow(b.key)} style={{ marginLeft: 12, fontSize: 10.5, fontWeight: 700, color: GOLD, background: "none", border: `1px solid ${GOLD}`, borderRadius: 5, padding: "0 7px", cursor: "pointer", textTransform: "none", letterSpacing: 0 }}>{L.goRow}</button>}
+                        {data.rows.some(x => x.key === b.key) && <button onClick={() => onGoRow(b.key)} style={{ marginLeft: 12, fontSize: 10.5, fontWeight: 700, color: GOLD, background: "none", border: `1px solid ${GOLD}`, borderRadius: 5, padding: "0 7px", cursor: "pointer", textTransform: "none", letterSpacing: 0 }}>{L.goRow}</button>}
                       </td>
                     </tr>
                     <tr><td colSpan={15} style={{ padding: "5px 10px", fontSize: 11.5, color: "var(--text-secondary)", fontStyle: "italic" }}>= {b.formula}</td></tr>

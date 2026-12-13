@@ -68,6 +68,21 @@ async def escenario_vecino(session, scenario, delta: int):
     return cands[0]
 
 
+async def planilla_por_concepto(session, scenario_id: str) -> dict[str, list[float]]:
+    """Factura del proveedor de planilla desglosada: cada concepto (6000 salario,
+    6001 horas extra, 6010 comisiones, 6020 CCSS…) por mes, sumado de todos los
+    departamentos. Es la misma planilla que el modelo usa como factura (su suma)."""
+    from app.engine.recalculate import PAYROLL_ALL_COLS
+    filas = (await session.execute(select(PayrollConceptEntry).where(
+        PayrollConceptEntry.scenario_id == scenario_id))).scalars().all()
+    out = {c: [0.0] * 12 for c in PAYROLL_ALL_COLS}
+    for f in filas:
+        if 1 <= (f.month or 0) <= 12:
+            for c in PAYROLL_ALL_COLS:
+                out[c][f.month - 1] += float(getattr(f, c, 0) or 0)
+    return {c: [round(v, 2) for v in vals] for c, vals in out.items() if any(abs(v) > 0.005 for v in vals)}
+
+
 async def _aguinaldo_de_planilla(session, scenario) -> list[float] | None:
     """Aguinaldo provisionado por mes según la planilla REAL del escenario.
     None si el escenario no tiene detalle de planilla (p.ej. actuals por
