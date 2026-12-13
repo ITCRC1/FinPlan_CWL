@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
 import {
@@ -126,12 +126,18 @@ export default function CashflowBudgetPage() {
     setWcEnabled(res.wc_model?.enabled ?? false);
   }, []);
 
+  // Solo vale la respuesta del ÚLTIMO escenario pedido: si se cambia de escenario
+  // rápido (el recordado y luego el del enlace), la respuesta lenta del anterior
+  // llegaba después y pintaba sus datos bajo el nombre del nuevo — y «Guardar»
+  // los habría escrito en el escenario equivocado.
+  const ultimoPedido = useRef("");
   const load = useCallback(async (id: string) => {
     if (!id) return;
+    ultimoPedido.current = id;
     setLoading(true); setError(null); setMsg(null);
-    try { ingest(await getCashflowBudget(id)); }
-    catch (e) { setError(e instanceof Error ? e.message : "Error"); }
-    finally { setLoading(false); }
+    try { const res = await getCashflowBudget(id); if (ultimoPedido.current === id) ingest(res); }
+    catch (e) { if (ultimoPedido.current === id) setError(e instanceof Error ? e.message : "Error"); }
+    finally { if (ultimoPedido.current === id) setLoading(false); }
   }, [ingest]);
   useEffect(() => { if (scnId) load(scnId); }, [scnId, load]);
   useEffect(() => {

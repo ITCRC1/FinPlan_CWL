@@ -205,7 +205,7 @@ export default function CashflowCalculo({ data, tab, onOpen, onGoRow }: {
     return b;
   }, [calc, data, en]);
 
-  const th: React.CSSProperties = { padding: "8px 10px", fontSize: 11, fontWeight: 600, textAlign: "right", color: "var(--text-secondary)", borderBottom: "1px solid var(--border-medium)", whiteSpace: "nowrap", background: "var(--bg-header)" };
+  const th: React.CSSProperties = { padding: "8px 10px", fontSize: 11, fontWeight: 600, textAlign: "right", color: "var(--text-secondary)", borderBottom: "1px solid var(--border-medium)", whiteSpace: "nowrap", background: "var(--bg-header)", position: "sticky", top: 0, zIndex: 1 };
   const td: React.CSSProperties = { padding: "6px 10px", fontSize: 12.5, textAlign: "right", fontFamily: "var(--font-mono, monospace)", whiteSpace: "nowrap", borderTop: "1px solid var(--border-subtle)" };
   const tdl: React.CSSProperties = { ...td, textAlign: "left", fontFamily: "inherit", whiteSpace: "normal", minWidth: 300 };
   const GOLD = "#c8a24a";
