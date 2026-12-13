@@ -215,9 +215,26 @@ def balance(wb, nombre, titulo, sub, bs, meses, mov, pl, caja_ref, fuente_mov, p
     nb = len(base)
     R0 = 5
     rb = {i: R0 + i for i in range(nb)}
-    # bloque de movimientos (debajo del balance y los chequeos)
-    M0 = R0 + nb + 7
     keys = [k for k in MOV_ORDEN if k in mov] + [k for k in mov if k not in MOV_ORDEN]
+    # cuántas cuentas concilian (para reservar el bloque de conciliación debajo del balance)
+    _dest = set()
+    for k in keys:
+        if k in NO_MOV:
+            continue
+        if k.startswith("CAPEX_"):
+            _dest.add(_busca(base, CAPEX_DESTINO, "ASSET"))
+            continue
+        regla = next((x for x in MAPA_CF if k.startswith(x[0])), None) or ("", ("expense provisions", "other current liabilities"), +1)
+        d = _busca(base, regla[1])
+        if d is None:
+            d = _busca(base, ("expense provisions", "other current liabilities"), "LIABILITY") or _busca(base, ("",), "LIABILITY")
+        _dest.add(d)
+    _dest |= {_busca(base, CAJA, "ASSET"), _busca(base, RESERVA, "LIABILITY"), _busca(base, DIFERIDO_ACTIVO, "ASSET")}
+    _dest -= {None, _busca(base, YTD, "EQUITY"), _busca(base, PREVIOS, "EQUITY")}
+    G = len(_dest) + 2                      # + utilidades (YTD + años anteriores) + activos depreciables
+    RC0 = R0 + nb + 6                       # conciliación
+    # bloque de movimientos (debajo de la conciliación)
+    M0 = RC0 + 3 * G + 5
     rm = {}
     _put(ws, f"B{M0 - 1}", "MOVIMIENTOS QUE MUEVEN EL BALANCE (" + fuente_mov + ")", "16234D", bold=True)
     r = M0
@@ -323,6 +340,46 @@ def balance(wb, nombre, titulo, sub, bs, meses, mov, pl, caja_ref, fuente_mov, p
         if tot:
             for col in range(2, 4 + n):
                 ws.cell(row=rr, column=col).fill = TOT
+    # ── CONCILIACIÓN balance ↔ cash flow (owner 14-dic-2026: «el balance no debe ir de adorno,
+    #    debe haber forma de conciliarlo con los datos del cash flow») ──
+    etq = {rm[k]: MOV_LABEL.get(k, k) for k in rm}
+    etq.update({rnet: "Cambio neto de caja (cash flow)", rres: "Diferencia NOI vs P&L"})
+    etq.update({rp[k]: {"NET_PROFIT": "Utilidad neta (P&L)", "DEPRECIATION": "Depreciación (P&L)",
+                        "INCOME_TAXES": "Renta devengada (P&L)", "CAPITAL_RESERVE": "Capital reserve (P&L)"}[k] for k in rp})
+    grupos = []
+    for i in range(nb):
+        if base[i]["is_total"] or i in (i_ytd, i_prev) or i in deprec or not entra[i]:
+            continue
+        grupos.append((base[i]["label"], [i], list(entra[i])))
+    if i_ytd is not None:
+        grupos.append(("Utilidades (YTD P&L + años anteriores)", [x for x in (i_ytd, i_prev) if x is not None], list(entra[i_ytd])))
+    if deprec:
+        grupos.append(("Activos depreciables (edificios, mobiliario, vehículos…)", deprec, [(rp["DEPRECIATION"], -1)] + [e for i in deprec for e in entra[i]]))
+    grupos = grupos[:G]
+    _put(ws, f"B{RC0}", "CONCILIACIÓN BALANCE ↔ CASH FLOW: cambio de cada cuenta en el mes = línea del cash flow / P&L que la mueve", "FFFFFF", bold=True, fill=HDR)
+    for col in range(3, 4 + n):
+        ws.cell(row=RC0, column=col).fill = HDR
+    rr = RC0 + 1
+    filas_dif = []
+    for lab, idxs, fuentes in grupos:
+        _put(ws, f"B{rr}", f"Δ {lab} (balance)", bold=True)
+        txt = " ".join(("+ " if s_ > 0 else "− ") + etq.get(f_, "") for f_, s_ in fuentes).lstrip("+ ")
+        _put(ws, f"B{rr + 1}", f"   Cash flow / P&L: {txt}", "595959", size=9)
+        _put(ws, f"B{rr + 2}", "   Diferencia (debe ser 0)", GREY, size=9, italic=True)
+        for j in range(n):
+            c, p = C[j], (C[j - 1] if j else "C")
+            _put(ws, f"{c}{rr}", "=" + "+".join(f"({c}{rb[i]}-{p}{rb[i]})" for i in idxs), BLACK, NUM, bold=True)
+            src = "".join(("+" if s_ > 0 else "-") + f"{c}{f_}" for f_, s_ in fuentes).lstrip("+") or "0"
+            _put(ws, f"{c}{rr + 1}", "=" + src, BLACK, NUM, size=9)
+            _put(ws, f"{c}{rr + 2}", f"=ROUND({c}{rr}-{c}{rr + 1},0)", GREY, NUM, size=9)
+        filas_dif.append(rr + 2)
+        rr += 3
+    _put(ws, f"B{rr}", "Σ |diferencias| de la conciliación (debe ser 0)", bold=True)
+    for j in range(n):
+        c = C[j]
+        _put(ws, f"{c}{rr}", "=" + "+".join(f"ABS({c}{x})" for x in filas_dif) if filas_dif else 0, BLACK, NUM, bold=True, fill=YEL)
+    r_conc = rr
+
     # chequeos
     r_chk = R0 + nb + 1
     ta = next((rb[i] for i, ln in enumerate(base) if ln["is_total"] and ln["label"].strip().lower().startswith("total assets")), None)
@@ -374,7 +431,7 @@ def balance(wb, nombre, titulo, sub, bs, meses, mov, pl, caja_ref, fuente_mov, p
         for i in range(n):
             if i < ini or (meses[i][0] != anio and i != ini):
                 ws.column_dimensions[C[i]].hidden = True
-    return ws, {"chk": r_chk, "cols": C, "cash": cash_row}
+    return ws, {"chk": r_chk, "cols": C, "cash": cash_row, "conc": r_conc}
 
 
 # ─────────────── P&L en el formato del owner (cascada de la app) ───────────────

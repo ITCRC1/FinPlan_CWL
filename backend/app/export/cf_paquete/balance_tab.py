@@ -31,3 +31,5 @@ put(K, "B61", "Balance Sheet: Σ |activos − pasivos y capital| — debe ser 0"
 put(K, "C61", f"=SUMPRODUCT(ABS('Balance Sheet'!{_c[0]}{_BZ['chk'] + 1}:{_c[-1]}{_BZ['chk'] + 1}))", fmt=NUM, bold=True, fill=YEL)
 put(K, "B62", "Balance Sheet: Σ |caja del balance − caja del cash flow| — debe ser 0", bold=True)
 put(K, "C62", f"=SUMPRODUCT(ABS('Balance Sheet'!{_c[0]}{_BZ['chk'] + 2}:{_c[-1]}{_BZ['chk'] + 2}))", fmt=NUM, bold=True, fill=YEL)
+put(K, "B63", "Balance Sheet: Σ |conciliación cuenta por cuenta con el cash flow| — debe ser 0", bold=True)
+put(K, "C63", f"=SUM('Balance Sheet'!{_c[0]}{_BZ['conc']}:{_c[-1]}{_BZ['conc']})", fmt=NUM, bold=True, fill=YEL)

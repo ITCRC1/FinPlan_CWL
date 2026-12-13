@@ -266,6 +266,9 @@ def libro_valores(V: dict, thr: int) -> bytes:
                                "Balance: Σ |balance de este libro − balance de FinPlan|")):
             put(K, f"B{5 + i}", t, bold=True)
             put(K, f"C{5 + i}", f"=SUMPRODUCT(ABS('Balance Sheet'!{c0}{BZ['chk'] + 1 + i}:{c1}{BZ['chk'] + 1 + i}))", fmt=NUM, bold=True, fill=YEL)
+    if BZ:
+        put(K, "B8", "Balance: Σ |conciliación cuenta por cuenta con el Cash Flow|", bold=True)
+        put(K, "C8", f"=SUM('Balance Sheet'!{BZ['cols'][0]}{BZ['conc']}:{BZ['cols'][-1]}{BZ['conc']})", fmt=NUM, bold=True, fill=YEL)
     put(K, "B9", "Caja final del año", bold=True)
     put(K, "C9", f"='Cash Flow'!N{POS['ENDING_CASH']}", GREEN, NUM, bold=True)
     K.column_dimensions["B"].width = 64
@@ -278,7 +281,8 @@ def libro_valores(V: dict, thr: int) -> bytes:
         ("row", "3. Balance Sheet", "Último balance real + cada mes = mes anterior + movimientos de la hoja Cash Flow + P&L (bloque de movimientos en la misma hoja). Al pie, el balance de FinPlan."),
         ("row", "4. Criterios", "Los criterios de caja usados en los meses proyectados."),
         ("sec", "Controles (todos deben dar 0)", "Dónde"),
-        ("row", "Control", "C4 = caja vs FinPlan; C5–C7 = balance cuadra, caja del balance = caja del cash flow, balance = FinPlan"),
+        ("row", "Control", "C4 = caja vs FinPlan; C5–C7 = balance cuadra, caja del balance = caja del cash flow, balance = FinPlan; C8 = conciliación cuenta por cuenta"),
+        ("row", "Conciliación balance ↔ cash flow", "En la pestaña Balance Sheet, debajo del balance: Δ de cada cuenta = línea(s) del Cash Flow o del P&L que la mueven; diferencia = 0."),
         ("row", f"{PLN}", "Al pie: Total revenues, GOP, EBITDA y Net profit contra FinPlan"),
     ])
     formato_dolares(wb)
