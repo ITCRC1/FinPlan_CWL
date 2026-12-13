@@ -547,6 +547,7 @@
     "cfbModeManual": "Manual",
     "cfbModePctSales": "% sales",
     "cfbO": "or",
+    "cfbVerCalculo": "See how this line is calculated",
     "cfbRecalcularBtn": "🔄 Recalculate",
     "cfbSoloTotales": "📑 Totals only",
     "cfbVerDetalle": "📖 Show detail",

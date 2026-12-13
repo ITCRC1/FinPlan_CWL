@@ -8,12 +8,38 @@
      reproducida desde sus componentes, cruce de año).
    Todo se arma con el mismo cálculo del motor (`calculo` del payload): no hay un
    segundo modelo en el navegador, solo presentación y sumas de verificación. */
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useLocale } from "next-intl";
 import type { CashFlowBudget } from "@/lib/api";
 
-type Tab = "sup" | "for" | "cru" | "ctl";
-type Row = { label: string; vals: (number | null)[]; prev?: number | null; bold?: boolean; memo?: boolean };
+type Tab = "sup" | "ing" | "pag" | "iva" | "emp" | "cap" | "otr" | "res" | "cru" | "ctl";
+const CALC_TABS: Tab[] = ["ing", "pag", "iva", "emp", "cap", "otr", "res"];
+/** Qué sub-pestaña calcula cada fila del reporte principal. */
+const TAB_OF: Record<string, Tab> = {
+  REVENUE: "ing", WC_DEP_RECV: "ing", WC_DEP_APPL: "ing", WC_AR: "ing",
+  OPEX: "pag", OVERHEAD: "pag", NONALLOC: "pag", WC_AP: "pag", PAGOS: "pag",
+  WC_TAX: "iva", WC_RENTTAX: "iva", OTH_RENTA: "iva",
+  WC_PROV: "emp", WC_SERVICE: "emp",
+  SUBTOTAL_CAPEX: "cap", CAPEX_LARGE: "cap", CAPEX_PREV: "cap", CAPEX_NEW: "cap", CAPEX_SMALL: "cap",
+  OTH_OTHER: "otr",
+  NET_OPERATING_INCOME: "res", TOTAL_EXPENSES: "res", SUBTOTAL_WC: "res", NET_CHANGE: "res", ENDING_CASH: "res", BEGINNING_CASH: "res",
+};
+/** Bloque que muestra cada fila (las hijas de capex van al bloque del subtotal). */
+const BLOCK_OF: Record<string, string> = { CAPEX_LARGE: "SUBTOTAL_CAPEX", CAPEX_PREV: "SUBTOTAL_CAPEX", CAPEX_NEW: "SUBTOTAL_CAPEX", CAPEX_SMALL: "SUBTOTAL_CAPEX", TOTAL_EXPENSES: "NET_OPERATING_INCOME", BEGINNING_CASH: "ENDING_CASH" };
+export const CALC_KEYS = new Set(Object.keys(TAB_OF));
+/** Abre la sub-pestaña que calcula `key` (lo usa el ƒ de cada fila del reporte). */
+export function abrirCalculo(key: string) {
+  window.dispatchEvent(new CustomEvent("cf-calc-open", { detail: key }));
+}
+function irAFilaDelReporte(key: string) {
+  const el = document.getElementById(`cfrow-${key}`);
+  if (!el) return;
+  el.scrollIntoView({ behavior: "smooth", block: "center" });
+  const prev = el.style.outline;
+  el.style.outline = "2px solid #c8a24a";
+  setTimeout(() => { el.style.outline = prev; }, 2200);
+}
+type Row = { label: string; vals: (number | null)[]; prev?: number | null; bold?: boolean; memo?: boolean; link?: string };
 type Block = { key: string; title: string; formula: string; rows: Row[]; result: number[]; check?: number[] };
 
 const MES = { es: ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"],
@@ -21,7 +47,8 @@ const MES = { es: ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep"
 
 const TXT = {
   es: {
-    tabs: { sup: "📋 Supuestos", for: "🧮 Fórmulas por línea", cru: "⚓ Caja inicial y cruce de año", ctl: "✅ Control" },
+    tabs: { sup: "📋 Supuestos", ing: "💰 Ingresos y cobros", pag: "🧾 Proveedores y planilla", iva: "🏛 IVA y renta", emp: "👥 Aguinaldo y servicio", cap: "🏗 Capex", otr: "🛡 Otros (seguro)", res: "Σ Resultado", cru: "⚓ Cruce de año", ctl: "✅ Control" },
+    goRow: "↗ ver en el reporte", fx: "Ver cómo se calcula",
     off: "El modelo de timing está apagado: activalo en Criterios del modelo para ver el cálculo.",
     param: "Supuesto", value: "Valor", how: "Cómo se usa / fuente",
     total: "Total", result: "Resultado (fila del reporte)", diff: "Diferencia vs reporte", dec: "Dic",
@@ -32,7 +59,8 @@ const TXT = {
     offs: ["4M antes", "3M antes", "2M antes", "1M antes", "Mismo mes", "+1M (crédito)"],
   },
   en: {
-    tabs: { sup: "📋 Assumptions", for: "🧮 Formulas by line", cru: "⚓ Opening cash & year boundary", ctl: "✅ Control" },
+    tabs: { sup: "📋 Assumptions", ing: "💰 Revenue & collections", pag: "🧾 Suppliers & payroll", iva: "🏛 IVA & income tax", emp: "👥 Aguinaldo & service", cap: "🏗 Capex", otr: "🛡 Other (insurance)", res: "Σ Result", cru: "⚓ Year boundary", ctl: "✅ Control" },
+    goRow: "↗ see in the report", fx: "See how it is calculated",
     off: "The timing model is off: enable it in Model criteria to see the calculation.",
     param: "Assumption", value: "Value", how: "How it is used / source",
     total: "Total", result: "Result (report row)", diff: "Difference vs report", dec: "Dec",
@@ -60,6 +88,17 @@ export default function CashflowCalculo({ data }: { data: CashFlowBudget }) {
   const L = en ? TXT.en : TXT.es;
   const M = en ? MES.en : MES.es;
   const [tab, setTab] = useState<Tab | null>(null);
+  useEffect(() => {
+    const h = (e: Event) => {
+      const key = (e as CustomEvent<string>).detail;
+      const tb = TAB_OF[key];
+      if (!tb) return;
+      setTab(tb);
+      setTimeout(() => document.getElementById(`calc-${BLOCK_OF[key] ?? key}`)?.scrollIntoView({ behavior: "smooth", block: "start" }), 150);
+    };
+    window.addEventListener("cf-calc-open", h);
+    return () => window.removeEventListener("cf-calc-open", h);
+  }, []);
   const yy = String(data.year).slice(2);
   const pyy = String(data.year - 1).slice(2);
   const calc = data.calculo;
@@ -121,6 +160,15 @@ export default function CashflowCalculo({ data }: { data: CashFlowBudget }) {
              { label: t("+ Factura de planilla a pagar el mes siguiente", "+ Payroll invoice payable next month"), vals: dp, prev: pv.deferred_payroll ?? null },
              { label: t("− Pago de la factura de planilla del mes anterior", "− Payment of prior month payroll invoice"), vals: neg(dpl) }],
       result: rowVals("WC_AP"), check: dv.map((v, i) => v - dvl[i] + dp[i] - dpl[i]) });
+    const payEff = inp.payroll.map((v, i) => Math.min(Math.max(v, 0), Math.max(inp.model_costs[i], 0)));
+    const payPaid = payEff.map((v, i) => v - dp[i] + dpl[i]);
+    const venPaid = inp.model_costs.map((v, i) => v - payEff[i] - dv[i] + dvl[i]);
+    b.push({ key: "PAGOS", title: t("Pagos a proveedores y planilla (memo)", "Payments to suppliers and payroll (memo)"),
+      formula: t("Lo que sale del banco: gastos del P&L − Δ cuentas por pagar. Planilla = factura del mes no diferida + factura del mes anterior; proveedores = parte del mes + saldo del mes anterior.",
+                 "Cash out: P&L expenses − Δ accounts payable. Payroll = undeferred part of the month's invoice + prior month invoice; suppliers = month's share + prior month balance."),
+      rows: [{ label: t("Pago de la factura de planilla", "Payroll invoice paid"), vals: payPaid },
+             { label: t("Pago al resto de proveedores", "Other suppliers paid"), vals: venPaid }],
+      result: payPaid.map((v, i) => v + venPaid[i]), check: inp.model_costs.map((v, i) => v - rowVals("WC_AP")[i]) });
     const remPrev = S("payable_prev");
     b.push({ key: "WC_TAX", title: "Tax credits/debits (IVA)",
       formula: t(`IVA débito (${pct(P.iva_rate)} × revenue) − IVA crédito (${pct(P.iva_rate)} × base de costos) − retención de IVA de tarjeta (${pct(P.card_iva_ret)} × ${pct(P.card_pct)} de los cobros) − IVA remitido del mes anterior. El saldo a favor se arrastra y absorbe lo que habría que pagar.`,
@@ -160,6 +208,11 @@ export default function CashflowCalculo({ data }: { data: CashFlowBudget }) {
                  `Manual payment of the annual return in month ${num(data.renta?.mes_pago)}: ${num(data.renta?.pago_manual)}. The year's accrued tax (${num(data.renta?.a_pagar)}) is paid next year.`),
       rows: [], result: rowVals("OTH_RENTA") });
     const noi = rowVals("NET_OPERATING_INCOME"), cap = rowVals("SUBTOTAL_CAPEX"), wc = rowVals("SUBTOTAL_WC");
+    const WCK = ["WC_DEP_RECV", "WC_DEP_APPL", "WC_AP", "WC_AR", "WC_TAX", "WC_PROV", "WC_RENTTAX", "WC_SERVICE"];
+    b.push({ key: "SUBTOTAL_WC", title: t("Subtotal capital de trabajo", "Working-capital subtotal"),
+      formula: t("Suma de las 8 líneas de capital de trabajo (cada una calculada en su pestaña)", "Sum of the 8 working-capital lines (each calculated in its own tab)"),
+      rows: WCK.filter(k => data.rows.some(r => r.key === k)).map(k => ({ label: data.rows.find(r => r.key === k)?.label ?? k, vals: rowVals(k), link: k })),
+      result: wc, check: WCK.map(rowVals).reduce((a, r) => a.map((v, i) => v + r[i]), z12()) });
     const othT = ["OTH_RENTA", "OTH_CONTRIB", "OTH_OTHER", "OTH_FX", "OTH_HOUSE", "OTH_ADJUST"].map(rowVals).reduce((a, r) => a.map((v, i) => v + r[i]), z12());
     b.push({ key: "NET_CHANGE", title: "Net Change in Cash", formula: t("NOI − Capex + Subtotal Working Capital + Otros movimientos", "NOI − Capex + Working-capital subtotal + Other movements"),
       rows: [{ label: "NOI", vals: noi }, { label: "− Capex", vals: neg(cap) }, { label: "+ Working Capital", vals: wc }, { label: t("+ Otros", "+ Other"), vals: othT }],
@@ -239,10 +292,10 @@ export default function CashflowCalculo({ data }: { data: CashFlowBudget }) {
   return (
     <>
       <span style={{ width: 1, height: 22, background: "var(--border-medium)", margin: "0 4px" }} />
-      {(["sup", "for", "cru", "ctl"] as Tab[]).map(btn)}
+      {(["sup", ...CALC_TABS, "cru", "ctl"] as Tab[]).map(btn)}
       {tab && (
         <div style={{ flexBasis: "100%", marginTop: 10, background: "var(--bg-card, var(--bg-elevated))", border: "1px solid var(--border-medium)", borderRadius: 8, padding: 14, overflowX: "auto", textAlign: "left" }}>
-          {!calc && tab !== "sup" ? <div style={{ fontSize: 13, color: "var(--text-secondary)" }}>{L.off}</div> : null}
+          {!calc && tab !== "sup" && tab !== "ctl" ? <div style={{ fontSize: 13, color: "var(--text-secondary)" }}>{L.off}</div> : null}
 
           {tab === "sup" && (
             <>
@@ -264,16 +317,18 @@ export default function CashflowCalculo({ data }: { data: CashFlowBudget }) {
             </>
           )}
 
-          {tab === "for" && calc && blocks.map(b => (
-            <div key={b.key} style={{ marginBottom: 18 }}>
-              <div style={{ fontWeight: 800, fontSize: 13 }}>{b.title}</div>
+          {CALC_TABS.includes(tab) && calc && blocks.filter(b => TAB_OF[b.key] === tab).map(b => (
+            <div key={b.key} id={`calc-${b.key}`} style={{ marginBottom: 18, scrollMarginTop: 90 }}>
+              <div style={{ fontWeight: 800, fontSize: 13 }}>{b.title}
+                {b.key !== "PAGOS" && <button onClick={() => irAFilaDelReporte(b.key)} style={{ marginLeft: 10, fontSize: 11, fontWeight: 700, color: "var(--brand)", background: "none", border: "1px solid var(--brand)", borderRadius: 5, padding: "1px 7px", cursor: "pointer" }}>{L.goRow}</button>}
+              </div>
               <div style={{ fontSize: 12, color: "var(--text-secondary)", margin: "2px 0 6px", fontStyle: "italic" }}>= {b.formula}</div>
               <table style={{ borderCollapse: "collapse" }}>
                 <thead>{colsHead(true)}</thead>
                 <tbody>
                   {b.rows.map(r => (
                     <tr key={r.label} style={{ color: r.memo ? "var(--text-secondary)" : undefined }}>
-                      <td style={tdl}>{r.label}</td><td style={td}>{fmt(r.prev ?? null)}</td>
+                      <td style={tdl}>{r.link ? <button onClick={() => abrirCalculo(r.link!)} title={L.fx} style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: "var(--brand)", font: "inherit", textDecoration: "underline" }}>{r.label}</button> : r.label}</td><td style={td}>{fmt(r.prev ?? null)}</td>
                       {r.vals.map((v, i) => <td key={i} style={td}>{fmt(v)}</td>)}
                       <td style={{ ...td, fontWeight: 700 }}>{r.memo ? "" : fmt(sum(r.vals.map(v => v ?? 0)))}</td></tr>))}
                   <tr style={{ borderTop: "1px solid var(--border-medium)", fontWeight: 800 }}>

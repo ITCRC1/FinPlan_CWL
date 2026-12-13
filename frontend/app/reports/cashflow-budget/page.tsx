@@ -13,7 +13,7 @@ import { useEscenarioDe } from "@/lib/escenarioPreferido";
 import { HOTEL_ID } from "@/lib/hotel";
 import { bajarCuadros, type FilaCuadro } from "@/lib/exportCuadro";
 import IrA from "@/components/IrA";
-import CashflowCalculo from "@/components/CashflowCalculo";
+import CashflowCalculo, { CALC_KEYS, abrirCalculo } from "@/components/CashflowCalculo";
 
 // Desglose unificado para el modal (sirve para WC y para Operating Performance).
 type ModalBd = { parts: WcBreakdownParte[]; total: number; source?: string; link?: string; link_label?: string };
@@ -682,7 +682,7 @@ export default function CashflowBudgetPage() {
                 const c = cal[r.key];
                 const inp11: React.CSSProperties = { width: 48, textAlign: "right", background: "var(--bg-input)", color: "var(--text-primary)", border: "1px solid var(--brand)", borderRadius: 4, padding: "3px 5px", fontSize: 11 };
                 return (
-                  <tr key={r.key} style={{ borderTop: "1px solid var(--border-subtle)", background: rowBg }}>
+                  <tr key={r.key} id={`cfrow-${r.key}`} style={{ borderTop: "1px solid var(--border-subtle)", background: rowBg, scrollMarginTop: 120 }}>
                     <td style={{ padding: "6px 8px", fontSize: 11, fontWeight: 700, color: strong ? "#cdd6ea" : "var(--text-disabled)", position: "sticky", left: 0, background: showSection ? (strong ? "var(--accent-total)" : "var(--bg-elevated)") : "transparent", whiteSpace: "normal", maxWidth: 130, lineHeight: 1.25, overflow: "hidden" }} title={showSection ? r.section : undefined}>
                       {showSection && (collapsible.has(r.section)
                         ? <button onClick={() => toggleSection(r.section)} title={collapsed.has(r.section) ? t("cfbVerDetalleTitle") : t("cfbColapsarTitle")} style={{ background: "none", border: "none", cursor: "pointer", color: "inherit", font: "inherit", fontWeight: 700, padding: 0 }}><span style={{ color: "var(--brand)", marginRight: 5 }}>{collapsed.has(r.section) ? "▸" : "▾"}</span>{r.section}</button>
@@ -690,6 +690,10 @@ export default function CashflowBudgetPage() {
                     </td>
                     <td style={{ padding: "6px 10px", fontSize: 12.5, fontWeight: labelBold ? 800 : 600, color: fg, whiteSpace: "nowrap" }}>
                       {rotuloFila(r)}
+                      {data?.calculo && CALC_KEYS.has(r.key) && (
+                        <button className="no-print" onClick={() => abrirCalculo(r.key)} title={t("cfbVerCalculo")}
+                          style={{ marginLeft: 7, fontSize: 10.5, fontWeight: 800, fontStyle: "italic", color: strong ? "#fff" : "var(--brand)", background: "none", border: `1px solid ${strong ? "#fff" : "var(--brand)"}`, borderRadius: 4, padding: "0 5px", cursor: "pointer", lineHeight: "15px" }}>ƒ</button>
+                      )}
                       {/* El Ajuste manual es un plug para cuadrar la caja. Que sea
                           manual está bien; lo que no está bien es que se confunda con
                           una partida real del flujo. Si tiene monto, se marca. */}
