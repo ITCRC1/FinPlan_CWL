@@ -676,7 +676,7 @@ export default function CashflowBudgetPage() {
                 const inp11: React.CSSProperties = { width: 48, textAlign: "right", background: "var(--bg-input)", color: "var(--text-primary)", border: "1px solid var(--brand)", borderRadius: 4, padding: "3px 5px", fontSize: 11 };
                 return (
                   <tr key={r.key} style={{ borderTop: "1px solid var(--border-subtle)", background: rowBg }}>
-                    <td style={{ padding: "6px 8px", fontSize: 11, fontWeight: 700, color: strong ? "#cdd6ea" : "var(--text-disabled)", position: "sticky", left: 0, background: showSection ? (strong ? "var(--accent-total)" : "var(--bg-elevated)") : "transparent", whiteSpace: "nowrap" }}>
+                    <td style={{ padding: "6px 8px", fontSize: 11, fontWeight: 700, color: strong ? "#cdd6ea" : "var(--text-disabled)", position: "sticky", left: 0, background: showSection ? (strong ? "var(--accent-total)" : "var(--bg-elevated)") : "transparent", whiteSpace: "normal", maxWidth: 130, lineHeight: 1.25, overflow: "hidden" }} title={showSection ? r.section : undefined}>
                       {showSection && (collapsible.has(r.section)
                         ? <button onClick={() => toggleSection(r.section)} title={collapsed.has(r.section) ? t("cfbVerDetalleTitle") : t("cfbColapsarTitle")} style={{ background: "none", border: "none", cursor: "pointer", color: "inherit", font: "inherit", fontWeight: 700, padding: 0 }}><span style={{ color: "var(--brand)", marginRight: 5 }}>{collapsed.has(r.section) ? "▸" : "▾"}</span>{r.section}</button>
                         : r.section)}
