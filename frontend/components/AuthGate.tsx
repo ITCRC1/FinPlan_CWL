@@ -5,13 +5,13 @@ import { useTranslations } from "next-intl";
 import { getToken, refrescarSesion } from "@/lib/api";
 
 /** Vida del token. ⚠️ Debe coincidir con `TOKEN_TTL` de `backend/app/auth.py`. */
-const TTL_MS = 10 * 60 * 1000;
+const TTL_MS = 8 * 60 * 60 * 1000;
 /** Cada cuánto se revisa si hay que renovar. */
 const LATIDO_MS = 30 * 1000;
 /**
- * Cuánto se espera entre renovaciones. Acota cuánto puede pasarse de 10 minutos
+ * Cuánto se espera entre renovaciones. Acota cuánto puede pasarse de 8 horas
  * el cierre real: con 2 minutos, a quien deja de trabajar lo sacan entre el
- * minuto 10 y el 12. Bajarlo afina el corte y sube las llamadas; subirlo hace
+ * las 8 horas y las 8 h 2 min. Bajarlo afina el corte y sube las llamadas; subirlo hace
  * lo contrario. No puede acercarse a `TTL_MS` o la renovación llega tarde.
  */
 const ENTRE_RENOVACIONES_MS = 2 * 60 * 1000;

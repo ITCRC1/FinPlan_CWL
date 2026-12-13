@@ -29,8 +29,8 @@ def _leer(p: pathlib.Path) -> str:
 def test_token_dura_diez_minutos():
     """El backend emite tokens de 10 minutos."""
     from app.auth import TOKEN_TTL
-    assert TOKEN_TTL == 600, (
-        f"TOKEN_TTL es {TOKEN_TTL}s y se esperaba 600 (10 min). Si el cambio "
+    assert TOKEN_TTL == 28800, (
+        f"TOKEN_TTL es {TOKEN_TTL}s y se esperaba 28800 (8 h, owner 13-dic-2026). Si el cambio "
         "es a propósito, actualizá también TTL_MS en AuthGate.tsx.")
 
 

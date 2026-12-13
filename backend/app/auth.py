@@ -28,7 +28,7 @@ SECRET = os.environ.get("SECRET_KEY", "dev-secret-change-me")
 # ⚠️ Si se cambia este número hay que cambiar `TTL_MS` en `AuthGate.tsx`. Si el
 # front creyera que la vida es más larga de lo que es, renovaría tarde y sacaría
 # a gente que está escribiendo. Lo blinda `tests/test_sesion_por_inactividad.py`.
-TOKEN_TTL = 60 * 10   # 10 minutos (ver nota de arriba)
+TOKEN_TTL = 60 * 60 * 8   # 8 horas de inactividad (owner, 13-dic-2026; antes 10 min)
 PBKDF2_ITERS = 200_000
 
 
