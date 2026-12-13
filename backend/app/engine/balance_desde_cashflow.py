@@ -146,7 +146,7 @@ def proyectar_balance(anchor_lines: list[dict], meses: list[dict]) -> dict:
             cur[i_ytd] = 0.0
         # 1) movimientos de capital de trabajo, otros y capex
         for k, v in cf.items():
-            if k in NO_MOV or not v:
+            if k in NO_MOV or k.startswith(("SUBTOTAL", "TOTAL")) or not v:
                 continue
             if k.startswith("CAPEX_"):
                 aplica(i_capex, float(v))      # capex = salida de caja → activo fijo

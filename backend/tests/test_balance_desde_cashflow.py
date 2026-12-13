@@ -29,6 +29,7 @@ def _ancla():
 def _mes(mes, caja_ini, noi, capex, wc, pl):
     net = noi - capex + sum(wc.values())
     cf = {"NET_OPERATING_INCOME": noi, "CAPEX_LARGE": capex, "NET_CHANGE": net,
+          "SUBTOTAL_CAPEX": capex, "SUBTOTAL_WC": sum(wc.values()), "TOTAL_EXPENSES": -1.0,
           "ENDING_CASH": caja_ini + net, **wc}
     return {"mes": mes, "cf": cf, "pl": pl, "caja_cf": caja_ini + net}
 
