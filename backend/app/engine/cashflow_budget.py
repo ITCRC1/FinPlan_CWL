@@ -423,7 +423,7 @@ def wc_schedule(R: list[float], C: list[float], p: dict,
     resto = [C[t] - pr_part[t] for t in range(N)]
     # Management fee: sale de la regla general y se paga su % el mes siguiente.
     fw = p.get("_fee_window")
-    fnx_raw = p.get("mgmt_fee_next_pct")
+    fnx_raw = _gp(p, "mgmt_fee_next_pct")   # cae al default del motor si los criterios no lo traen
     if fnx_raw is not None and isinstance(fw, list) and len(fw) == N and any(abs(_ff(x)) > 0.005 for x in fw):
         fnx = min(1.0, max(0.0, _ff(fnx_raw)))
         fee_part = [min(max(_ff(fw[t]), 0.0), max(resto[t], 0.0)) for t in range(N)]
