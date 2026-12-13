@@ -403,12 +403,16 @@ def wc_schedule(R: list[float], C: list[float], p: dict,
     ser = aguinaldo_series(p)
     acc = p.get("_agu_window")
     if ser and isinstance(acc, list) and len(acc) == N:
-        prov = [acc[t] - (_agu_pago(acc, ser, t) if ((t % 12) + 1) == pm else 0.0) for t in range(N)]
+        agu_acc = list(acc)
+        agu_pay = [(_agu_pago(acc, ser, t) if ((t % 12) + 1) == pm else 0.0) for t in range(N)]
     elif ser:
-        prov = [ser[t % 12] - (sum(ser) if ((t % 12) + 1) == pm else 0.0) for t in range(N)]
+        agu_acc = [ser[t % 12] for t in range(N)]
+        agu_pay = [(sum(ser) if ((t % 12) + 1) == pm else 0.0) for t in range(N)]
     else:
         ag = g("aguinaldo_monthly")
-        prov = [ag - (ag * 12 if ((t % 12) + 1) == pm else 0.0) for t in range(N)]
+        agu_acc = [ag] * N
+        agu_pay = [(ag * 12 if ((t % 12) + 1) == pm else 0.0) for t in range(N)]
+    prov = [agu_acc[t] - agu_pay[t] for t in range(N)]
     # ── IVA: efecto de caja = variación del saldo de IVA por pagar (float) ──────
     # El IVA se COBRA en ventas y se PAGA en compras durante el mes (queda en caja
     # hasta liquidar al mes siguiente); la retención de tarjeta adelanta crédito de
@@ -478,6 +482,10 @@ def wc_schedule(R: list[float], C: list[float], p: dict,
         "deferred": deferred, "deferred_vendors": deferred_vendors,
         "deferred_payroll": deferred_payroll,
         "svc_collected": svc_collected, "svc_paid": svc_paid,
+        # detalle para la pestaña "Fórmulas por línea"
+        "received_gross": received_gross, "ret_held": ret_held, "ret_release": ret_release,
+        "applied_adv": [adv[t] * R[t] * gf for t in range(N)], "adv_share": adv,
+        "agu_acc": agu_acc, "agu_pay": agu_pay, "cash_op": cash_op,
     }
 
 
@@ -690,7 +698,7 @@ def wc_schedule_ventana(revenue: list[float], costs: list[float], p: dict,
                         next_rev=None, next_costs=None,
                         fb_rev=None, prior_fb=None, next_fb=None,
                         payroll=None, prior_payroll=None, next_payroll=None,
-                        prior_agu=None, next_agu=None) -> dict:
+                        prior_agu=None, next_agu=None, con_previo: bool = False) -> dict:
     """`wc_schedule` corrido sobre la ventana [año anterior + año + siguiente] y
     recortado al año — TODAS las series, no solo las 7 partidas de la pantalla.
 
@@ -737,6 +745,10 @@ def wc_schedule_ventana(revenue: list[float], costs: list[float], p: dict,
     remitir = s["iva_net"]
     out["payable_prev"] = [(remitir[off + t - 1] if off + t - 1 >= 0 else 0.0)
                            for t in range(n)]
+    if con_previo:
+        # valores del mes ANTERIOR al año (dic del año previo): saldos que enero liquida
+        out["_prev"] = ({k: v[off - 1] for k, v in s.items() if isinstance(v, list) and len(v) == len(R)}
+                        if off > 0 else {})
     return out
 
 
@@ -1174,6 +1186,34 @@ def compute_cashflow_budget(monthly: dict, inputs: dict, opening_cash: float,
     wc_params = (wc_model or {}).get("params", {})
     model_costs = wc_cost_base(costs, payroll, wc_params)
     ww = wc_window or {}
+    calculo = None
+    if wc_on:
+        _det = wc_schedule_ventana(
+            revenue, model_costs, wc_params,
+            prior_rev=ww.get("prior_rev"), prior_costs=ww.get("prior_costs"),
+            next_rev=ww.get("next_rev"), next_costs=ww.get("next_costs"),
+            fb_rev=fb_rev, prior_fb=ww.get("prior_fb"), next_fb=ww.get("next_fb"),
+            payroll=payroll, prior_payroll=ww.get("prior_payroll"), next_payroll=ww.get("next_payroll"),
+            prior_agu=ww.get("prior_agu"), next_agu=ww.get("next_agu"), con_previo=True)
+        _keys = ("received_gross", "ret_held", "ret_release", "same", "received", "applied_adv",
+                 "applied", "adv_share", "credit", "ar_collected", "deferred_vendors",
+                 "deferred_payroll", "iva_out", "iva_in", "iva_ret", "iva_net", "iva_credito",
+                 "iva_obligacion", "payable_prev", "card_base", "cash_op", "renta_ret",
+                 "svc_collected", "svc_paid", "agu_acc", "agu_pay")
+        _r2 = lambda v: round(float(v), 2)
+        calculo = {
+            "series": {k: [_r2(x) for x in _det[k]] for k in _keys if k in _det},
+            "prev": {k: _r2(v) for k, v in (_det.get("_prev") or {}).items() if k in _keys},
+            "inputs": {
+                "revenue": [_r2(x) for x in revenue],
+                "costs": [_r2(x) for x in costs],
+                "model_costs": [_r2(x) for x in model_costs],
+                "payroll": [_r2(x) for x in (payroll or [0.0] * 12)][:12],
+                "fb": [_r2(x) for x in fb_rev],
+                "insurance": [_r2(_pl(monthly, m, "PROPERTY_INSURANCE")) for m in MONTHS],
+            },
+            "has_prior": bool(ww.get("prior_rev")), "has_next": bool(ww.get("next_rev")),
+        }
     wc_vals = compute_wc_model(
         revenue, model_costs, wc_params,
         prior_rev=ww.get("prior_rev"), prior_costs=ww.get("prior_costs"),
@@ -1400,4 +1440,4 @@ def compute_cashflow_budget(monthly: dict, inputs: dict, opening_cash: float,
     re["full_year"] = round(ending[11], 2)
     rows.append(re)
 
-    return {"opening_cash": round(float(opening_cash or 0), 2), "rows": rows}
+    return {"opening_cash": round(float(opening_cash or 0), 2), "rows": rows, "calculo": calculo}

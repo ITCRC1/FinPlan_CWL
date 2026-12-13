@@ -3834,6 +3834,14 @@ export interface CashFlowBudget {
   wc_integrated?: { prior?: { id: string; year: number; label: string } | null; next?: { id: string; year: number; label: string } | null } | null;
   has_overrides?: boolean;
   copy_result?: { version_name: string; months: number[]; mapped: string[]; skipped: string[] };
+  renta?: { tasa: number; ebt: number; a_pagar: number; mes_pago: number; pago_manual: number; pasa_al_flujo: number } | null;
+  /** Detalle del cálculo (sub-pestañas Supuestos / Fórmulas / Cruce / Control). */
+  calculo?: {
+    series: Record<string, number[]>;
+    prev: Record<string, number>;
+    inputs: { revenue: number[]; costs: number[]; model_costs: number[]; payroll: number[]; fb: number[]; insurance: number[] };
+    has_prior: boolean; has_next: boolean;
+  } | null;
 }
 export async function getCashflowBudget(scenarioId: string): Promise<CashFlowBudget> {
   return api.get<CashFlowBudget>(`/scenarios/${scenarioId}/cashflow-budget/`);

@@ -13,6 +13,7 @@ import { useEscenarioDe } from "@/lib/escenarioPreferido";
 import { HOTEL_ID } from "@/lib/hotel";
 import { bajarCuadros, type FilaCuadro } from "@/lib/exportCuadro";
 import IrA from "@/components/IrA";
+import CashflowCalculo from "@/components/CashflowCalculo";
 
 // Desglose unificado para el modal (sirve para WC y para Operating Performance).
 type ModalBd = { parts: WcBreakdownParte[]; total: number; source?: string; link?: string; link_label?: string };
@@ -553,6 +554,11 @@ export default function CashflowBudgetPage() {
           style={{ padding: "7px 14px", fontSize: 12, fontWeight: 700, borderRadius: 6, cursor: rows.length ? "pointer" : "default", background: "transparent", color: "var(--positive)", border: "1px solid var(--positive)", opacity: rows.length ? 1 : 0.5 }}>⬇ Excel</button>
       </div>
 
+      {versions.length === 0 && data && (
+        <div className="no-print" style={{ display: "flex", gap: 8, justifyContent: "center", alignItems: "center", margin: "0 0 16px", flexWrap: "wrap" }}>
+          <CashflowCalculo data={data} />
+        </div>
+      )}
       {versions.length > 0 && (
         <div className="no-print" style={{ display: "flex", gap: 8, justifyContent: "center", alignItems: "center", margin: "0 0 16px", flexWrap: "wrap" }}>
           <span style={{ fontSize: 11.5, fontWeight: 700, color: GOLD }}>{t("pullActuals")}</span>
@@ -581,6 +587,7 @@ export default function CashflowBudgetPage() {
             style={{ padding: "6px 12px", fontSize: 12, fontWeight: 700, borderRadius: 6, cursor: saving ? "default" : "pointer", background: "var(--bg-elevated)", color: GOLD, border: `1px solid ${GOLD}` }}>
             {t("capex12")}
           </button>
+          {data && <CashflowCalculo data={data} />}
           {data?.has_overrides && (
             <button onClick={clearOverrides} disabled={saving} title={t("quitarRealesTitle")}
               style={{ padding: "6px 12px", fontSize: 12, fontWeight: 700, borderRadius: 6, cursor: "pointer", background: "var(--bg-input)", color: "var(--negative)", border: "1px solid var(--border-medium)" }}>
