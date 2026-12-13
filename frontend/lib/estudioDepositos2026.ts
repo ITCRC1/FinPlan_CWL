@@ -459,8 +459,8 @@ export const ESTUDIO_DEPOSITOS_2026 = {
 } as const;
 
 /* Cobros 2026 por forma de pago (journal de Opera, ene–dic 2026, sin traslados
-   internos 9910/9900/3773). «BAC Compra Click» se toma como tarjeta (pago en
-   línea con tarjeta): confirmar. Criterio del owner: TODO cobro con tarjeta
+   internos 9910/9900/3773). «BAC Compra Click» es pago con tarjeta en línea
+   (confirmado por el owner 2026-12-12). Criterio del owner: TODO cobro con tarjeta
    retiene 5% y se acredita el mes siguiente contra el IVA (nada contra Renta). */
 export const ESTUDIO_TARJETA_2026 = {
   cardPct: 0.45,

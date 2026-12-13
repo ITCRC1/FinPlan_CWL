@@ -52,7 +52,7 @@ Opera en 38 de 39 días revisados; el saldo al 30-nov-2026 da 1,027,717 vs 1,025
 - Reversos y devoluciones ≈ 5% de lo recibido, pero son correcciones de pagos en reservas activas (ya netas en la
   matriz). Las canceladas solo depositaron 37k en el período (se devolvió 11k). → **retención recomendada 0**.
 - Formas de pago 2026: transferencias 54%, BAC Compra Click 21%, tarjetas en datáfono/e-commerce 24%, efectivo 1%.
-  Con Compra Click como tarjeta → **45% con tarjeta** (FinPlan traía 70%). *Confirmar que Compra Click es tarjeta.*
+  Con Compra Click como tarjeta → **45% con tarjeta** (FinPlan traía 70%). (Compra Click = pago con tarjeta en línea, confirmado por el owner.)
 
 **Pruebas del modelo** (matriz calibrada + factor 1.11 + 11% mismo mes, con el revenue real de 2026):
 - Aplicados vs 9910 de Opera: dentro de ±6% en ene, feb, abr, jul, ago y nov; **−2% en el acumulado ene–nov**.
