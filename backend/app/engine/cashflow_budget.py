@@ -401,7 +401,10 @@ def wc_schedule(R: list[float], C: list[float], p: dict,
     # 0.00 y la fila parecía apagada — por eso nadie lo notaba.
     pm = int(g("aguinaldo_pay_month"))
     ser = aguinaldo_series(p)
-    if ser:
+    acc = p.get("_agu_window")
+    if ser and isinstance(acc, list) and len(acc) == N:
+        prov = [acc[t] - (_agu_pago(acc, ser, t) if ((t % 12) + 1) == pm else 0.0) for t in range(N)]
+    elif ser:
         prov = [ser[t % 12] - (sum(ser) if ((t % 12) + 1) == pm else 0.0) for t in range(N)]
     else:
         ag = g("aguinaldo_monthly")
@@ -588,7 +591,14 @@ def wc_breakdown(R: list[float], C: list[float], p: dict, key: str, t: int,
     elif key == "WC_PROV":
         pm = int(g("aguinaldo_pay_month"))
         ser = aguinaldo_series(p)
-        if ser:
+        acc = p.get("_agu_window")
+        if ser and isinstance(acc, list) and len(acc) == len(R):
+            add("Provisión de aguinaldo del mes (+, de la planilla)", acc[t],
+                "provision_aguinaldo_del_mes_planilla")
+            if ((t % 12) + 1) == pm:
+                add("Pago del aguinaldo (−, dic año anterior → nov)", -_agu_pago(acc, ser, t),
+                    "pago_del_aguinaldo")
+        elif ser:
             add("Provisión de aguinaldo del mes (+, de la planilla)", ser[t % 12],
                 "provision_aguinaldo_del_mes_planilla")
             if ((t % 12) + 1) == pm:
@@ -637,6 +647,33 @@ def wc_breakdown(R: list[float], C: list[float], p: dict, key: str, t: int,
             "check": round(sum(x["amount"] for x in parts), 2)}
 
 
+def _ventana_aguinaldo(p: dict, n_prior: int, n: int, n_next: int,
+                       prior_agu=None, next_agu=None) -> list[float] | None:
+    """Provisión de aguinaldo alineada a la ventana [año anterior + año + siguiente].
+
+    Cada año usa SU propia serie (la de su planilla): el pago de diciembre cubre
+    dic del año anterior → nov del año (ley CR), así que la provisión de dic-26
+    tiene que salir de la planilla 2026, no de la 2027. Si un vecino no trae
+    serie se usa la del año (respaldo anterior). None si el año no tiene serie."""
+    ser = aguinaldo_series(p)
+    if not ser:
+        return None
+    def fit(x, k):
+        v = [float(a or 0) for a in (x or [])]
+        if len(v) < 12 or not any(abs(a) > 0.005 for a in v):
+            v = list(ser)
+        return [v[i % 12] for i in range(k)]
+    return fit(prior_agu, n_prior) + [ser[i % 12] for i in range(n)] + fit(next_agu, n_next)
+
+
+def _agu_pago(acc: list[float], ser: list[float], t: int) -> float:
+    """Pago de aguinaldo en el índice t: los 12 meses anteriores (dic año ant. →
+    nov). En el primer año de la ventana no hay historia: se usa la serie del año."""
+    if t >= 12:
+        return sum(acc[t - 12:t])
+    return sum(ser)
+
+
 def _ventana_planilla(prior_vals, n, next_vals, payroll, prior_payroll, next_payroll):
     """Planilla alineada a la ventana [año anterior + año + siguiente]. None si
     no hay planilla del año (la regla de la factura de planilla no aplica)."""
@@ -652,7 +689,8 @@ def wc_schedule_ventana(revenue: list[float], costs: list[float], p: dict,
                         prior_rev=None, prior_costs=None,
                         next_rev=None, next_costs=None,
                         fb_rev=None, prior_fb=None, next_fb=None,
-                        payroll=None, prior_payroll=None, next_payroll=None) -> dict:
+                        payroll=None, prior_payroll=None, next_payroll=None,
+                        prior_agu=None, next_agu=None) -> dict:
     """`wc_schedule` corrido sobre la ventana [año anterior + año + siguiente] y
     recortado al año — TODAS las series, no solo las 7 partidas de la pantalla.
 
@@ -687,6 +725,9 @@ def wc_schedule_ventana(revenue: list[float], costs: list[float], p: dict,
     C = prc + list(costs) + nrc
     FB = pfb + (fb if fb else [0.0] * n) + nfb
     off = len(pr)
+    aw = _ventana_aguinaldo(p, len(pr), n, len(nr), prior_agu, next_agu)
+    if aw:
+        p = {**p, "_agu_window": aw}
     s = wc_schedule(R, C, p, fb=FB, pr=_ventana_planilla(pr, n, nr, payroll, prior_payroll, next_payroll))
 
     out = {k: (v[off:off + n] if isinstance(v, list) else v) for k, v in s.items()}
@@ -705,7 +746,9 @@ def compute_wc_model(revenue: list[float], costs: list[float], p: dict,
                      fb_rev: list[float] | None = None,
                      prior_fb: list[float] | None = None, next_fb: list[float] | None = None,
                      payroll: list[float] | None = None, prior_payroll: list[float] | None = None,
-                     next_payroll: list[float] | None = None) -> dict:
+                     next_payroll: list[float] | None = None,
+                     prior_agu: list[float] | None = None,
+                     next_agu: list[float] | None = None) -> dict:
     """Devuelve {row_key: [12]} para las 7 partidas WC desde el modelo de timing.
 
     Si se pasan ventas de años ADYACENTES (prior/next), corre la matriz sobre la
@@ -729,6 +772,9 @@ def compute_wc_model(revenue: list[float], costs: list[float], p: dict,
     if not pfb: pfb = [0.0] * len(pr)
     if not nfb: nfb = [0.0] * len(nr)
     FB = pfb + (fb if fb else [0.0] * len(revenue)) + nfb
+    aw = _ventana_aguinaldo(p, len(pr), len(revenue), len(nr), prior_agu, next_agu)
+    if aw:
+        p = {**p, "_agu_window": aw}
     s = wc_schedule(R, C, p, fb=FB, pr=_ventana_planilla(pr, len(revenue), nr, payroll, prior_payroll, next_payroll))
     return {k: s[k][off:off + len(revenue)] for k in _WC_KEYS}
 
@@ -1116,7 +1162,10 @@ def compute_cashflow_budget(monthly: dict, inputs: dict, opening_cash: float,
     drivers = drivers or {}
     revenue = [_pl(monthly, m, "TOTAL_REVENUES") for m in MONTHS]
     # revenue de A&B (REV_FB) — base del 10% de servicio de ley (pass-through).
-    fb_rev = [_pl(monthly, m, "REV_FB") for m in MONTHS]
+    # 10% de servicio de ley: sobre TODO el consumo de A&B (comida + bebida + misc),
+    # igual que el desglose (pl_api._ingreso_ab). Antes solo REV_FB (comida).
+    fb_rev = [_pl(monthly, m, "REV_FB") + _pl(monthly, m, "REV_FB_BEV") + _pl(monthly, m, "REV_FB_MISC")
+              for m in MONTHS]
     # costos operativos (magnitud positiva) — base para A/P (modo días) e IVA.
     costs = [_pl(monthly, m, "TOTAL_OPEXP") + _pl(monthly, m, "TOTAL_OVERHEAD")
              + _pl(monthly, m, "TOTAL_NON_OP") for m in MONTHS]
@@ -1131,6 +1180,7 @@ def compute_cashflow_budget(monthly: dict, inputs: dict, opening_cash: float,
         next_rev=ww.get("next_rev"), next_costs=ww.get("next_costs"),
         fb_rev=fb_rev, prior_fb=ww.get("prior_fb"), next_fb=ww.get("next_fb"),
         payroll=payroll, prior_payroll=ww.get("prior_payroll"), next_payroll=ww.get("next_payroll"),
+        prior_agu=ww.get("prior_agu"), next_agu=ww.get("next_agu"),
     ) if wc_on else {}
 
     def row(section, key, label, values, kind, editable=False, driver=None):

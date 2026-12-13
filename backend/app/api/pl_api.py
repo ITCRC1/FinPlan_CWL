@@ -1487,6 +1487,7 @@ async def get_wc_breakdown(scenario_id: str, row: str, month: int):
         # Ventana del cruce de año — solo si el modelo está activo (igual que el payload)
         pr_r = pr_c = pr_fb = nx_r = nx_c = nx_fb = None
         pr_pay = nx_pay = None
+        prior = nxt = None
         if wcp and wcp.enabled:
             # Misma regla que el reporte (ancla → vigente → Working): si el desglose
             # eligiera otro vecino explicaría el número con otra ventana.
@@ -1509,8 +1510,14 @@ async def get_wc_breakdown(scenario_id: str, row: str, month: int):
         def label_fn(gi: int) -> str:
             return f"{_MONTH_ABBR[gi % 12]}-{str(base_year + gi // 12)[2:]}"
         t = off + (month - 1)
-        from app.engine.cashflow_budget import _ventana_planilla
+        from app.engine.cashflow_budget import _ventana_planilla, _ventana_aguinaldo
         PRW = _ventana_planilla(pr_r, 12, nx_r, payroll, pr_pay, nx_pay)
+        from app.api._cashflow_criterios import _aguinaldo_de_planilla
+        pr_agu = await _aguinaldo_de_planilla(session, prior) if prior is not None else None
+        nx_agu = await _aguinaldo_de_planilla(session, nxt) if nxt is not None else None
+        _aw = _ventana_aguinaldo(params, len(pr_r), 12, len(nx_r), pr_agu, nx_agu)
+        if _aw:
+            params = {**params, "_agu_window": _aw}
         bd = wc_breakdown(R, C, params, row, t, label_fn, fb=FB, pr=PRW)
         bd["row"] = row
         bd["month_label"] = label_fn(t)

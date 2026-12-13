@@ -144,8 +144,8 @@ async def series_pl(session, scn) -> tuple[list[float], list[float], list[float]
                 rev[i] = amt
             elif code in ("TOTAL_OPEXP", "TOTAL_OVERHEAD", "TOTAL_NON_OP"):
                 cost[i] += amt
-            elif code == "REV_FB":
-                fb[i] = amt
+            elif code in ("REV_FB", "REV_FB_BEV", "REV_FB_MISC"):
+                fb[i] += amt                   # servicio 10% sobre todo A&B
             elif code == "CAPITAL_EXPENSE":
                 capex[i] = amt
     return rev, cost, fb, capex
@@ -179,7 +179,10 @@ async def ventana_wc(session, scenario) -> tuple[dict, dict]:
     ventana = {"prior_rev": pr[0], "prior_costs": pr[1], "prior_fb": pr[2],
                "next_rev": nx[0], "next_costs": nx[1], "next_fb": nx[2],
                "prior_payroll": await payroll_series(session, prev) if prev is not None else None,
-               "next_payroll": await payroll_series(session, nxt) if nxt is not None else None}
+               "next_payroll": await payroll_series(session, nxt) if nxt is not None else None,
+               # aguinaldo de cada vecino, de SU planilla (pago dic = dic ant. → nov)
+               "prior_agu": await _aguinaldo_de_planilla(session, prev) if prev is not None else None,
+               "next_agu": await _aguinaldo_de_planilla(session, nxt) if nxt is not None else None}
     integrado = {
         "prior": {"id": prev.id, "year": prev.year, "type": prev.type,
                   "version": prev.version} if prev else None,

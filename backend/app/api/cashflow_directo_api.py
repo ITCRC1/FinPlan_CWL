@@ -159,8 +159,8 @@ async def _lines_from_pl(session, scenario: Scenario):
             if "TOTAL" in code:
                 continue
             name = ln.line_name or code
-            if code == "REV_FB":
-                tot["fb"][i] = amt
+            if code in ("REV_FB", "REV_FB_BEV", "REV_FB_MISC"):
+                tot["fb"][i] += amt            # servicio 10% sobre todo A&B
             # ⚠️ Quién es «gasto» lo decide `_pl_component`, NO una lista de
             # prefijos propia. Acá había una: `OPEX_`/`OPEXP_`/`OH_`/`OVH_`, sin
             # los bloques de **Cost of Sales** (`COS_`, `COH_`). Pero el total
