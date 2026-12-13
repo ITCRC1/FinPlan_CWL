@@ -488,3 +488,48 @@ def pl_estado(wb, nombre, titulo, sub, meta, lines, todas=None, posicion=None, c
             row[a] = row[main]
     row["_chk"] = chk_rows
     return ws, row
+
+
+def formato_dolares(wb):
+    """Owner, 14-dic-2026: «cualquier negativo debe venir en rojo y entre paréntesis» y
+    «debe traer el signo de dólares». Se aplica a toda celda con formato de monto."""
+    for ws in wb.worksheets:
+        for row in ws.iter_rows():
+            for c in row:
+                f = c.number_format or ""
+                if "%" in f and "[Red]" not in f and f.startswith("0.0%"):
+                    c.number_format = '0.0%;[Red](0.0%);"-"'
+                    continue
+                if "#,##0" in f and "%" not in f and "$" not in f:
+                    dec = ".00" if "#,##0.00" in f else ""
+                    c.number_format = f'"$"#,##0{dec};[Red]("$"#,##0{dec});"-"'
+
+
+def guia(wb, titulo, filas, posicion=None):
+    """Hoja «Cómo auditar» (owner, 14-dic-2026: «que las fórmulas se puedan auditar
+    fácilmente para validar los datos»). filas: [(tipo, a, b)] con tipo sec|row|txt."""
+    ws = wb.create_sheet("Cómo auditar", posicion) if posicion is not None else wb.create_sheet("Cómo auditar")
+    _put(ws, "A1", titulo, "16234D", bold=True, size=14)
+    _put(ws, "A2", "Cada cifra se puede seguir hasta su origen: clic en la celda, Ctrl+[ salta a la celda de donde sale "
+                   "(Ctrl+] o F5 + Enter para volver). En la cinta: Fórmulas → Rastrear precedentes / dependientes.", "595959", size=9, italic=True)
+    r = 4
+    for tipo, a, b in filas:
+        if tipo == "sec":
+            r += 1
+            _put(ws, f"A{r}", a, "FFFFFF", bold=True, fill=HDR)
+            ws.cell(row=r, column=2).fill = HDR
+            if b:
+                _put(ws, f"B{r}", b, "FFFFFF", bold=True, fill=HDR)
+        elif tipo == "row":
+            _put(ws, f"A{r}", a, bold=True)
+            _put(ws, f"B{r}", b)
+        else:
+            _put(ws, f"A{r}", a, "595959", size=9)
+        ws.cell(row=r, column=2).alignment = Alignment(wrap_text=True, vertical="top")
+        ws.cell(row=r, column=1).alignment = Alignment(wrap_text=True, vertical="top")
+        r += 1
+    _put(ws, "A3", "Azul = dato de FinPlan  ·  Negro = fórmula  ·  Verde = enlace a otra pestaña  ·  Amarillo = control (debe dar 0)", bold=True)
+    ws.column_dimensions["A"].width = 44
+    ws.column_dimensions["B"].width = 110
+    ws.sheet_view.showGridLines = False
+    return ws

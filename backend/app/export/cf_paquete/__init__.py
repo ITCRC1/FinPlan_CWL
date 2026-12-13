@@ -270,6 +270,18 @@ def libro_valores(V: dict, thr: int) -> bytes:
     put(K, "C9", f"='Cash Flow'!N{POS['ENDING_CASH']}", GREEN, NUM, bold=True)
     K.column_dimensions["B"].width = 64
     K.column_dimensions["C"].width = 14
+    from app.export.cf_paquete.formulas import formato_dolares, guia
+    guia(wb, f"Cómo auditar este libro — {label}", [
+        ("sec", "Cadena de cálculo", "De dónde sale cada número"),
+        ("row", f"1. {PLN}", "P&L del año en el formato de la app. Detalle = dato de FinPlan (azul); Total Revenues, GOP, EBITDA, EBT y Net Profit = fórmula; control al pie."),
+        ("row", "2. Cash Flow", f"Revenue y gastos = enlace a '{PLN}' (verde). Capital de trabajo y otros movimientos = dato de FinPlan (en los meses reales es la caja del banco; en los proyectados, el modelo con los criterios de {crit}). Subtotales y caja = fórmula."),
+        ("row", "3. Balance Sheet", "Último balance real + cada mes = mes anterior + movimientos de la hoja Cash Flow + P&L (bloque de movimientos en la misma hoja). Al pie, el balance de FinPlan."),
+        ("row", "4. Criterios", "Los criterios de caja usados en los meses proyectados."),
+        ("sec", "Controles (todos deben dar 0)", "Dónde"),
+        ("row", "Control", "C4 = caja vs FinPlan; C5–C7 = balance cuadra, caja del balance = caja del cash flow, balance = FinPlan"),
+        ("row", f"{PLN}", "Al pie: Total revenues, GOP, EBITDA y Net profit contra FinPlan"),
+    ])
+    formato_dolares(wb)
     for ws in wb.worksheets:
         ws.sheet_view.showGridLines = False
     out = io.BytesIO()

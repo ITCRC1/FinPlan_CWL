@@ -899,7 +899,37 @@ xrow("Each month-end", None, "1) Load the month's actuals into the current forec
 import os as _os
 exec(open(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "tabs_gen.py"), encoding="utf-8").read())
 exec(open(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "balance_tab.py"), encoding="utf-8").read())
-order = ["Resumen", PLN[1], "Balance Sheet", "Assumptions (EN)", "Supuestos", "Modelos corridos", "Ventana", "P&L", "Real 2026", "Control", "Criterios", "Mejoras vs 2026", "Pendientes", PLN[0], PLN[2]]
+# ── Hoja «Cómo auditar» ──
+from app.export.cf_paquete.formulas import guia as _guia
+_guia(wb, f"Cómo auditar este libro — {LABEL}", [
+    ("sec", "Cadena de cálculo", "De dónde sale cada número"),
+    ("row", f"1. {PLN[1]}", "P&L del año en el formato de la app. Detalle por línea = dato de FinPlan (azul); Total Revenues, Operating Profit, GOP, EBITDA, EBT y Net Profit = fórmula. Al pie, control contra FinPlan."),
+    ("row", "2. P&L 26-28 (cálculo)", f"Los 36 meses (2026 · {SC['year']} · 2028) que necesita el capital de trabajo. Revenue y gastos = enlace a las hojas P&L. Planilla, aguinaldo, fees y vacaciones = dato de la planilla de FinPlan."),
+    ("row", "3. Supuestos", "Los criterios de caja (celdas azules): matriz de cobro, % tarjeta, IVA, proveedores, planilla, seguro, vacaciones, capex y partidas manuales. Es la única hoja que se edita."),
+    ("row", "4. Ventana", "El modelo de capital de trabajo mes a mes (36 meses), todo en fórmula: depósitos, cuentas por cobrar, proveedores, planilla, fees, IVA, aguinaldo, vacaciones y servicio."),
+    ("row", "5. Resumen", "El Cash Flow del año. Cada línea es un enlace (verde) a P&L, Ventana o Supuestos; subtotales y caja = fórmula."),
+    ("row", "6. Balance Sheet", "Oct-26 real + cada mes = mes anterior + movimientos del Resumen + P&L (abajo en la misma hoja se ve el bloque de movimientos). Al pie, el balance de FinPlan para comparar."),
+    ("row", "7. Pestañas en inglés", "Revenue & collections, Suppliers & payroll, Payroll invoice, Management fees, IVA & income tax, Aguinaldo & service, Capex, Other (insurance), Result: el mismo cálculo explicado paso a paso; cada una cierra con ✓ contra el Resumen."),
+    ("sec", "Línea del Cash Flow (Resumen)", "Origen"),
+    ("row", "Revenue", f"'{PLN[1]}' → TOTAL REVENUES (vía 'P&L 26-28 (cálculo)' fila 6)"),
+    ("row", "Operating / Overhead / Non Allocated", f"'{PLN[1]}' → Total Operating Expenses / Total Overhead Expenses / Total Non-Op Expenses (vía filas 7, 8, 9)"),
+    ("row", "Capex aprobado / nuevo / pequeños", "Supuestos (montos manuales + % del revenue)"),
+    ("row", "Large Improvement 4%", f"'{PLN[1]}' → Capital Reserve"),
+    ("row", "Deposits Received / Applied", "Ventana filas 15 y 17 (matriz de cobro × revenue × factor bruto)"),
+    ("row", "Accounts Payable", "Ventana fila 24 (proveedores 60/40, planilla y fees el mes siguiente)"),
+    ("row", "Accounts Receivable", "Ventana fila 21 (crédito de agencias)"),
+    ("row", "Tax credits/debits (IVA)", "Ventana fila 38"),
+    ("row", "Provisions (aguinaldo + vacaciones)", "Ventana fila 26 (aguinaldo 49−50, vacaciones 55−56)"),
+    ("row", "Rent taxes / Servicio 10%", "Ventana filas 40 y 44"),
+    ("row", "Impuesto de renta / aportes / otros", "Supuestos (renta = 0 por decisión del owner); seguro = P&L − pago semestral"),
+    ("sec", "Controles (todos deben dar 0)", "Dónde"),
+    ("row", "Cash flow vs FinPlan", "Control!C32 (anual y mes a mes) y Resumen fila 45"),
+    ("row", "Balance Sheet", "Control!C60 (vs FinPlan), C61 (activos = pasivos + capital), C62 (caja del balance = caja del cash flow)"),
+    ("row", "P&L", f"'{PLN[1]}' al pie: Total revenues, GOP, EBITDA y Net profit contra FinPlan"),
+    ("row", "Pestañas de cálculo", "Fila final de cada una: ✓ si coincide con el Resumen"),
+    ("txt", f"Las hojas '{PLN[0]}' y '{PLN[2]}' están ocultas (clic derecho en las pestañas → Mostrar): solo dan los meses vecinos para el cruce de año.", None),
+], posicion=None)
+order = ["Resumen", PLN[1], "Balance Sheet", "Assumptions (EN)", "Supuestos", "Modelos corridos", "Ventana", "P&L", "Real 2026", "Control", "Cómo auditar", "Criterios", "Mejoras vs 2026", "Pendientes", PLN[0], PLN[2]]
 if KEY != "W":
     for _n in ("Modelos corridos", "Mejoras vs 2026"):
         del wb[_n]
@@ -920,5 +950,7 @@ for _n in (PLN[0], PLN[2]):
     wb[_n].sheet_state = "hidden"
 for ws in wb.worksheets:
     ws.sheet_view.showGridLines = False
+from app.export.cf_paquete.formulas import formato_dolares as _fd
+_fd(wb)
 wb.active = 0
 wb.save(OUT)
