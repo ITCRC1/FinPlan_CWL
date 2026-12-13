@@ -161,12 +161,21 @@ export default function CashflowCalculo({ data, tab, onOpen, onGoRow }: {
              { label: t("− IVA remitido a Hacienda (declarado el mes anterior)", "− IVA remitted (declared prior month)"), vals: neg(remPrev) },
              { label: t("Saldo a favor que se arrastra (memo)", "Credit balance carried forward (memo)"), vals: S("iva_credito"), prev: pv.iva_credito ?? null, memo: true }],
       result: rowVals("WC_TAX"), check: S("iva_obligacion").map((v, i) => v - remPrev[i]) });
-    b.push({ key: "WC_PROV", title: t("Provisions (aguinaldo)", "Provisions (aguinaldo / 13th month)"),
-      formula: t(`Provisión mensual de la planilla − pago en el mes ${num(P.aguinaldo_pay_month)} = suma de dic del año anterior a nov (ley CR)`,
-                 `Monthly accrual from payroll − payment in month ${num(P.aguinaldo_pay_month)} = sum of Dec of the prior year to Nov (CR law)`),
-      rows: [{ label: t("+ Provisión del mes", "+ Accrual of the month"), vals: S("agu_acc"), prev: pv.agu_acc ?? null },
-             { label: t("− Pago del aguinaldo", "− Aguinaldo payment"), vals: neg(S("agu_pay")) }],
-      result: rowVals("WC_PROV"), check: S("agu_acc").map((v, i) => v - S("agu_pay")[i]) });
+    {
+      // Saldo de aguinaldo por pagar: arranca con la provisión de dic del año anterior
+      // (que se paga en el dic de este año) y suma cada mes hasta el pago.
+      const acc = S("agu_acc"), pay = S("agu_pay"), accPrev = pv.agu_acc ?? 0;
+      const saldo: number[] = []; acc.forEach((v, i) => saldo.push((i ? saldo[i - 1] : accPrev) + v - pay[i]));
+      const pm = Math.max(1, Math.min(12, Number(P.aguinaldo_pay_month) || 12)) - 1;
+      const eneANov = acc.slice(0, pm).reduce((x, y) => x + y, 0);
+      b.push({ key: "WC_PROV", title: t("Provisions (aguinaldo)", "Provisions (aguinaldo / 13th month)"),
+        formula: t(`Provisión mensual de la planilla − pago en ${M[pm]}-${yy}. El pago cubre 12 meses: ${M[11]}-${pyy} (${fmt(accPrev)}) + ${M[0]}–${M[Math.max(0, pm - 1)]}-${yy} (${fmt(eneANov)}) = ${fmt(accPrev + eneANov)} (ley CR). La provisión de ${M[11]}-${yy} queda por pagar el año siguiente.`,
+                   `Monthly accrual from payroll − payment in ${M[pm]}-${yy}. The payment covers 12 months: ${M[11]}-${pyy} (${fmt(accPrev)}) + ${M[0]}–${M[Math.max(0, pm - 1)]}-${yy} (${fmt(eneANov)}) = ${fmt(accPrev + eneANov)} (CR law). The ${M[11]}-${yy} accrual is paid next year.`),
+        rows: [{ label: t("+ Provisión del mes", "+ Accrual of the month"), vals: acc, prev: accPrev },
+               { label: t("− Pago del aguinaldo (12 meses: dic año anterior → nov)", "− Aguinaldo payment (12 months: prior Dec → Nov)"), vals: neg(pay) },
+               { label: t("Saldo de aguinaldo por pagar (acumulado)", "Aguinaldo payable balance (cumulative)"), vals: saldo, prev: accPrev, memo: true }],
+        result: rowVals("WC_PROV"), check: acc.map((v, i) => v - pay[i]) });
+    }
     b.push({ key: "WC_SERVICE", title: t("Servicio 10% por pagar", "10% service charge payable"),
       formula: t(`${pct(P.service_rate)} × revenue de A&B (comida + bebida + misc) cobrado con la venta − lo cobrado ${num(P.service_lag)} mes(es) antes, que se paga a empleados`,
                  `${pct(P.service_rate)} × F&B revenue (food + beverage + misc) collected with the sale − amount collected ${num(P.service_lag)} month(s) earlier, paid to employees`),
