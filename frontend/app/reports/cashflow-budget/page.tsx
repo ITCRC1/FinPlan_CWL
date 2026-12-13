@@ -57,6 +57,11 @@ export default function CashflowBudgetPage() {
   const [overrides, setOverrides] = useState<Record<string, Record<string, number>>>({});
   // Pestañas tipo Método Directo: «Resumen» es la hoja principal; las demás la reemplazan.
   const [vista, setVista] = useState<"resumen" | CalcTab>("resumen");
+  // Owner 14-dic-2026: el bloque de herramientas y avisos (traer reales Ene–May,
+  // anclaje, modelo, cruce de año) roba espacio → se esconde/muestra con un botón.
+  const [verPanel, setVerPanel] = useState(true);
+  useEffect(() => { if (localStorage.getItem("cfb_panel") === "0") setVerPanel(false); }, []);
+  const togglePanel = () => setVerPanel(v => { localStorage.setItem("cfb_panel", v ? "0" : "1"); return !v; });
   const enLoc = useLocale().startsWith("en");
   const abrirCalculo = (key: string) => {
     const tb = TAB_OF[key];
@@ -597,11 +602,17 @@ export default function CashflowBudgetPage() {
         <button onClick={() => save(true)} disabled={saving || !scnId} title={t("persistHint")} style={{ padding: "7px 14px", fontSize: 12, fontWeight: 700, borderRadius: 6, cursor: saving ? "default" : "pointer", background: "var(--bg-elevated)", color: "var(--brand)", border: "1px solid var(--brand)", opacity: saving ? 0.6 : 1 }}>{t("cfbRecalcularBtn")}</button>
         {collapsible.size > 0 && <button onClick={toggleAll} title={t("collapseHint")} style={{ padding: "7px 14px", fontSize: 12, fontWeight: 700, borderRadius: 6, cursor: "pointer", background: "var(--bg-input)", color: "var(--text-primary)", border: "1px solid var(--border-medium)" }}>{allCollapsed ? t("cfbVerDetalle") : t("cfbSoloTotales")}</button>}
         <button onClick={() => window.print()} style={{ padding: "7px 14px", fontSize: 12, fontWeight: 700, borderRadius: 6, cursor: "pointer", background: "var(--bg-input)", color: "var(--text-primary)", border: "1px solid var(--border-medium)" }}>{tc("print")}</button>
+        <button onClick={togglePanel} className="no-print"
+          title={enLoc ? "Show / hide the tools and notes block (Jan–May actuals, anchor, model, year crossover)" : "Mostrar / esconder el bloque de herramientas y avisos (reales Ene–May, anclaje, modelo, cruce de año)"}
+          style={{ padding: "7px 14px", fontSize: 12, fontWeight: 700, borderRadius: 6, cursor: "pointer", background: verPanel ? "var(--bg-input)" : "var(--brand)", color: verPanel ? "var(--text-primary)" : "#fff", border: "1px solid var(--border-medium)" }}>
+          {verPanel ? (enLoc ? "▴ Hide tools" : "▴ Esconder herramientas") : (enLoc ? "▾ Show tools" : "▾ Mostrar herramientas")}
+          {!verPanel && (anchorChk?.stale || anchorChk?.source_missing) && <span style={{ color: "#ffb3b3", marginLeft: 6 }}>⚠</span>}
+        </button>
         <button onClick={bajarExcel} disabled={!rows.length} title={t("cfbExcelBtnTitle")}
           style={{ padding: "7px 14px", fontSize: 12, fontWeight: 700, borderRadius: 6, cursor: rows.length ? "pointer" : "default", background: "transparent", color: "var(--positive)", border: "1px solid var(--positive)", opacity: rows.length ? 1 : 0.5 }}>⬇ Excel</button>
       </div>
 
-      {versions.length > 0 && (
+      {verPanel && versions.length > 0 && (
         <div className="no-print" style={{ display: "flex", gap: 8, justifyContent: "center", alignItems: "center", margin: "0 0 16px", flexWrap: "wrap" }}>
           <span style={{ fontSize: 11.5, fontWeight: 700, color: GOLD }}>{t("pullActuals")}</span>
           <select value={srcVersion} onChange={e => setSrcVersion(e.target.value)} style={{ ...sel, fontSize: 12, padding: "5px 8px" }}>
@@ -659,6 +670,7 @@ export default function CashflowBudgetPage() {
 
       {/* De dónde salió la caja inicial. Se muestra siempre, no solo al anclar: un
           monto sin origen no se puede auditar meses después. */}
+      {verPanel && (<>
       {data?.criterios_de && (
         <div style={{ textAlign: "center", marginBottom: 4, fontSize: 11.5, color: "var(--text-secondary)" }}>
           🔗 {enLoc ? "Cash flow criteria and opening cash taken from" : "Criterios del cash flow y caja inicial tomados de"}{" "}
@@ -695,6 +707,7 @@ export default function CashflowBudgetPage() {
           )}
         </div>
       )}
+      </>)}
 
       {msg &&<div style={{ color: "var(--positive)", fontSize: 13, marginBottom: 8, textAlign: "center" }}>{msg}</div>}
       {error && <div style={{ color: "var(--negative)", fontSize: 13, marginBottom: 8, textAlign: "center" }}>{error}</div>}
