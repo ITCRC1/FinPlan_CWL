@@ -137,6 +137,12 @@ WC_MODEL_DEFAULTS = {
     "payroll_outsourced": True,
     # Aguinaldo
     "aguinaldo_monthly": 8300.0, "aguinaldo_pay_month": 12,
+    # Vacaciones (owner, 14-dic-2026): «se provisiona 1 día por persona por mes
+    # según su salario total… es más para Balance, no afecta P&L». El P&L no se
+    # toca; la provisión (salario cotizable ÷ 30 × días) queda en el balance y se
+    # paga en los meses de `vac_uso` (pesos por mes, may–oct).
+    "vac_dias_mes": 1.0,
+    "vac_uso": [0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 0, 0],
     # Proyección año 2 (meses 13–24): crecimiento sobre el año 1
     "growth_y2": 0.07,
     # NOTA: los saldos iniciales se quitaron — el Balance Sheet proyectado ANCLA en
@@ -397,7 +403,13 @@ def wc_schedule(R: list[float], C: list[float], p: dict,
         ag = g("aguinaldo_monthly")
         agu_acc = [ag] * N
         agu_pay = [(ag * 12 if ((t % 12) + 1) == pm else 0.0) for t in range(N)]
-    prov = [agu_acc[t] - agu_pay[t] for t in range(N)]
+    # ── Vacaciones (owner, 14-dic-2026): «se provisiona 1 día por persona por mes
+    # según su salario total; se disfrutan más de mayo a octubre; no afecta P&L».
+    # El gasto del P&L no cambia; esa porción no viene en la factura mensual del
+    # proveedor (owner, 13-dic: «se cobran cuando se dan») y se paga cuando se
+    # disfruta (pesos `vac_uso`, may–oct por defecto), igual que el aguinaldo.
+    vac_acc, vac_pay = _vacaciones(p, N)
+    prov = [agu_acc[t] - agu_pay[t] + vac_acc[t] - vac_pay[t] for t in range(N)]
     # ── A/P proveedores: Δ del saldo diferido (resto del % mismo mes) ──
     nxt = 1.0 - g("ap_same_pct")
     # Factura de planilla (owner, 2026-12-12): «para la factura de payroll se
@@ -415,7 +427,7 @@ def wc_schedule(R: list[float], C: list[float], p: dict,
         # La provisión es gasto del hotel y sale por Provisiones (se paga en
         # diciembre); diferirla además con la factura la contaba en dos lados.
         agu_en_planilla = agu_acc if ser else [0.0] * N
-        factura = [max(0.0, pr_part[t] - agu_en_planilla[t]) for t in range(N)]
+        factura = [max(0.0, pr_part[t] - agu_en_planilla[t] - vac_acc[t]) for t in range(N)]
         deferred_payroll = [pnx * factura[t] for t in range(N)]
     else:
         pr_part = [0.0] * N
@@ -507,6 +519,7 @@ def wc_schedule(R: list[float], C: list[float], p: dict,
         "received_gross": received_gross, "ret_held": ret_held, "ret_release": ret_release,
         "applied_adv": [adv[t] * R[t] * gf for t in range(N)], "adv_share": adv,
         "agu_acc": agu_acc, "agu_pay": agu_pay, "cash_op": cash_op,
+        "vac_acc": vac_acc, "vac_pay": vac_pay,
     }
 
 
@@ -646,6 +659,11 @@ def wc_breakdown(R: list[float], C: list[float], p: dict, key: str, t: int,
             if ((t % 12) + 1) == pm:
                 add("Pago del aguinaldo (−, todo el acumulado)", -ag * 12,
                     "pago_del_aguinaldo")
+        if abs(s["vac_acc"][t]) > 0.005 or abs(s["vac_pay"][t]) > 0.005:
+            add("Provisión de vacaciones del mes (+, 1 día por persona)", s["vac_acc"][t],
+                "provision_vacaciones_del_mes")
+            add("Pago de vacaciones disfrutadas (−)", -s["vac_pay"][t],
+                "pago_vacaciones_disfrutadas")
         total = s["WC_PROV"][t]
     elif key == "WC_TAX":
         add(f"IVA débito (ventas) de {label_fn(t)} (+)", s["iva_out"][t],
@@ -699,6 +717,55 @@ def _ventana_aguinaldo(p: dict, n_prior: int, n: int, n_next: int,
             v = list(ser)
         return [v[i % 12] for i in range(k)]
     return fit(prior_agu, n_prior) + [ser[i % 12] for i in range(n)] + fit(next_agu, n_next)
+
+
+VAC_USO_DEFAULT = [0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 0, 0]   # may–oct
+
+
+def _vacaciones(p: dict, N: int) -> tuple[list[float], list[float]]:
+    """(provisión, pago) de vacaciones por índice. `vac_series` es el valor de 1
+    día (salario cotizable ÷ 30) sumado de todas las personas, por mes (ventana
+    `_vac_window` o la serie del año repetida); × `vac_dias_mes`. El pago: en cada
+    mes de disfrute se paga el saldo acumulado × peso del mes / pesos que quedan
+    en la temporada de ese año, así la provisión queda en cero al cerrar la
+    temporada (lo de nov–dic pasa al año siguiente). Sin serie → ceros."""
+    acc = p.get("_vac_window")
+    ser = p.get("vac_series")
+    if not (isinstance(acc, list) and len(acc) == N):
+        if not (isinstance(ser, (list, tuple)) and len(ser) >= 12):
+            return [0.0] * N, [0.0] * N
+        acc = [_ff(ser[t % 12]) for t in range(N)]
+    dias = max(0.0, _ff(_gp(p, "vac_dias_mes")))
+    acc = [_ff(x) * dias for x in acc]
+    if not any(abs(x) > 0.005 for x in acc):
+        return [0.0] * N, [0.0] * N
+    w = _gp(p, "vac_uso")
+    w = [max(0.0, _ff(x)) for x in w[:12]] if isinstance(w, (list, tuple)) and len(w) >= 12 else list(VAC_USO_DEFAULT)
+    if not any(w):
+        w = list(VAC_USO_DEFAULT)
+    pay, saldo = [0.0] * N, 0.0
+    for t in range(N):
+        saldo += acc[t]
+        m = t % 12
+        if w[m] > 0:
+            quedan = sum(w[m:])
+            pay[t] = saldo * w[m] / quedan if quedan else saldo
+            saldo -= pay[t]
+    return acc, pay
+
+
+def _ventana_vac(p: dict, n_prior: int, n: int, n_next: int) -> list[float] | None:
+    """Provisión de vacaciones alineada a la ventana; cada vecino trae la suya
+    (`vac_prior` / `vac_next`); si un vecino no la tiene, ese año va en cero."""
+    ser = p.get("vac_series")
+    if not isinstance(ser, (list, tuple)) or len(ser) < 12:
+        return None
+    ser = [_ff(v) for v in ser[:12]]
+    def fit(x, k):
+        v = [_ff(a) for a in (x or [])]
+        v = (v + [0.0] * 12)[:12]
+        return [v[i % 12] for i in range(k)]
+    return fit(p.get("vac_prior"), n_prior) + [ser[i % 12] for i in range(n)] + fit(p.get("vac_next"), n_next)
 
 
 def _ventana_fees(p: dict, n_prior: int, n: int, n_next: int) -> list[float] | None:
@@ -781,6 +848,9 @@ def wc_schedule_ventana(revenue: list[float], costs: list[float], p: dict,
     fw = _ventana_fees(p, len(pr), n, len(nr))
     if fw:
         p = {**p, "_fee_window": fw}
+    vw = _ventana_vac(p, len(pr), n, len(nr))
+    if vw:
+        p = {**p, "_vac_window": vw}
     s = wc_schedule(R, C, p, fb=FB, pr=_ventana_planilla(pr, n, nr, payroll, prior_payroll, next_payroll))
 
     out = {k: (v[off:off + n] if isinstance(v, list) else v) for k, v in s.items()}
@@ -835,6 +905,9 @@ def compute_wc_model(revenue: list[float], costs: list[float], p: dict,
     fw = _ventana_fees(p, len(pr), len(revenue), len(nr))
     if fw:
         p = {**p, "_fee_window": fw}
+    vw = _ventana_vac(p, len(pr), len(revenue), len(nr))
+    if vw:
+        p = {**p, "_vac_window": vw}
     s = wc_schedule(R, C, p, fb=FB, pr=_ventana_planilla(pr, len(revenue), nr, payroll, prior_payroll, next_payroll))
     return {k: s[k][off:off + len(revenue)] for k in _WC_KEYS}
 

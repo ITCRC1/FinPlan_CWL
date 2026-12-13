@@ -114,7 +114,8 @@ COMPARTIDOS = frozenset(CRITERIOS_DEFAULTS) - SOLO_INDIRECTO - SOLO_DIRECTO
 # pantalla dejaba de seguir a la hoja de Criterios).
 DERIVADOS = frozenset({"timing_matrix", "timing_matrix_prev", "timing_matrix_next",
                        "rev_prev", "rev_next", "aguinaldo_series", "honorarios_pct",
-                       "fee_series", "fee_prior", "fee_next"})
+                       "fee_series", "fee_prior", "fee_next",
+                       "vac_series", "vac_prior", "vac_next"})
 
 # Marca opcional dentro de los params del directo: lista de criterios compartidos
 # que esa pantalla pisa a propósito. Sin la marca, un valor guardado ahí se trata

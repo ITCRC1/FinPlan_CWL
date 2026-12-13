@@ -1556,6 +1556,12 @@ async def get_wc_breakdown(scenario_id: str, row: str, month: int):
             _fw = _ventana_fees(params, len(pr_r), 12, len(nx_r))
             if _fw:
                 params = {**params, "_fee_window": _fw}
+        from app.api._cashflow_criterios import vacaciones_extras as _vx
+        from app.engine.cashflow_budget import _ventana_vac
+        params.update(await _vx(session, scenario))
+        _vw = _ventana_vac(params, len(pr_r), 12, len(nx_r))
+        if _vw:
+            params = {**params, "_vac_window": _vw}
         bd = wc_breakdown(R, C, params, row, t, label_fn, fb=FB, pr=PRW)
         bd["row"] = row
         bd["month_label"] = label_fn(t)

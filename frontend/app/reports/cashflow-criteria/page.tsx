@@ -49,6 +49,7 @@ const GROUPS: { titleKey: string; fields: Field[] }[] = [
     { k: "seguro_mes_inicio", labelKey: "fSeguroInicio", helpKey: "fSeguroInicioHelp" },
     { k: "aguinaldo_monthly", labelKey: "fAguinaldo", helpKey: "fAguinaldoHelp", money: true },
     { k: "aguinaldo_pay_month", labelKey: "fAguinaldoMonth", helpKey: "fAguinaldoMonthHelp" },
+    { k: "vac_dias_mes", labelKey: "fVacDias", helpKey: "fVacDiasHelp" },
   ] },
 ];
 

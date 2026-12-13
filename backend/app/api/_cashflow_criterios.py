@@ -124,6 +124,36 @@ async def fee_series(session, scn) -> list[float] | None:
     return out if any(abs(v) > 0.005 for v in out) else None
 
 
+async def vacaciones_series(session, scn) -> list[float] | None:
+    """Valor de 1 día de vacaciones por mes: salario cotizable (BASE de la
+    planilla) ÷ 30, sumado de todas las personas. No toca la planilla ni el P&L."""
+    if scn is None:
+        return None
+    from app.engine.payroll_calculator import calc_base
+    filas = (await session.execute(select(PayrollConceptEntry).where(
+        PayrollConceptEntry.scenario_id == scn.id))).scalars().all()
+    out = [0.0] * 12
+    for f in filas:
+        if 1 <= (f.month or 0) <= 12:
+            out[f.month - 1] += float(calc_base(f)) / 30.0
+    out = [round(v, 2) for v in out]
+    return out if any(abs(v) > 0.005 for v in out) else None
+
+
+async def vacaciones_extras(session, scenario) -> dict:
+    """Claves de vacaciones para el motor: serie del año y de los vecinos."""
+    out: dict = {}
+    vs = await vacaciones_series(session, scenario)
+    if vs is None:
+        return out
+    out["vac_series"] = vs
+    for k, d in (("vac_prior", -1), ("vac_next", +1)):
+        vec = await escenario_vecino(session, scenario, d)
+        if vec is not None:
+            out[k] = await vacaciones_series(session, vec) or [0.0] * 12
+    return out
+
+
 async def honorarios_por_mes(session, scenario_id: str, ml: dict, scn_obj=None) -> dict:
     """Management fee y royalties por mes: % del revenue, piso mensual y el monto
     que trae el P&L (la verdad). Para la pestaña de Management Fees."""
@@ -210,6 +240,7 @@ async def cargar_criterios(session, scenario) -> tuple[dict, list[dict]]:
             vec = await escenario_vecino(session, scenario, d)
             if vec is not None:
                 extras[k] = await fee_series(session, vec) or [0.0] * 12
+    extras.update(await vacaciones_extras(session, scenario))
     hon = await _honorarios_del_pl(session, scenario.id)
     if hon is not None:
         extras["honorarios_pct"] = hon
