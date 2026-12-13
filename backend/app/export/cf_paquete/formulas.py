@@ -196,7 +196,7 @@ PL_LABEL = {"NET_PROFIT": "Utilidad neta del mes", "DEPRECIATION": "Depreciació
             "CAPITAL_RESERVE": "Capital reserve 4% (fondo apartado)"}
 
 
-def balance(wb, nombre, titulo, sub, bs, meses, mov, pl, caja_ref, fuente_mov, posicion=None, anio=None):
+def balance(wb, nombre, titulo, sub, bs, meses, mov, pl, caja_ref, fuente_mov, posicion=None, anio=None, inicio="real"):
     """bs: respuesta de balance-sheet-projection (lines con anchor y values).
     meses: [(año, mes)] de cada columna proyectada. mov: {fila CF: [n celdas]} y
     pl: {NET_PROFIT…: [n celdas]} — fórmula (str '=…', verde) o número (azul).
@@ -209,7 +209,7 @@ def balance(wb, nombre, titulo, sub, bs, meses, mov, pl, caja_ref, fuente_mov, p
     C = [L(4 + i) for i in range(n)]
     _put(ws, "A1", titulo, "16234D", bold=True, size=14)
     _put(ws, "A2", sub, "595959", size=9, italic=True)
-    _hdr(ws, 4, 2, ["Cuenta", f"{MES[am - 1]}-{str(ay)[2:]} real"] + [f"{MES[m - 1]}-{str(y)[2:]}" for y, m in meses])
+    _hdr(ws, 4, 2, ["Cuenta", f"{MES[am - 1]}-{str(ay)[2:]} " + ("real" if inicio == "real" else "proyectado")] + [f"{MES[m - 1]}-{str(y)[2:]}" for y, m in meses])
     base = [{"label": ln["label"], "section": ln.get("section", ""), "is_total": bool(ln.get("is_total")),
              "indent": ln.get("indent", 0), "usd": ln.get("anchor") or 0} for ln in bs["lines"]]
     nb = len(base)

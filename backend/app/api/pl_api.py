@@ -1927,8 +1927,19 @@ async def get_balance_sheet_projection(scenario_id: str, months: int = 24):
         async def _datos_anio(anio: int):
             if anio in cache:
                 return cache[anio]
-            scn = scenario if anio == scenario.year else await escenario_vecino_anio(
-                session, scenario, anio - scenario.year)
+            if anio == scenario.year:
+                scn = scenario
+            elif anio < scenario.year:
+                # Hacia atrás se baja AÑO POR AÑO siguiendo el ancla de cada caja
+                # (2028 → Working 2027 → el escenario al que está anclada la caja
+                # de 2027). Saltar dos años de un golpe caía en «Budget Final
+                # 2026» y la caja del balance de 2028 quedaba $463k arriba de la
+                # del cash flow (owner, 2026-12-14).
+                scn = scenario
+                for _ in range(scenario.year - anio):
+                    scn = await escenario_vecino_anio(session, scn, -1) if scn else None
+            else:
+                scn = await escenario_vecino_anio(session, scenario, anio - scenario.year)
             if scn is None:
                 cache[anio] = None
                 return None

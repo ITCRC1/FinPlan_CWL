@@ -226,6 +226,18 @@ def libro_valores(V: dict, thr: int) -> bytes:
             if mm > 12:
                 mm, y = 1, y + 1
             meses.append((y, mm))
+        inicio = "real"
+        if meses and not all(y == sc["year"] for y, _ in meses) and meses[-1][0] == sc["year"]:
+            # Budget de un año que NO sigue al balance real (p. ej. 2028 con real
+            # a oct-26): la hoja arranca en el balance PROYECTADO de dic del año
+            # anterior —el que FinPlan arrastra desde el real por la cadena de
+            # escenarios— y formula los doce meses del año pedido.
+            k = next(i for i, (y, _) in enumerate(meses) if y == sc["year"])
+            bs = {**bs, "anchor_year": sc["year"] - 1, "anchor_month": 12,
+                  "lines": [{**ln, "anchor": ln["values"][k - 1], "values": ln["values"][k:k + 12]} for ln in bs["lines"]]}
+            ay, am = sc["year"] - 1, 12
+            meses = meses[k:k + 12]
+            inicio = "proyectado (FinPlan)"
         if all(y == sc["year"] for y, _ in meses):
             idx = [mm - 1 for _, mm in meses]
             mov = {k: [f"='Cash Flow'!{RC[i]}{POS[k]}" for i in idx]
@@ -233,10 +245,12 @@ def libro_valores(V: dict, thr: int) -> bytes:
             pl = {k: [f"='{PLN}'!{RC[i]}{PLR[k]}" for i in idx] for k in ("NET_PROFIT", "DEPRECIATION", "INCOME_TAXES", "CAPITAL_RESERVE")}
             caja = [f"='Cash Flow'!{RC[i]}{POS['ENDING_CASH']}" for i in idx]
             _, BZ = balance(wb, "Balance Sheet", f"Balance Sheet proyectado — {label}",
-                            f"{MES[am - 1]}-{str(ay)[2:]} = balance real de contabilidad. Cada mes = mes anterior + movimientos de la hoja Cash Flow + "
+                            (f"{MES[am - 1]}-{str(ay)[2:]} = balance real de contabilidad." if inicio == "real" else
+                             f"{MES[am - 1]}-{str(ay)[2:]} = balance proyectado por FinPlan (real de contabilidad + cash flow de los años anteriores).")
+                            + f" Cada mes = mes anterior + movimientos de la hoja Cash Flow + "
                             "la hoja P&L, TODO con fórmulas. Al pie, el balance de FinPlan para control. Owner 14-dic-2026: se deja así "
                             "mientras contabilidad revisa aguinaldo, vacaciones e IVA.",
-                            bs, meses, mov, pl, caja, "hoja Cash Flow, fórmula")
+                            bs, meses, mov, pl, caja, "hoja Cash Flow, fórmula", inicio=inicio)
 
     if P:
         C = wb.create_sheet("Criterios")
