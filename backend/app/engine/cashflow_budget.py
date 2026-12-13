@@ -122,6 +122,11 @@ WC_MODEL_DEFAULTS = {
     # % de la FACTURA DE PLANILLA que se paga el mes siguiente. None = la planilla
     # sigue la regla general de proveedores (ap_same_pct). Owner 2026-12-12: 100%.
     "payroll_next_pct": None,
+    # Seguro prepagado: el P&L lo gasta por mes (PROPERTY_INSURANCE) pero la caja
+    # sale cada N meses (3 = trimestral, 6 = semestral). None = la fila "Other"
+    # queda manual. Owner 2026-12-13: semestral, con opción a trimestral.
+    "seguro_pago_meses": None,
+    "seguro_mes_inicio": 1,
     # Planilla tercerizada: el externo factura un "cobro de planilla con IVA", así
     # que la planilla SÍ lleva crédito de IVA y es A/P (entra a la base del modelo).
     # Si es planilla interna → False (sin IVA, fuera de la base de A/P e IVA).
@@ -1072,6 +1077,24 @@ def overrides_from_version_rows(version_rows, months, allowed_keys=None):
     return overrides, mapped, skipped
 
 
+def seguro_prepago(gasto: list[float], cada: int, inicio: int = 1) -> list[float]:
+    """Caja del seguro prepagado, como movimiento de la fila Other.
+
+    El P&L ya restó el gasto mensual (NOI), así que acá se SUMA de vuelta (no es
+    caja) y se resta el pago real: en cada mes de pago sale lo que cubre ese pago
+    (el gasto de los `cada` meses siguientes, dando la vuelta dentro del año para
+    que el total anual sea exactamente el gasto del P&L). Neto del año = 0."""
+    n = len(gasto)
+    cada = int(cada)
+    if cada < 1 or cada > 12:
+        return [0.0] * n
+    ini = (min(12, max(1, int(inicio or 1))) - 1) % cada
+    out = [float(g or 0) for g in gasto]
+    for t in range(ini, n, cada):
+        out[t] -= sum(float(gasto[(t + k) % n] or 0) for k in range(cada))
+    return out
+
+
 def compute_cashflow_budget(monthly: dict, inputs: dict, opening_cash: float,
                             drivers: dict | None = None, wc_model: dict | None = None,
                             payroll: list[float] | None = None,
@@ -1263,6 +1286,16 @@ def compute_cashflow_budget(monthly: dict, inputs: dict, opening_cash: float,
             m = min(12, max(1, int(renta_pay_month or 12)))
             vals = [(-float(renta_annual) if i == m - 1 else 0.0) for i in range(12)]
             drv = {"mode": "model", "pct": None}
+        if key == "OTH_OTHER" and not any(vals) and wc_params.get("seguro_pago_meses"):
+            try:
+                cada = int(round(float(wc_params.get("seguro_pago_meses"))))
+            except (TypeError, ValueError):
+                cada = 0
+            if cada in (1, 2, 3, 4, 6, 12):
+                ins = [_pl(monthly, m, "PROPERTY_INSURANCE") for m in MONTHS]
+                if any(abs(x) > 0.005 for x in ins):
+                    vals = seguro_prepago(ins, cada, wc_params.get("seguro_mes_inicio") or 1)
+                    drv = {"mode": "model", "pct": None}
         if key == "OTH_CONTRIB" and distributions_annual and not any(vals):
             # En diciembre, igual que el flujo indirecto — así los dos reportes
             # dicen lo mismo sobre la misma plata.

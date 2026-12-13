@@ -45,6 +45,8 @@ const GROUPS: { titleKey: string; fields: Field[] }[] = [
     { k: "iva_rate", labelKey: "fIvaRate", helpKey: "fIvaRateHelp", pct: true },
     { k: "ap_same_pct", labelKey: "fApSame", helpKey: "fApSameHelp", pct: true },
     { k: "payroll_next_pct", labelKey: "fPayrollNext", helpKey: "fPayrollNextHelp", pct: true, optional: true },
+    { k: "seguro_pago_meses", labelKey: "fSeguroCada", helpKey: "fSeguroCadaHelp", optional: true },
+    { k: "seguro_mes_inicio", labelKey: "fSeguroInicio", helpKey: "fSeguroInicioHelp" },
     { k: "aguinaldo_monthly", labelKey: "fAguinaldo", helpKey: "fAguinaldoHelp", money: true },
     { k: "aguinaldo_pay_month", labelKey: "fAguinaldoMonth", helpKey: "fAguinaldoMonthHelp" },
   ] },

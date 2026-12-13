@@ -1956,7 +1956,7 @@ async def put_cashflow_budget_wc_model(scenario_id: str, payload: CFBWCModelPayl
             v = payload.params.get(k, default)
             if default is None:                     # opcional: vacío = apagado
                 try:
-                    clean[k] = None if v in (None, "") else min(1.0, max(0.0, float(v)))
+                    clean[k] = None if v in (None, "") else (min(1.0, max(0.0, float(v))) if k.endswith("_pct") else float(v))
                 except (TypeError, ValueError):
                     clean[k] = None
                 continue
