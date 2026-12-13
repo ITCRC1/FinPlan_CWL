@@ -21,7 +21,7 @@ export const CALC_TAB_LIST: Tab[] = ["sup", ...CALC_TABS, "cru", "ctl"];
 export const TAB_OF: Record<string, Tab> = {
   REVENUE: "ing", WC_DEP_RECV: "ing", WC_DEP_APPL: "ing", WC_AR: "ing",
   OPEX: "pag", OVERHEAD: "pag", NONALLOC: "pag", WC_AP: "pag", PAGOS: "pag",
-  FAC_BASE: "fac", FAC_CARGAS: "fac", FAC_OTROS: "fac", FAC_TOTAL: "fac", FAC_PAGO: "fac",
+  FAC_BASE: "fac", FAC_CARGAS: "fac", FAC_OTROS: "fac", FAC_CONTRATO: "fac", FAC_TOTAL: "fac", FAC_PAGO: "fac",
   WC_TAX: "iva", WC_RENTTAX: "iva", OTH_RENTA: "iva",
   WC_PROV: "emp", WC_SERVICE: "emp",
   SUBTOTAL_CAPEX: "cap", CAPEX_LARGE: "cap", CAPEX_PREV: "cap", CAPEX_NEW: "cap", CAPEX_SMALL: "cap",
@@ -170,8 +170,9 @@ export default function CashflowCalculo({ data, tab, onOpen, onGoRow }: {
     const suma = (ks: string[]) => ks.map(C).reduce((a, x) => a.map((v, i) => v + x[i]), z12());
     const BASE = ["c6000_sw", "c6001_overtime", "c6002_day_off", "c6003_working_holiday", "c6004_disabilities", "c6010_commissions", "c6024_vacations_taken", "c6027_incentive_bonus"];
     const CARG = ["c6020_ccss", "c6022_occ_hazard", "c6023_vacation_prov", "c6026_severance"];
-    const OTRO = ["c6025_cafeteria", "c6028_housing", "c6029_transport", "c6030_other", "c6031_contract_labour"];
-    const sBase = suma(BASE), sCarg = suma(CARG), sOtro = suma(OTRO), sAgu = C("c6021_aguinaldo");
+    const OTRO = ["c6025_cafeteria", "c6028_housing", "c6029_transport", "c6030_other"];
+    const sBase = suma(BASE), sCarg = suma(CARG), sOtro = suma(OTRO), sAgu = C("c6021_aguinaldo"), sCon = C("c6031_contract_labour");
+    const ivaR = Number(P.iva_rate) || 0;
     if (Object.keys(pl).length) {
       b.push({ key: "FAC_BASE", title: t("Base salarial (cotiza CCSS y aguinaldo)", "Salary base (subject to CCSS and aguinaldo)"),
         formula: t("Todo lo que gana el empleado y que es base de la caja y del aguinaldo; el proveedor lo cobra en la factura del mes.", "Everything the employee earns that is the base for social security and aguinaldo; the provider bills it in the monthly invoice."),
@@ -180,13 +181,19 @@ export default function CashflowCalculo({ data, tab, onOpen, onGoRow }: {
         formula: t("CCSS (caja), póliza de riesgos, provisión de vacaciones y cesantía: el proveedor las cobra cada mes en la factura.", "Social security, work-risk policy, vacation provision and severance: billed every month in the invoice."),
         rows: CARG.filter(k => pl[k]).map(fila), result: sCarg });
       b.push({ key: "FAC_OTROS", title: t("Otros beneficios", "Other benefits"),
-        formula: t("Beneficios que no son salario (cafetería, vivienda, transporte, otros) y mano de obra por contrato.", "Non-salary benefits (cafeteria, housing, transport, other) and contract labour."),
+        formula: t("Beneficios que no son salario (cafetería, vivienda, transporte, otros).", "Non-salary benefits (cafeteria, housing, transport, other)."),
         rows: OTRO.filter(k => pl[k]).map(fila), result: sOtro });
-      const mensual = sBase.map((v, i) => v + sCarg[i] + sOtro[i]);
+      if (sCon.some(v => Math.abs(v) > 0.005)) b.push({ key: "FAC_CONTRATO", title: t("Contract labour (contratistas)", "Contract labour (contractors)"),
+        formula: t(`Ya es el monto que factura el contratista: no lleva CCSS, aguinaldo, vacaciones ni cesantía. Se le suma el IVA (${pct(P.iva_rate)}), que entra al IVA crédito.`,
+                   `Already the amount the contractor bills: no social security, aguinaldo, vacation or severance. IVA (${pct(P.iva_rate)}) is added and goes to IVA input.`),
+        rows: [{ label: t("6031 Monto facturado por el contratista", "6031 Amount billed by the contractor"), vals: sCon },
+               { label: t(`+ IVA ${pct(P.iva_rate)}`, `+ IVA ${pct(P.iva_rate)}`), vals: sCon.map(v => v * ivaR) }],
+        result: sCon.map(v => v * (1 + ivaR)) });
+      const mensual = sBase.map((v, i) => v + sCarg[i] + sOtro[i] + sCon[i]);
       b.push({ key: "FAC_TOTAL", title: t("Total de la planilla del mes", "Total payroll of the month"),
-        formula: t(`Factura mensual (base + cargas + otros) + provisión de aguinaldo (6021). El aguinaldo se factura aparte en ${M[(Number(P.aguinaldo_pay_month) || 12) - 1]} (ver pestaña Aguinaldo). IVA ${pct(P.iva_rate)} sobre la factura (memo): entra al IVA crédito.`,
-                   `Monthly invoice (base + charges + other) + aguinaldo accrual (6021). Aguinaldo is invoiced separately in ${M[(Number(P.aguinaldo_pay_month) || 12) - 1]} (see Aguinaldo tab). IVA ${pct(P.iva_rate)} on the invoice (memo): goes to IVA input.`),
-        rows: [{ label: t("Factura mensual (base + cargas + otros)", "Monthly invoice (base + charges + other)"), vals: mensual },
+        formula: t(`Factura mensual (base + cargas + otros + contract labour, todo sin IVA) + provisión de aguinaldo (6021). El aguinaldo se factura aparte en ${M[(Number(P.aguinaldo_pay_month) || 12) - 1]} (ver pestaña Aguinaldo). IVA ${pct(P.iva_rate)} sobre la factura (memo): entra al IVA crédito.`,
+                   `Monthly invoice (base + charges + other + contract labour, all before IVA) + aguinaldo accrual (6021). Aguinaldo is invoiced separately in ${M[(Number(P.aguinaldo_pay_month) || 12) - 1]} (see Aguinaldo tab). IVA ${pct(P.iva_rate)} on the invoice (memo): goes to IVA input.`),
+        rows: [{ label: t("Factura mensual (base + cargas + otros + contract labour)", "Monthly invoice (base + charges + other + contract labour)"), vals: mensual },
                { label: t("+ Provisión de aguinaldo (se factura en diciembre)", "+ Aguinaldo accrual (invoiced in December)"), vals: sAgu },
                { label: t(`IVA de la factura (${pct(P.iva_rate)}, memo)`, `IVA on the invoice (${pct(P.iva_rate)}, memo)`), vals: mensual.map(v => v * (Number(P.iva_rate) || 0)), memo: true }],
         result: mensual.map((v, i) => v + sAgu[i]), check: inp.payroll });
@@ -379,7 +386,7 @@ export default function CashflowCalculo({ data, tab, onOpen, onGoRow }: {
                         {r.vals.map((v, i) => <td key={i} style={td}>{fmt(v)}</td>)}
                         <td style={{ ...td, fontWeight: 700 }}>{r.memo ? "" : fmt(sum(r.vals.map(v => v ?? 0)))}</td></tr>))}
                     <tr style={{ background: "rgba(200,162,74,0.10)" }}>
-                      <td style={{ ...tdl, fontWeight: 800 }}>= {L.result}</td><td style={td}></td>
+                      <td style={{ ...tdl, fontWeight: 800 }}>= {data.rows.some(x => x.key === b.key) ? L.result : L.total}</td><td style={td}></td>
                       {b.result.map((v, i) => <td key={i} style={{ ...td, fontWeight: 800 }}>{fmt(v)}</td>)}
                       <td style={{ ...td, fontWeight: 800 }}>{fmt(sum(b.result))}</td></tr>
                     {b.check && (
