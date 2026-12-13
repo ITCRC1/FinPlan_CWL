@@ -258,7 +258,11 @@ async def cargar_criterios(session, scenario) -> tuple[dict, list[dict]]:
                  if k != "_overrides"}
     wc_enabled = bool(wc.enabled) if wc else False
 
-    cfg = await session.get(CashFlowDirectoConfig, scenario.id)
+    # Los criterios del directo (renta de la empresa, tramos, CCSS…) también son
+    # del Working: Draft1/3/5… pagaban 10,000 de renta en marzo 2027 y el Working 0
+    # (owner, 13-dic-2026: «por ahora no se paga renta»). Las filas MANUALES del
+    # directo siguen siendo de cada versión (se leen aparte).
+    cfg = await session.get(CashFlowDirectoConfig, fuente.id)
     directo_params = (cfg.params if cfg else None) or {}
 
     extras: dict = {}
