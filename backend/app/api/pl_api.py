@@ -1259,8 +1259,15 @@ async def _cashflow_budget_payload(session, scenario) -> dict:
                     d = balances.get((scenario.year, m))
                     if not d:
                         continue
-                    banks = sum(v for k, v in d.items() if "bank" in k and "total" not in k)
-                    cash_actuals[m] = banks
+                    # Caja real = «Total Cash & Banks» (USD + colones + escrow). Antes
+                    # sumaba solo las líneas con «bank»: dejaba fuera «Local currency»
+                    # y la caja de octubre-26 salía 13,280 más baja que el balance.
+                    tot = next((v for k, v in d.items() if k.startswith("total cash")), None)
+                    if tot is None:
+                        tot = sum(v for k, v in d.items() if "total" not in k and (
+                            "bank" in k or "escrow" in k or "local currency" in k
+                            or k.startswith("cash ") or k == "cash"))
+                    cash_actuals[m] = tot
     # Cruce de año: la matriz de timing cobra meses adyacentes (ene 2027 → oct-dic
     # 2026). Con el modelo activo, traemos el revenue/costos del Forecast del año
     # anterior y del Budget del año siguiente y corremos la matriz sobre la ventana
