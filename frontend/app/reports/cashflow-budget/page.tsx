@@ -13,7 +13,8 @@ import { useEscenarioDe } from "@/lib/escenarioPreferido";
 import { HOTEL_ID } from "@/lib/hotel";
 import { bajarCuadros, type FilaCuadro } from "@/lib/exportCuadro";
 import IrA from "@/components/IrA";
-import CashflowCalculo, { CALC_KEYS, abrirCalculo } from "@/components/CashflowCalculo";
+import CashflowCalculo, { CALC_KEYS, CALC_TAB_LIST, TAB_OF, BLOCK_OF, TXT as CALC_TXT, type CalcTab } from "@/components/CashflowCalculo";
+import { useLocale } from "next-intl";
 
 // Desglose unificado para el modal (sirve para WC y para Operating Performance).
 type ModalBd = { parts: WcBreakdownParte[]; total: number; source?: string; link?: string; link_label?: string };
@@ -53,7 +54,26 @@ export default function CashflowBudgetPage() {
   const [scnId, setScnId] = useEscenarioDe("reports/cashflow-budget:budget", scenarios, "budget", undefined, true);
   const [data, setData] = useState<CashFlowBudget | null>(null);
   const [inputs, setInputs] = useState<Record<string, number[]>>({});
-  const [overrides, setOverrides] = useState<Record<string, Record<string, number>>>({});  // reales copiados/fijados por celda {row_key:{mes:valor}}
+  const [overrides, setOverrides] = useState<Record<string, Record<string, number>>>({});
+  // Pestañas tipo Método Directo: «Resumen» es la hoja principal; las demás la reemplazan.
+  const [vista, setVista] = useState<"resumen" | CalcTab>("resumen");
+  const enLoc = useLocale().startsWith("en");
+  const abrirCalculo = (key: string) => {
+    const tb = TAB_OF[key];
+    if (!tb) return;
+    setVista(tb);
+    setTimeout(() => document.getElementById(`calc-${BLOCK_OF[key] ?? key}`)?.scrollIntoView({ behavior: "smooth", block: "start" }), 200);
+  };
+  const irAFila = (key: string) => {
+    setVista("resumen");
+    setTimeout(() => {
+      const el = document.getElementById(`cfrow-${key}`);
+      if (!el) return;
+      el.scrollIntoView({ behavior: "smooth", block: "center" });
+      el.style.outline = "2px solid #c8a24a";
+      setTimeout(() => { el.style.outline = ""; }, 2200);
+    }, 200);
+  };  // reales copiados/fijados por celda {row_key:{mes:valor}}
   const [versions, setVersions] = useState<CashFlowVersionMeta[]>([]);
   const [srcVersion, setSrcVersion] = useState("");
   const [drafts, setDrafts] = useState<Record<string, string>>({});   // texto crudo mientras se edita una celda (permite teclear "-")
@@ -554,11 +574,6 @@ export default function CashflowBudgetPage() {
           style={{ padding: "7px 14px", fontSize: 12, fontWeight: 700, borderRadius: 6, cursor: rows.length ? "pointer" : "default", background: "transparent", color: "var(--positive)", border: "1px solid var(--positive)", opacity: rows.length ? 1 : 0.5 }}>⬇ Excel</button>
       </div>
 
-      {versions.length === 0 && data && (
-        <div className="no-print" style={{ display: "flex", gap: 8, justifyContent: "center", alignItems: "center", margin: "0 0 16px", flexWrap: "wrap" }}>
-          <CashflowCalculo data={data} />
-        </div>
-      )}
       {versions.length > 0 && (
         <div className="no-print" style={{ display: "flex", gap: 8, justifyContent: "center", alignItems: "center", margin: "0 0 16px", flexWrap: "wrap" }}>
           <span style={{ fontSize: 11.5, fontWeight: 700, color: GOLD }}>{t("pullActuals")}</span>
@@ -587,7 +602,6 @@ export default function CashflowBudgetPage() {
             style={{ padding: "6px 12px", fontSize: 12, fontWeight: 700, borderRadius: 6, cursor: saving ? "default" : "pointer", background: "var(--bg-elevated)", color: GOLD, border: `1px solid ${GOLD}` }}>
             {t("capex12")}
           </button>
-          {data && <CashflowCalculo data={data} />}
           {data?.has_overrides && (
             <button onClick={clearOverrides} disabled={saving} title={t("quitarRealesTitle")}
               style={{ padding: "6px 12px", fontSize: 12, fontWeight: 700, borderRadius: 6, cursor: "pointer", background: "var(--bg-input)", color: "var(--negative)", border: "1px solid var(--border-medium)" }}>
@@ -652,7 +666,22 @@ export default function CashflowBudgetPage() {
       {error && <div style={{ color: "var(--negative)", fontSize: 13, marginBottom: 8, textAlign: "center" }}>{error}</div>}
       {loading && <div style={{ color: "var(--text-secondary)", fontSize: 13, textAlign: "center" }}>{tc("loading")}</div>}
 
-      {!loading && rows.length > 0 && (
+      {data && (
+        <div className="no-print" style={{ display: "flex", gap: 6, flexWrap: "wrap", justifyContent: "center", margin: "4px 0 14px" }}>
+          {(["resumen", ...CALC_TAB_LIST] as ("resumen" | CalcTab)[]).map(k => (
+            <button key={k} onClick={() => setVista(k)} style={{
+              padding: "5px 12px", borderRadius: 6, fontSize: 12, fontWeight: 600, cursor: "pointer",
+              background: vista === k ? "var(--brand)" : "var(--bg-input)", color: vista === k ? "#fff" : "var(--text-primary)",
+              border: `1px solid ${vista === k ? "var(--brand)" : "var(--border-medium)"}`,
+            }}>{k === "resumen" ? (enLoc ? "Summary (Cash Flow Budget)" : "Resumen (Cash Flow Budget)") : (enLoc ? CALC_TXT.en : CALC_TXT.es).tabs[k]}</button>
+          ))}
+        </div>
+      )}
+      {!loading && data && vista !== "resumen" && (
+        <CashflowCalculo data={data} tab={vista} onOpen={abrirCalculo} onGoRow={irAFila} />
+      )}
+
+      {!loading && rows.length > 0 && vista === "resumen" && (
         <div className="fin-sticky" style={{ background: "var(--bg-elevated)", border: "1px solid var(--border-medium)", borderRadius: 12, overflow: "auto" }}>
           <table style={{ borderCollapse: "collapse", minWidth: 1640, width: "100%" }}>
             <thead>

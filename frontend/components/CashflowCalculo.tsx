@@ -8,14 +8,17 @@
      reproducida desde sus componentes, cruce de año).
    Todo se arma con el mismo cálculo del motor (`calculo` del payload): no hay un
    segundo modelo en el navegador, solo presentación y sumas de verificación. */
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { useLocale } from "next-intl";
 import type { CashFlowBudget } from "@/lib/api";
 
 type Tab = "sup" | "ing" | "pag" | "iva" | "emp" | "cap" | "otr" | "res" | "cru" | "ctl";
+export type CalcTab = Tab;
 const CALC_TABS: Tab[] = ["ing", "pag", "iva", "emp", "cap", "otr", "res"];
+/** Orden de las pestañas en la barra (después de «Resumen»). */
+export const CALC_TAB_LIST: Tab[] = ["sup", ...CALC_TABS, "cru", "ctl"];
 /** Qué sub-pestaña calcula cada fila del reporte principal. */
-const TAB_OF: Record<string, Tab> = {
+export const TAB_OF: Record<string, Tab> = {
   REVENUE: "ing", WC_DEP_RECV: "ing", WC_DEP_APPL: "ing", WC_AR: "ing",
   OPEX: "pag", OVERHEAD: "pag", NONALLOC: "pag", WC_AP: "pag", PAGOS: "pag",
   WC_TAX: "iva", WC_RENTTAX: "iva", OTH_RENTA: "iva",
@@ -25,27 +28,15 @@ const TAB_OF: Record<string, Tab> = {
   NET_OPERATING_INCOME: "res", TOTAL_EXPENSES: "res", SUBTOTAL_WC: "res", NET_CHANGE: "res", ENDING_CASH: "res", BEGINNING_CASH: "res",
 };
 /** Bloque que muestra cada fila (las hijas de capex van al bloque del subtotal). */
-const BLOCK_OF: Record<string, string> = { CAPEX_LARGE: "SUBTOTAL_CAPEX", CAPEX_PREV: "SUBTOTAL_CAPEX", CAPEX_NEW: "SUBTOTAL_CAPEX", CAPEX_SMALL: "SUBTOTAL_CAPEX", TOTAL_EXPENSES: "NET_OPERATING_INCOME", BEGINNING_CASH: "ENDING_CASH" };
+export const BLOCK_OF: Record<string, string> = { CAPEX_LARGE: "SUBTOTAL_CAPEX", CAPEX_PREV: "SUBTOTAL_CAPEX", CAPEX_NEW: "SUBTOTAL_CAPEX", CAPEX_SMALL: "SUBTOTAL_CAPEX", TOTAL_EXPENSES: "NET_OPERATING_INCOME", BEGINNING_CASH: "ENDING_CASH" };
 export const CALC_KEYS = new Set(Object.keys(TAB_OF));
-/** Abre la sub-pestaña que calcula `key` (lo usa el ƒ de cada fila del reporte). */
-export function abrirCalculo(key: string) {
-  window.dispatchEvent(new CustomEvent("cf-calc-open", { detail: key }));
-}
-function irAFilaDelReporte(key: string) {
-  const el = document.getElementById(`cfrow-${key}`);
-  if (!el) return;
-  el.scrollIntoView({ behavior: "smooth", block: "center" });
-  const prev = el.style.outline;
-  el.style.outline = "2px solid #c8a24a";
-  setTimeout(() => { el.style.outline = prev; }, 2200);
-}
 type Row = { label: string; vals: (number | null)[]; prev?: number | null; bold?: boolean; memo?: boolean; link?: string };
 type Block = { key: string; title: string; formula: string; rows: Row[]; result: number[]; check?: number[] };
 
 const MES = { es: ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"],
               en: ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] };
 
-const TXT = {
+export const TXT = {
   es: {
     tabs: { sup: "📋 Supuestos", ing: "💰 Ingresos y cobros", pag: "🧾 Proveedores y planilla", iva: "🏛 IVA y renta", emp: "👥 Aguinaldo y servicio", cap: "🏗 Capex", otr: "🛡 Otros (seguro)", res: "Σ Resultado", cru: "⚓ Cruce de año", ctl: "✅ Control" },
     goRow: "↗ ver en el reporte", fx: "Ver cómo se calcula",
@@ -83,22 +74,13 @@ const num = (v: unknown) => (typeof v === "number" ? v.toLocaleString("en-US", {
 const sum = (a: number[]) => a.reduce((x, y) => x + y, 0);
 const z12 = () => Array(12).fill(0) as number[];
 
-export default function CashflowCalculo({ data }: { data: CashFlowBudget }) {
+export default function CashflowCalculo({ data, tab, onOpen, onGoRow }: {
+  data: CashFlowBudget; tab: Tab; onOpen: (key: string) => void; onGoRow: (key: string) => void;
+}) {
   const en = useLocale().startsWith("en");
   const L = en ? TXT.en : TXT.es;
   const M = en ? MES.en : MES.es;
-  const [tab, setTab] = useState<Tab | null>(null);
-  useEffect(() => {
-    const h = (e: Event) => {
-      const key = (e as CustomEvent<string>).detail;
-      const tb = TAB_OF[key];
-      if (!tb) return;
-      setTab(tb);
-      setTimeout(() => document.getElementById(`calc-${BLOCK_OF[key] ?? key}`)?.scrollIntoView({ behavior: "smooth", block: "start" }), 150);
-    };
-    window.addEventListener("cf-calc-open", h);
-    return () => window.removeEventListener("cf-calc-open", h);
-  }, []);
+  const [ivaSub, setIvaSub] = useState<string>("WC_TAX");
   const yy = String(data.year).slice(2);
   const pyy = String(data.year - 1).slice(2);
   const calc = data.calculo;
@@ -223,15 +205,12 @@ export default function CashflowCalculo({ data }: { data: CashFlowBudget }) {
     return b;
   }, [calc, data, en]);
 
-  const btn = (k: Tab) => (
-    <button key={k} onClick={() => setTab(tab === k ? null : k)}
-      style={{ padding: "6px 12px", fontSize: 12, fontWeight: 700, borderRadius: 6, cursor: "pointer",
-               background: tab === k ? "var(--accent, #2563eb)" : "var(--bg-elevated)", color: tab === k ? "#fff" : "var(--text-primary)",
-               border: "1px solid var(--border-medium)" }}>{L.tabs[k]}</button>
-  );
-  const th: React.CSSProperties = { padding: "4px 8px", fontSize: 11, fontWeight: 700, textAlign: "right", color: "var(--text-secondary)", borderBottom: "1px solid var(--border-medium)", whiteSpace: "nowrap" };
-  const td: React.CSSProperties = { padding: "3px 8px", fontSize: 12, textAlign: "right", fontFamily: "var(--font-mono, monospace)", whiteSpace: "nowrap" };
-  const tdl: React.CSSProperties = { ...td, textAlign: "left", fontFamily: "inherit", whiteSpace: "normal", minWidth: 260 };
+  const th: React.CSSProperties = { padding: "8px 10px", fontSize: 11, fontWeight: 600, textAlign: "right", color: "var(--text-secondary)", borderBottom: "1px solid var(--border-medium)", whiteSpace: "nowrap", background: "var(--bg-header)" };
+  const td: React.CSSProperties = { padding: "6px 10px", fontSize: 12.5, textAlign: "right", fontFamily: "var(--font-mono, monospace)", whiteSpace: "nowrap", borderTop: "1px solid var(--border-subtle)" };
+  const tdl: React.CSSProperties = { ...td, textAlign: "left", fontFamily: "inherit", whiteSpace: "normal", minWidth: 300 };
+  const GOLD = "#c8a24a";
+  const secTd: React.CSSProperties = { background: "var(--bg-header)", color: GOLD, fontSize: 10.5, fontWeight: 700, letterSpacing: "0.06em", padding: "7px 10px", textTransform: "uppercase" };
+  const pill = (on: boolean): React.CSSProperties => ({ padding: "6px 16px", borderRadius: 6, fontSize: 12.5, fontWeight: 700, cursor: "pointer", background: on ? GOLD : "var(--bg-input)", color: on ? "#1a1408" : "var(--text-primary)", border: "1px solid " + (on ? GOLD : "var(--border-medium)") });
 
   const assumptions: [string, string, string][] = useMemo(() => {
     const t = (es: string, e2: string) => (en ? e2 : es);
@@ -284,30 +263,31 @@ export default function CashflowCalculo({ data }: { data: CashFlowBudget }) {
   }, [blocks, calc, data, en, P]);
 
   const tm = (data.wc_model?.timing_matrix ?? []) as number[][];
-  const colsHead = (withPrev: boolean) => (
-    <tr><th style={{ ...th, textAlign: "left" }}></th>{withPrev && <th style={th}>{L.dec}-{pyy}</th>}
-      {M.map(m => <th key={m} style={th}>{m}-{yy}</th>)}<th style={th}>{L.total}</th></tr>
-  );
+
+  const visibles = blocks.filter(b => TAB_OF[b.key] === tab && (tab !== "iva" || b.key === ivaSub));
+  const ivaSubs: [string, string][] = [["WC_TAX", "IVA"], ["WC_RENTTAX", en ? "Card income-tax withholding" : "Retención de renta en tarjeta"], ["OTH_RENTA", en ? "Annual income tax" : "Renta anual"]];
 
   return (
-    <>
-      <span style={{ width: 1, height: 22, background: "var(--border-medium)", margin: "0 4px" }} />
-      {(["sup", ...CALC_TABS, "cru", "ctl"] as Tab[]).map(btn)}
-      {tab && (
-        <div style={{ flexBasis: "100%", marginTop: 10, background: "var(--bg-card, var(--bg-elevated))", border: "1px solid var(--border-medium)", borderRadius: 8, padding: 14, overflowX: "auto", textAlign: "left" }}>
-          {!calc && tab !== "sup" && tab !== "ctl" ? <div style={{ fontSize: 13, color: "var(--text-secondary)" }}>{L.off}</div> : null}
+    <div style={{ textAlign: "left" }}>
+      {tab === "iva" && calc && (
+        <div style={{ display: "flex", gap: 6, flexWrap: "wrap", justifyContent: "center", marginBottom: 14 }}>
+          {ivaSubs.map(([k, l]) => <button key={k} onClick={() => setIvaSub(k)} style={pill(ivaSub === k)}>{l}</button>)}
+        </div>
+      )}
+      <div style={{ background: "var(--bg-elevated)", border: "1px solid var(--border-medium)", borderRadius: 12, overflow: "auto", padding: tab === "sup" || tab === "cru" || tab === "ctl" ? 14 : 0 }}>
+          {!calc && tab !== "sup" && tab !== "ctl" ? <div style={{ fontSize: 13, color: "var(--text-secondary)", padding: 14 }}>{L.off}</div> : null}
 
           {tab === "sup" && (
             <>
               <table style={{ borderCollapse: "collapse", width: "100%" }}>
                 <thead><tr><th style={{ ...th, textAlign: "left" }}>{L.param}</th><th style={th}>{L.value}</th><th style={{ ...th, textAlign: "left" }}>{L.how}</th></tr></thead>
                 <tbody>{assumptions.map(([a, v, h]) => (
-                  <tr key={a} style={{ borderBottom: "1px solid var(--border-light, #eee)" }}>
+                  <tr key={a}>
                     <td style={{ ...tdl, fontWeight: 600, minWidth: 220 }}>{a}</td><td style={{ ...td, color: "#0000FF" }}>{v}</td><td style={{ ...tdl, color: "var(--text-secondary)" }}>{h}</td></tr>))}</tbody>
               </table>
               {tm.length === 12 && (
                 <div style={{ marginTop: 14 }}>
-                  <div style={{ fontWeight: 700, fontSize: 12.5, marginBottom: 6 }}>{L.matrix}</div>
+                  <div style={{ ...secTd, background: "transparent", padding: "4px 0" }}>{L.matrix}</div>
                   <table style={{ borderCollapse: "collapse" }}>
                     <thead><tr><th style={{ ...th, textAlign: "left" }}></th>{L.offs.map(o => <th key={o} style={th}>{o}</th>)}</tr></thead>
                     <tbody>{tm.map((r, i) => <tr key={i}><td style={{ ...tdl, minWidth: 60 }}>{M[i]}</td>{r.map((v, j) => <td key={j} style={{ ...td, color: "#0000FF" }}>{pct(v)}</td>)}</tr>)}</tbody>
@@ -317,34 +297,40 @@ export default function CashflowCalculo({ data }: { data: CashFlowBudget }) {
             </>
           )}
 
-          {CALC_TABS.includes(tab) && calc && blocks.filter(b => TAB_OF[b.key] === tab).map(b => (
-            <div key={b.key} id={`calc-${b.key}`} style={{ marginBottom: 18, scrollMarginTop: 90 }}>
-              <div style={{ fontWeight: 800, fontSize: 13 }}>{b.title}
-                {b.key !== "PAGOS" && <button onClick={() => irAFilaDelReporte(b.key)} style={{ marginLeft: 10, fontSize: 11, fontWeight: 700, color: "var(--brand)", background: "none", border: "1px solid var(--brand)", borderRadius: 5, padding: "1px 7px", cursor: "pointer" }}>{L.goRow}</button>}
-              </div>
-              <div style={{ fontSize: 12, color: "var(--text-secondary)", margin: "2px 0 6px", fontStyle: "italic" }}>= {b.formula}</div>
-              <table style={{ borderCollapse: "collapse" }}>
-                <thead>{colsHead(true)}</thead>
-                <tbody>
-                  {b.rows.map(r => (
-                    <tr key={r.label} style={{ color: r.memo ? "var(--text-secondary)" : undefined }}>
-                      <td style={tdl}>{r.link ? <button onClick={() => abrirCalculo(r.link!)} title={L.fx} style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: "var(--brand)", font: "inherit", textDecoration: "underline" }}>{r.label}</button> : r.label}</td><td style={td}>{fmt(r.prev ?? null)}</td>
-                      {r.vals.map((v, i) => <td key={i} style={td}>{fmt(v)}</td>)}
-                      <td style={{ ...td, fontWeight: 700 }}>{r.memo ? "" : fmt(sum(r.vals.map(v => v ?? 0)))}</td></tr>))}
-                  <tr style={{ borderTop: "1px solid var(--border-medium)", fontWeight: 800 }}>
-                    <td style={{ ...tdl, fontWeight: 800 }}>{L.result}</td><td style={td}></td>
-                    {b.result.map((v, i) => <td key={i} style={{ ...td, fontWeight: 800 }}>{fmt(v)}</td>)}
-                    <td style={{ ...td, fontWeight: 800 }}>{fmt(sum(b.result))}</td></tr>
-                  {b.check && (
-                    <tr style={{ color: "var(--text-secondary)" }}>
-                      <td style={tdl}>{L.diff}</td><td style={td}></td>
-                      {b.result.map((v, i) => { const d = v - b.check![i]; return <td key={i} style={{ ...td, color: Math.abs(d) < 1 ? "var(--positive, green)" : "var(--negative)" }}>{Math.abs(d) < 1 ? "✓" : fmt(d)}</td>; })}
-                      <td style={td}></td></tr>)}
-                </tbody>
-              </table>
-            </div>
-          ))}
-
+          {CALC_TABS.includes(tab) && calc && (
+            <table style={{ borderCollapse: "collapse", width: "100%", minWidth: 1500 }}>
+              <thead><tr><th style={{ ...th, textAlign: "left", position: "sticky", left: 0, zIndex: 2 }}>{en ? "Item" : "Concepto"}</th><th style={th}>{L.dec}-{pyy}</th>
+                {M.map(m => <th key={m} style={th}>{m}-{yy}</th>)}<th style={{ ...th, color: GOLD }}>{L.total}</th></tr></thead>
+              <tbody>
+                {visibles.map((b, bi) => (
+                  <Fragment key={b.key}>
+                    <tr id={`calc-${b.key}`} style={{ scrollMarginTop: 120 }}>
+                      <td colSpan={15} style={secTd}>
+                        {String.fromCharCode(65 + bi)}. {b.title}
+                        {b.key !== "PAGOS" && <button onClick={() => onGoRow(b.key)} style={{ marginLeft: 12, fontSize: 10.5, fontWeight: 700, color: GOLD, background: "none", border: `1px solid ${GOLD}`, borderRadius: 5, padding: "0 7px", cursor: "pointer", textTransform: "none", letterSpacing: 0 }}>{L.goRow}</button>}
+                      </td>
+                    </tr>
+                    <tr><td colSpan={15} style={{ padding: "5px 10px", fontSize: 11.5, color: "var(--text-secondary)", fontStyle: "italic" }}>= {b.formula}</td></tr>
+                    {b.rows.map(r => (
+                      <tr key={r.label} style={{ color: r.memo ? "var(--text-secondary)" : undefined }}>
+                        <td style={tdl}>{r.link ? <button onClick={() => onOpen(r.link!)} title={L.fx} style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: "var(--brand)", font: "inherit", textDecoration: "underline" }}>{r.label}</button> : r.label}</td>
+                        <td style={{ ...td, color: "var(--text-secondary)" }}>{fmt(r.prev ?? null)}</td>
+                        {r.vals.map((v, i) => <td key={i} style={td}>{fmt(v)}</td>)}
+                        <td style={{ ...td, fontWeight: 700 }}>{r.memo ? "" : fmt(sum(r.vals.map(v => v ?? 0)))}</td></tr>))}
+                    <tr style={{ background: "rgba(200,162,74,0.10)" }}>
+                      <td style={{ ...tdl, fontWeight: 800 }}>= {L.result}</td><td style={td}></td>
+                      {b.result.map((v, i) => <td key={i} style={{ ...td, fontWeight: 800 }}>{fmt(v)}</td>)}
+                      <td style={{ ...td, fontWeight: 800 }}>{fmt(sum(b.result))}</td></tr>
+                    {b.check && (
+                      <tr style={{ color: "var(--text-secondary)" }}>
+                        <td style={{ ...tdl, fontSize: 11.5 }}>{L.diff}</td><td style={td}></td>
+                        {b.result.map((v, i) => { const d = v - b.check![i]; return <td key={i} style={{ ...td, color: Math.abs(d) < 1 ? "var(--positive, green)" : "var(--negative)" }}>{Math.abs(d) < 1 ? "✓" : fmt(d)}</td>; })}
+                        <td style={td}></td></tr>)}
+                  </Fragment>
+                ))}
+              </tbody>
+            </table>
+          )}
           {tab === "cru" && calc && (
             <>
               <table style={{ borderCollapse: "collapse", marginBottom: 14 }}>
@@ -379,8 +365,7 @@ export default function CashflowCalculo({ data }: { data: CashFlowBudget }) {
                   <td style={tdl}>{c.name}</td><td style={{ ...td, color: c.ok ? "var(--positive, green)" : "var(--negative)", fontWeight: 800 }}>{c.ok ? "✓" : "✗"}</td><td style={td}>{c.detail}</td></tr>))}</tbody>
             </table>
           )}
-        </div>
-      )}
-    </>
+      </div>
+    </div>
   );
 }
