@@ -282,6 +282,8 @@ def libro_valores(V: dict, thr: int) -> bytes:
         ("row", f"{PLN}", "Al pie: Total revenues, GOP, EBITDA y Net profit contra FinPlan"),
     ])
     formato_dolares(wb)
+    if "Balance Sheet" in wb.sheetnames:          # owner: el balance va en la última pestaña
+        wb.move_sheet("Balance Sheet", offset=len(wb.sheetnames) - 1 - wb.sheetnames.index("Balance Sheet"))
     for ws in wb.worksheets:
         ws.sheet_view.showGridLines = False
     out = io.BytesIO()

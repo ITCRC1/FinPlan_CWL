@@ -929,13 +929,13 @@ _guia(wb, f"Cómo auditar este libro — {LABEL}", [
     ("row", "Pestañas de cálculo", "Fila final de cada una: ✓ si coincide con el Resumen"),
     ("txt", f"Las hojas '{PLN[0]}' y '{PLN[2]}' están ocultas (clic derecho en las pestañas → Mostrar): solo dan los meses vecinos para el cruce de año.", None),
 ], posicion=None)
-order = ["Resumen", PLN[1], "Balance Sheet", "Assumptions (EN)", "Supuestos", "Modelos corridos", "Ventana", "P&L", "Real 2026", "Control", "Cómo auditar", "Criterios", "Mejoras vs 2026", "Pendientes", PLN[0], PLN[2]]
+order = ["Resumen", PLN[1], "Assumptions (EN)", "Supuestos", "Modelos corridos", "Ventana", "P&L", "Real 2026", "Control", "Cómo auditar", "Criterios", "Mejoras vs 2026", "Pendientes", "Balance Sheet", PLN[0], PLN[2]]
 if KEY != "W":
     for _n in ("Modelos corridos", "Mejoras vs 2026"):
         del wb[_n]
         order.remove(_n)
 exec(open(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "textos.py"), encoding="utf-8").read())
-order[3:3] = TABS_ORDER
+order[2:2] = TABS_ORDER
 import os
 if not os.environ.get("NOREORDER"): wb._sheets = [wb[n] for n in order] + [w for w in wb.worksheets if w.title not in order]
 _NEWPW = "P&L 26-28 (cálculo)"

@@ -20,10 +20,10 @@ _meses = [(2026, 11), (2026, 12)] + [(SC["year"], m) for m in range(1, 13)]
 _caja = [f"='Real 2026'!M{_REAL_END}", f"='Real 2026'!N{_REAL_END}"] + [f"=Resumen!{RC[m]}42" for m in range(12)]
 Bz, _BZ = _balance(
     wb, "Balance Sheet", f"Balance Sheet proyectado — {LABEL}",
-    "Oct-26 = balance real de contabilidad. Cada mes = mes anterior + movimientos del cash flow + P&L, TODO con fórmulas "
+    f"Se muestra {SC['year']} (dic-{str(SC['year'] - 1)[2:]} = punto de partida). Oct-26 real y nov-26 están ocultos (clic derecho → Mostrar). Cada mes = mes anterior + movimientos del cash flow + P&L, TODO con fórmulas "
     "(nov–dic 2026: Forecast November CF; 2027: hoja Resumen y P&L del año). Al pie, el balance de FinPlan para control. "
     "Owner 14-dic-2026: se deja así mientras contabilidad revisa aguinaldo, vacaciones e IVA.",
-    BS, _meses, _mov, _pl, _caja, "nov–dic 2026: Forecast November CF (dato) · 2027: hoja Resumen (fórmula)")
+    BS, _meses, _mov, _pl, _caja, "nov–dic 2026: Forecast November CF (dato) · 2027: hoja Resumen (fórmula)", anio=SC["year"])
 _c = _BZ["cols"]
 put(K, "B60", "Balance Sheet: Σ |balance de este libro − balance de FinPlan| (14 meses) — debe ser 0", bold=True)
 put(K, "C60", f"=SUMPRODUCT(ABS('Balance Sheet'!{_c[0]}{_BZ['chk'] + 3}:{_c[-1]}{_BZ['chk'] + 3}))", fmt=NUM, bold=True, fill=YEL)

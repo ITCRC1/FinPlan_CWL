@@ -196,7 +196,7 @@ PL_LABEL = {"NET_PROFIT": "Utilidad neta del mes", "DEPRECIATION": "Depreciació
             "CAPITAL_RESERVE": "Capital reserve 4% (fondo apartado)"}
 
 
-def balance(wb, nombre, titulo, sub, bs, meses, mov, pl, caja_ref, fuente_mov, posicion=None):
+def balance(wb, nombre, titulo, sub, bs, meses, mov, pl, caja_ref, fuente_mov, posicion=None, anio=None):
     """bs: respuesta de balance-sheet-projection (lines con anchor y values).
     meses: [(año, mes)] de cada columna proyectada. mov: {fila CF: [n celdas]} y
     pl: {NET_PROFIT…: [n celdas]} — fórmula (str '=…', verde) o número (azul).
@@ -362,6 +362,18 @@ def balance(wb, nombre, titulo, sub, bs, meses, mov, pl, caja_ref, fuente_mov, p
     for c in range(3, 4 + n):
         ws.column_dimensions[L(c)].width = 12
     ws.freeze_panes = "C5"
+    # Owner 14-dic-2026: «debe ser para el período que se pide». Se ven el cierre del año
+    # anterior (punto de partida) y los meses del año; lo demás queda oculto (el cálculo lo usa).
+    if anio is not None and any(y != anio for y, _ in meses):
+        prim = next(i for i, (y, _) in enumerate(meses) if y == anio)
+        ini = prim - 1                       # columna del cierre anterior (-1 = el ancla real)
+        if ini >= 0:
+            ws.column_dimensions["C"].hidden = True
+            y0, m0 = meses[ini]
+            ws[f"{C[ini]}4"].value = f"{MES[m0 - 1]}-{str(y0)[2:]} (inicio)"
+        for i in range(n):
+            if i < ini or (meses[i][0] != anio and i != ini):
+                ws.column_dimensions[C[i]].hidden = True
     return ws, {"chk": r_chk, "cols": C, "cash": cash_row}
 
 
