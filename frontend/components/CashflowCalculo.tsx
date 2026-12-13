@@ -217,12 +217,12 @@ export default function CashflowCalculo({ data, tab, onOpen, onGoRow }: {
     if (hon && hon.fee.some(v => Math.abs(v) > 0.005)) {
       const porPct = hon.revenue.map((v, i) => v * hon.pct_fee[i]);
       const pctTxt = (a: number[]) => { const u = [...new Set(a.map(x => +x.toFixed(6)))]; return u.length === 1 ? pct(u[0]) : u.map(pct).join(" / "); };
-      const minTxt = [...new Set(hon.minimo.map(x => Math.round(x)))].map(fmt).join(" / ");
+      const minTxt = hon.minimo.map((x, i) => x > 0.005 ? `${M[i]} ${fmt(x)}` : "").filter(Boolean).join(", ");
       const hayMin = hon.minimo.some(v => v > 0.005);
       b.push({ key: "MGF_FEE", title: t("Management fee del mes", "Management fee of the month"),
         formula: hayMin
-          ? t(`Fee = el mayor entre ${pctTxt(hon.pct_fee)} × revenue total del mes y el mínimo mensual (${minTxt}). Si el mes tiene poco ingreso, se cobra el mínimo.`,
-              `Fee = the greater of ${pctTxt(hon.pct_fee)} × total revenue of the month and the monthly minimum (${minTxt}). Low-revenue months pay the minimum.`)
+          ? t(`Fee = el mayor entre ${pctTxt(hon.pct_fee)} × revenue total del mes y el mínimo cargado (${minTxt}). Si el mes tiene poco ingreso, se cobra el mínimo.`,
+              `Fee = the greater of ${pctTxt(hon.pct_fee)} × total revenue of the month and the minimum set (${minTxt}). Low-revenue months pay the minimum.`)
           : t(`Fee = ${pctTxt(hon.pct_fee)} × revenue total del mes (sin mínimo cargado).`, `Fee = ${pctTxt(hon.pct_fee)} × total revenue of the month (no minimum set).`),
         rows: [{ label: t("Revenue total del mes", "Total revenue of the month"), vals: hon.revenue, memo: true },
                { label: t(`× ${pctTxt(hon.pct_fee)} del revenue`, `× ${pctTxt(hon.pct_fee)} of revenue`), vals: porPct },
