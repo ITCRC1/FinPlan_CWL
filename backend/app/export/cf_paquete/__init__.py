@@ -59,6 +59,9 @@ def _datos(V: dict, A: dict, N: dict, key: str) -> dict:
         NOVCF_NET=_r(next(r["values"] for r in A["cf"]["rows"] if r["key"] == "NET_CHANGE")),
         PLMETA=V["plmeta"], LINES26=A["lines"], LINES27=V["lines"], LINES28=(N or {}).get("lines") or {},
         CF26={r["key"]: r["values"] for r in A["cf"]["rows"]},
+        DIR_END=next((r["values"] for r in ((V.get("dir") or {}).get("resumen") or []) if (r.get("label") or "").strip().upper().startswith("SALDO FINAL")), None),
+        DIR_NOM=[(r["label"], r["values"]) for r in ((V.get("dir") or {}).get("aux_nomina") or [])
+                 if r.get("kind") in ("data", "sub", "total_strong") and any(abs(float(x or 0)) > 0.004 for x in (r.get("values") or []))],
     )
     for pre, d in (("26", A), ("27", V), ("28", N)):
         for nm, code in (("R", "TOTAL_REVENUES"), ("OPX", "TOTAL_OPEXP"), ("OVH", "TOTAL_OVERHEAD"), ("NOP", "TOTAL_NON_OP")):
@@ -341,6 +344,11 @@ async def armar_paquete(scenario_id: str) -> tuple[bytes, str]:
     base = f"Cash_Flow_{sc['type'].title()}_{sc['year']}_{(sc['version'] or '').replace(' ', '-')}"
     es_budget_con_ventana = sc["type"] == "BUDGET" and ids[1] and ult and (sc["year"] - ult[0]) == 1 and V["cf"].get("calculo")
     if es_budget_con_ventana:
+        try:
+            from app.api.cashflow_directo_api import get_cashflow_directo
+            V["dir"] = await get_cashflow_directo(ids[0], idioma="es")
+        except Exception:
+            V["dir"] = None
         A = await _dump(ids[1], None)
         N = await _dump(ids[2], None) if ids[2] else None
         return libro_budget(V, A, N), base + "_paquete.xlsx"

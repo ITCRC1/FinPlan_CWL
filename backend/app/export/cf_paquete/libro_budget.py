@@ -899,6 +899,7 @@ xrow("Each month-end", None, "1) Load the month's actuals into the current forec
 import os as _os
 exec(open(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "tabs_gen.py"), encoding="utf-8").read())
 exec(open(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "balance_tab.py"), encoding="utf-8").read())
+exec(open(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "directo_tab.py"), encoding="utf-8").read())
 # ── Hoja «Cómo auditar» ──
 from app.export.cf_paquete.formulas import guia as _guia
 _guia(wb, f"Cómo auditar este libro — {LABEL}", [
@@ -910,6 +911,13 @@ _guia(wb, f"Cómo auditar este libro — {LABEL}", [
     ("row", "5. Resumen", "El Cash Flow del año. Cada línea es un enlace (verde) a P&L, Ventana o Supuestos; subtotales y caja = fórmula."),
     ("row", "6. Balance Sheet", "Oct-26 real + cada mes = mes anterior + movimientos del Resumen + P&L (abajo en la misma hoja se ve el bloque de movimientos). Al pie, el balance de FinPlan para comparar."),
     ("row", "7. Pestañas en inglés", "Revenue & collections, Suppliers & payroll, Payroll invoice, Management fees, IVA & income tax, Aguinaldo & service, Capex, Other (insurance), Result: el mismo cálculo explicado paso a paso; cada una cierra con ✓ contra el Resumen."),
+    ("row", "8. Cash Flow Directo", "El mismo año por MÉTODO DIRECTO (entradas y salidas de efectivo). Sale de 'Directo · Cobros', 'Directo · Planilla', 'Directo · Proveedores' y 'Directo · Impuestos', que usan las mismas hojas Supuestos, Ventana y P&L. Al pie concilia con el indirecto (debe dar 0)."),
+    ("sec", "Línea del Cash Flow Directo", "Origen"),
+    ("row", "Cobro a clientes", "'Directo · Cobros': venta (P&L) + IVA (Ventana 28) + depósitos recibidos/aplicados (Ventana 15/17) ± crédito de agencias (Ventana 21) − retenciones de tarjeta (Ventana 33/40)"),
+    ("row", "Pago de planilla / aguinaldo / vacaciones", "'Directo · Planilla': factura de planilla (Ventana 46−49−55, % mes siguiente de Supuestos C13); aguinaldo Ventana 50; vacaciones Ventana 56"),
+    ("row", "Pago a proveedores / fees / IVA de compras", "'Directo · Proveedores': gasto del P&L por departamento − planilla − fees, 60% el mes + saldo anterior (Supuestos C12); fees el mes siguiente; IVA de compras Ventana 29"),
+    ("row", "Remesa de IVA / renta", "'Directo · Impuestos': IVA ventas − compras − retención; se remite el mes siguiente si da a pagar (Ventana 34−37); renta de Supuestos"),
+    ("row", "Control directo", "Control!C64 = directo vs indirecto; C65 = directo vs FinPlan (método directo de la app)"),
     ("sec", "Línea del Cash Flow (Resumen)", "Origen"),
     ("row", "Revenue", f"'{PLN[1]}' → TOTAL REVENUES (vía 'P&L 26-28 (cálculo)' fila 6)"),
     ("row", "Operating / Overhead / Non Allocated", f"'{PLN[1]}' → Total Operating Expenses / Total Overhead Expenses / Total Non-Op Expenses (vía filas 7, 8, 9)"),
@@ -930,13 +938,13 @@ _guia(wb, f"Cómo auditar este libro — {LABEL}", [
     ("row", "Pestañas de cálculo", "Fila final de cada una: ✓ si coincide con el Resumen"),
     ("txt", f"Las hojas '{PLN[0]}' y '{PLN[2]}' están ocultas (clic derecho en las pestañas → Mostrar): solo dan los meses vecinos para el cruce de año.", None),
 ], posicion=None)
-order = ["Resumen", PLN[1], "Assumptions (EN)", "Supuestos", "Modelos corridos", "Ventana", "P&L", "Real 2026", "Control", "Cómo auditar", "Criterios", "Mejoras vs 2026", "Pendientes", "Balance Sheet", PLN[0], PLN[2]]
+order = ["Resumen", "Cash Flow Directo", PLN[1], "Directo · Cobros", "Directo · Planilla", "Directo · Proveedores", "Directo · Impuestos", "Assumptions (EN)", "Supuestos", "Modelos corridos", "Ventana", "P&L", "Real 2026", "Control", "Cómo auditar", "Criterios", "Mejoras vs 2026", "Pendientes", "Balance Sheet", PLN[0], PLN[2]]
 if KEY != "W":
     for _n in ("Modelos corridos", "Mejoras vs 2026"):
         del wb[_n]
         order.remove(_n)
 exec(open(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "textos.py"), encoding="utf-8").read())
-order[2:2] = TABS_ORDER
+order[7:7] = TABS_ORDER
 import os
 if not os.environ.get("NOREORDER"): wb._sheets = [wb[n] for n in order] + [w for w in wb.worksheets if w.title not in order]
 _NEWPW = "P&L 26-28 (cálculo)"
