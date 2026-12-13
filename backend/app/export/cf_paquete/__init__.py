@@ -84,7 +84,7 @@ def libro_valores(V: dict, thr: int) -> bytes:
     from openpyxl import Workbook
     from openpyxl.styles import Font, PatternFill, Alignment
     from openpyxl.utils import get_column_letter as L
-    from app.export.cf_paquete.formulas import pl_completo, balance
+    from app.export.cf_paquete.formulas import pl_estado, balance
 
     cf, lines, bs = V["cf"], V["lines"] or {}, V.get("bs")
     sc = V["scenario"]
@@ -129,13 +129,14 @@ def libro_valores(V: dict, thr: int) -> bytes:
     R = wb.active
     R.title = "Cash Flow"
     RC = [L(3 + m) for m in range(12)]
-    _, PLR, _ = pl_completo(wb, "P&L completo", f"P&L completo que alimenta el cash flow — {label}",
-                            ("Ene–" + MES[thr - 1].lower() + " real; " if thr else "") + "detalle de FinPlan (azul); subtotales = fórmula. "
-                            "Las filas de Operating Performance del Cash Flow salen de aquí.",
-                            V["plmeta"], [(sc["year"], lines)], 0, col0=3, posicion=1)
+    PLN = f"P&L {sc['year']}"
+    _, PLR = pl_estado(wb, PLN, f"P&L {sc['year']} — {label}",
+                       ("Ene–" + MES[thr - 1].lower() + " real. " if thr else "") + "Formato del P&L de la app. Detalle de FinPlan (azul); "
+                       "subtotales = fórmula. Las filas de Operating Performance del Cash Flow salen de aquí.",
+                       V["plmeta"], lines, posicion=1)
     title(R, f"Corcovado Wilderness Lodge — Cash Flow {sc['year']} ({label})",
           (f"Ene–{MES[thr - 1].lower()} = REAL (caja del balance contable; 'Ajuste a caja real' cuadra con el banco). " if thr else "")
-          + f"Meses proyectados con los criterios de caja de {crit}. Operating Performance = fórmula a 'P&L completo'; "
+          + f"Meses proyectados con los criterios de caja de {crit}. Operating Performance = fórmula a la hoja P&L; "
           "capital de trabajo y otros = dato de FinPlan (azul); subtotales y caja = fórmula.")
     hdr(R, 4, ["", "Concepto"] + [f"{m}-{yy}" for m in MES] + [f"Total {sc['year']}"])
     for m in range(12):
@@ -170,7 +171,7 @@ def libro_valores(V: dict, thr: int) -> bytes:
                 c = RC[m]
                 if k in OPL:
                     code, sg = OPL[k]
-                    v = f"={'-' if sg < 0 else ''}'P&L completo'!{c}{PLR[code]}"
+                    v = f"={'-' if sg < 0 else ''}'{PLN}'!{c}{PLR[code]}"
                 elif k == "DIF_PL":
                     v = dif[m]
                 elif k == "TOTAL_EXPENSES":
@@ -226,11 +227,11 @@ def libro_valores(V: dict, thr: int) -> bytes:
             idx = [mm - 1 for _, mm in meses]
             mov = {k: [f"='Cash Flow'!{RC[i]}{POS[k]}" for i in idx]
                    for k in ["NET_OPERATING_INCOME"] + [k for k in POS if k.startswith(("CAPEX_", "WC_", "OTH_"))]}
-            pl = {k: [f"='P&L completo'!{RC[i]}{PLR[k]}" for i in idx] for k in ("NET_PROFIT", "DEPRECIATION", "INCOME_TAXES", "CAPITAL_RESERVE")}
+            pl = {k: [f"='{PLN}'!{RC[i]}{PLR[k]}" for i in idx] for k in ("NET_PROFIT", "DEPRECIATION", "INCOME_TAXES", "CAPITAL_RESERVE")}
             caja = [f"='Cash Flow'!{RC[i]}{POS['ENDING_CASH']}" for i in idx]
             _, BZ = balance(wb, "Balance Sheet", f"Balance Sheet proyectado — {label}",
                             f"{MES[am - 1]}-{str(ay)[2:]} = balance real de contabilidad. Cada mes = mes anterior + movimientos de la hoja Cash Flow + "
-                            "'P&L completo', TODO con fórmulas. Al pie, el balance de FinPlan para control. Owner 14-dic-2026: se deja así "
+                            "la hoja P&L, TODO con fórmulas. Al pie, el balance de FinPlan para control. Owner 14-dic-2026: se deja así "
                             "mientras contabilidad revisa aguinaldo, vacaciones e IVA.",
                             bs, meses, mov, pl, caja, "hoja Cash Flow, fórmula")
 

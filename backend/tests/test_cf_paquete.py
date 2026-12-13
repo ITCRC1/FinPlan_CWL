@@ -3,7 +3,7 @@ Balance Sheet formulado desde el cash flow (owner, 14-dic-2026)."""
 import io
 from openpyxl import Workbook, load_workbook
 
-from app.export.cf_paquete.formulas import pl_completo, balance, _definiciones
+from app.export.cf_paquete.formulas import pl_completo, pl_estado, balance, _definiciones
 
 META = [("SEC_REVENUES", "REVENUES", "R"), ("REV_ROOMS", "Rooms", "R"), ("REV_FB", "Food", "R"),
         ("TOTAL_REVENUES", "TOTAL REVENUES", "R"), ("OPEX_ROOMS", "Rooms", "O"), ("COS_FB_FOOD", "Food cost", "O"),
@@ -64,3 +64,15 @@ def test_balance_formulado_cierra_el_anio_en_enero():
     out = io.BytesIO()
     wb.save(out)
     load_workbook(io.BytesIO(out.getvalue()))
+
+
+def test_pl_estado_cierra_con_gop_ebitda_net_profit():
+    meta = META + [("TOTAL_NON_OP_EXPENSES", "NON OP", "X"), ("EBITDA_BEFORE_CAPITAL", "EBITDA", "E"),
+                   ("CAPITAL_RESERVE", "CR", "C"), ("CAPITAL_EXPENSE", "CE", "C"), ("EBITDA_AFTER_CAPITAL", "EA", "E"),
+                   ("DEPRECIATION", "DEP", "D"), ("EBT", "EBT", "T"), ("INCOME_TAXES", "TAX", "T")]
+    wb = Workbook()
+    ws, row = pl_estado(wb, "P&L 2027", "t", "s", meta, _lines())
+    for code in ("TOTAL_GOP", "EBITDA_BEFORE_CAPITAL", "NET_PROFIT"):
+        assert ws[f"C{row[code]}"].value.startswith("=")
+    assert row["NET_PROFIT"] > row["EBITDA_BEFORE_CAPITAL"] > row["TOTAL_GOP"]
+    assert "PROFIT_ROOMS" not in row          # sin el desglose por departamento que confundía

@@ -253,30 +253,52 @@ for j in range(37):
     Pw.column_dimensions[L(C0 + j)].width = 11
 Pw.freeze_panes = "D6"
 
-# ── P&L completo (owner 14-dic-2026): la hoja P&L jala TODO de aquí con fórmulas ──
-from app.export.cf_paquete.formulas import pl_completo as _plc
-_PLC, PLROW, _ = _plc(wb, "P&L completo", f"P&L completo que alimenta el cash flow — 2026 ↔ 2028",
-    f"2026 = Forecast 2026 · November CF (real ene–oct + forecast nov–dic) · {SC['year']} = {LABEL} · 2028 = Budget 2028 · Working. "
-    "Detalle de FinPlan (azul); subtotales = fórmula. La hoja 'P&L' y el cash flow toman sus cifras de aquí.",
-    PLMETA, [(2026, LINES26), (SC["year"], LINES27), (2028, LINES28)], 1, col0=C0,
-    posicion=wb.sheetnames.index("P&L") + 1)
-_lk = lambda code, j: f"='P&L completo'!{cols[j]}{PLROW[code]}"
+# ── P&L en el formato del owner (14-dic-2026): «P&L 2027» = el del año, 12 meses, cierra con
+#    GOP, EBITDA y Net Profit. 2026 y 2028 = hojas de apoyo (la ventana de 36 meses las necesita).
+from app.export.cf_paquete.formulas import pl_estado as _ple
+_Y = SC["year"]
+_todas = [LINES26, LINES27, LINES28]
+PLN = [f"P&L {_Y - 1} (apoyo)", f"P&L {_Y}", f"P&L {_Y + 1} (apoyo)"]
+_, _r27 = _ple(wb, PLN[1], f"P&L {_Y} — {LABEL}",
+               "Formato del P&L de la app. Detalle de FinPlan (azul); subtotales = fórmula. El cash flow toma de aquí el revenue y los gastos.",
+               PLMETA, LINES27, _todas)
+_, _r26 = _ple(wb, PLN[0], f"P&L {_Y - 1} — Forecast 2026 · November CF (apoyo)",
+               "Real ene–oct + forecast nov–dic. Solo se usa para el cruce de año (depósitos, proveedores y aguinaldo de 2026 que se pagan en 2027).",
+               PLMETA, LINES26, _todas)
+_, _r28 = _ple(wb, PLN[2], f"P&L {_Y + 1} — Budget 2028 · Working (apoyo)",
+               "Solo se usa para los depósitos de 2028 que se cobran en 2027.", PLMETA, LINES28, _todas)
+_RMAP = [_r26, _r27, _r28]
+PLROW = _r27
+
+
+def PLREF(code, j):
+    """Celda del P&L del mes j de la ventana (0..35), sin el '='."""
+    return f"'{PLN[j // 12]}'!{L(3 + j % 12)}{_RMAP[j // 12][code]}"
+
+
 for _r, _code in ((6, "TOTAL_REVENUES"), (7, "TOTAL_OPEXP"), (8, "TOTAL_OVERHEAD"), (9, "TOTAL_NON_OP")):
     for j in range(36):
-        put(Pw, f"{cols[j]}{_r}", _lk(_code, j), GREEN, NUM)
-_fb = [c for c in ("REV_FB", "REV_FB_BEV", "REV_FB_MISC") if c in PLROW]
+        put(Pw, f"{cols[j]}{_r}", "=" + PLREF(_code, j), GREEN, NUM)
+_fb = [c for c in ("REV_FB", "REV_FB_BEV", "REV_FB_MISC") if c in _r27]
 for j in range(36):
-    put(Pw, f"{cols[j]}11", "=" + "+".join(f"'P&L completo'!{cols[j]}{PLROW[c]}" for c in _fb), GREEN, NUM)
-_det = {"Room revenue": "REV_ROOMS", "GOP": "TOTAL_GOP", "Rent + management fees": "TOTAL_RENT_MGMT_FEES",
+    put(Pw, f"{cols[j]}11", ("=" + "+".join(PLREF(c, j) for c in _fb)) if _fb else 0, GREEN, NUM)
+_det = {"Room revenue": "REV_ROOMS", "GOP": "TOTAL_GOP", "Rent + management fees": None,
         "Property insurance": "PROPERTY_INSURANCE", "Other expenses": "OTHER_EXPENSES",
         "EBITDA antes de capital": "EBITDA_BEFORE_CAPITAL", "Capital reserve 4%": "CAPITAL_RESERVE",
         "Depreciación (no es caja)": "DEPRECIATION", "EBT": "EBT", "Impuesto de renta devengado": "INCOME_TAXES",
         "Utilidad neta": "NET_PROFIT"}
 for _lab, _code in _det.items():
     for m in range(12):
-        put(Pw, f"{cols[12 + m]}{PLR[_lab]}", _lk(_code, 12 + m), GREEN, NUM)
-Pw["A2"].value = ("Todo enlazado a la hoja 'P&L completo' (verde). 2026 = Forecast November CF · "
-                  f"{SC['year']} = {LABEL} · 2028 = Budget 2028 Working. Filas 13, 14, 29 y 30 = planilla de FinPlan (dato).")
+        if _code is None:
+            _f = "=" + "+".join(PLREF(c, 12 + m) for c in ("RENT", "MGMT_FEE_3", "MGMT_FEE_5_ROYALTIES") if c in _r27)
+        elif _code in _r27:
+            _f = "=" + PLREF(_code, 12 + m)
+        else:
+            _f = 0
+        put(Pw, f"{cols[12 + m]}{PLR[_lab]}", _f, GREEN, NUM)
+Pw["A1"].value = "P&L 2026 ↔ 2028 para el cálculo de la caja (36 meses)"
+Pw["A2"].value = (f"Enlazado a las hojas '{PLN[1]}', '{PLN[0]}' y '{PLN[2]}' (verde). "
+                  "Filas 13, 14, 29 y 30 = planilla de FinPlan (dato). El P&L del año para leer está en la hoja '" + PLN[1] + "'.")
 
 # ═════════════════════════ Ventana (modelo corrido, fórmulas) ═════════════════════════
 V = wb.create_sheet("Ventana")
@@ -380,7 +402,7 @@ V.freeze_panes = "D7"
 # ═════════════════════════ Resumen ═════════════════════════
 R = wb.create_sheet("Resumen", 0)
 title(R, "Corcovado Wilderness Lodge — Cash Flow 2027 (Budget 2027 · Working)",
-      "Formato del Cash Flow del owner. Todo es fórmula: P&L → hoja 'P&L', capital de trabajo → 'Ventana', supuestos y partidas manuales → 'Supuestos'. Control contra FinPlan al pie.")
+      "Formato del Cash Flow del owner. Todo es fórmula: P&L → hojas 'P&L 2027' y 'P&L 26-28 (cálculo)', capital de trabajo → 'Ventana', supuestos y partidas manuales → 'Supuestos'. Control contra FinPlan al pie.")
 hdr_row(R, 4, ["", "Concepto"] + [f"{m}-27" for m in MES] + ["Total 2027"])
 RC = [L(3 + m) for m in range(12)]
 VC = [cols[12 + m] for m in range(12)]
@@ -877,15 +899,25 @@ xrow("Each month-end", None, "1) Load the month's actuals into the current forec
 import os as _os
 exec(open(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "tabs_gen.py"), encoding="utf-8").read())
 exec(open(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "balance_tab.py"), encoding="utf-8").read())
-order = ["Resumen", "Balance Sheet", "Assumptions (EN)", "Supuestos", "Modelos corridos", "Ventana", "P&L", "P&L completo", "Real 2026", "Control", "Criterios", "Mejoras vs 2026", "Pendientes"]
+order = ["Resumen", PLN[1], "Balance Sheet", "Assumptions (EN)", "Supuestos", "Modelos corridos", "Ventana", "P&L", "Real 2026", "Control", "Criterios", "Mejoras vs 2026", "Pendientes", PLN[0], PLN[2]]
 if KEY != "W":
     for _n in ("Modelos corridos", "Mejoras vs 2026"):
         del wb[_n]
         order.remove(_n)
 exec(open(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "textos.py"), encoding="utf-8").read())
-order[2:2] = TABS_ORDER
+order[3:3] = TABS_ORDER
 import os
 if not os.environ.get("NOREORDER"): wb._sheets = [wb[n] for n in order] + [w for w in wb.worksheets if w.title not in order]
+_NEWPW = "P&L 26-28 (cálculo)"
+for _ws in wb.worksheets:
+    for _row in _ws.iter_rows():
+        for _c in _row:
+            if isinstance(_c.value, str) and "'P&L'!" in _c.value:
+                _c.value = _c.value.replace("'P&L'!", f"'{_NEWPW}'!")
+Pw.title = _NEWPW
+# Owner 14-dic-2026: «que solo genere el año que se pide» → 2026 y 2028 quedan ocultas (el cálculo las usa).
+for _n in (PLN[0], PLN[2]):
+    wb[_n].sheet_state = "hidden"
 for ws in wb.worksheets:
     ws.sheet_view.showGridLines = False
 wb.active = 0

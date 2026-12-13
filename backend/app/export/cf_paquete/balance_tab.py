@@ -14,14 +14,14 @@ for _k in _keys:
     _v26 = _cf26.get(_k) or [0] * 12
     _mov[_k] = [round(float(_v26[10] or 0), 2), round(float(_v26[11] or 0), 2)] + \
                [f"=Resumen!{RC[m]}{_RES[_k]}" if _k in _RES else 0 for m in range(12)]
-_pl = {k: [f"='P&L completo'!{cols[10 + j]}{PLROW[k]}" for j in range(14)]
+_pl = {k: ["=" + PLREF(k, 10 + j) for j in range(14)]
        for k in ("NET_PROFIT", "DEPRECIATION", "INCOME_TAXES", "CAPITAL_RESERVE")}
 _meses = [(2026, 11), (2026, 12)] + [(SC["year"], m) for m in range(1, 13)]
 _caja = [f"='Real 2026'!M{_REAL_END}", f"='Real 2026'!N{_REAL_END}"] + [f"=Resumen!{RC[m]}42" for m in range(12)]
 Bz, _BZ = _balance(
     wb, "Balance Sheet", f"Balance Sheet proyectado — {LABEL}",
     "Oct-26 = balance real de contabilidad. Cada mes = mes anterior + movimientos del cash flow + P&L, TODO con fórmulas "
-    "(nov–dic 2026: Forecast November CF; 2027: hoja Resumen y 'P&L completo'). Al pie, el balance de FinPlan para control. "
+    "(nov–dic 2026: Forecast November CF; 2027: hoja Resumen y P&L del año). Al pie, el balance de FinPlan para control. "
     "Owner 14-dic-2026: se deja así mientras contabilidad revisa aguinaldo, vacaciones e IVA.",
     BS, _meses, _mov, _pl, _caja, "nov–dic 2026: Forecast November CF (dato) · 2027: hoja Resumen (fórmula)")
 _c = _BZ["cols"]

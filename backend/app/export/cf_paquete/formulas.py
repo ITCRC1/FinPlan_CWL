@@ -363,3 +363,128 @@ def balance(wb, nombre, titulo, sub, bs, meses, mov, pl, caja_ref, fuente_mov, p
         ws.column_dimensions[L(c)].width = 12
     ws.freeze_panes = "C5"
     return ws, {"chk": r_chk, "cols": C, "cash": cash_row}
+
+
+# ─────────────── P&L en el formato del owner (cascada de la app) ───────────────
+# Owner, 14-dic-2026: «el P&L debe ser en este formato que conocemos… necesito que
+# cierre con GOP, EBITDA y Net Profit». Mismo orden que el P&L Statement de la app.
+REV_ORDEN = ["REV_ROOMS", "REV_ROOMS_OTHER", "REV_FB", "REV_FB_BEV", "REV_FB_MISC", "REV_PRIVATE_BAR", "REV_SPA",
+             "REV_TOURS", "REV_RETAIL", "REV_TRANSPORTATION", "REV_LAUNDRY", "REV_INNOCEANA", "REV_CROWTHER_LAB",
+             "REV_SUSTAINABILITY", "REV_MISC_OTHER"]
+FUERTES = {"TOTAL_GOP", "EBITDA_BEFORE_CAPITAL", "NET_PROFIT"}
+
+
+def pl_estado(wb, nombre, titulo, sub, meta, lines, todas=None, posicion=None, col0=3):
+    """Un año, 12 meses + total, en la cascada del owner. Detalle = dato (azul),
+    subtotales = fórmula. `todas`: lista de dicts de líneas para decidir qué
+    detalle mostrar (se omite el que está en cero en todos). Devuelve (ws, fila por código)."""
+    ws = wb.create_sheet(nombre, posicion) if posicion is not None else wb.create_sheet(nombre)
+    MES = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"]
+    cols = [L(col0 + m) for m in range(12)]
+    totc = L(col0 + 12)
+    name = {c: n for c, n, _ in meta}
+    todas = todas or [lines]
+    vivo = lambda c: any(abs(float(x or 0)) > 0.004 for d in todas for x in (d.get(c) or []))
+    val = lambda c, m: float((lines.get(c) or [0] * 12)[m] or 0)
+    det = lambda pref: [c for c, _, _ in meta if c.startswith(pref) and vivo(c)]
+    revs = [c for c in REV_ORDEN if c in name and vivo(c)] + [c for c in det("REV_") if c not in REV_ORDEN]
+    plan = [
+        ("REVENUE", revs, ("TOTAL_REVENUES", "TOTAL REVENUES", "sum")),
+        ("DEPARTMENTAL EXPENSES", det("OPEX_"), None),
+        ("COST OF SALES", det("COS_"), ("TOTAL_OPERATING_EXPENSES", "Total Operating Expenses", "sum2")),
+        (None, [], ("OPERATING_PROFIT", "OPERATING PROFIT", [("TOTAL_REVENUES", 1), ("TOTAL_OPERATING_EXPENSES", -1)])),
+        ("OVERHEAD EXPENSES", det("OH_"), None),
+        ("OVERHEAD COST OF SALES", det("COH_"), ("TOTAL_OVERHEAD_EXPENSES", "Total Overhead Expenses", "sum2")),
+        (None, [], ("TOTAL_GOP", "GROSS OPERATING PROFIT (GOP)", [("OPERATING_PROFIT", 1), ("TOTAL_OVERHEAD_EXPENSES", -1)])),
+        ("NON-OPERATING EXPENSES", [c for c in ("RENT", "MGMT_FEE_3", "MGMT_FEE_5_ROYALTIES", "PROPERTY_INSURANCE", "OTHER_EXPENSES") if c in name],
+         ("TOTAL_NON_OP_EXPENSES", "Total Non-Op Expenses", "sum")),
+        (None, [], ("EBITDA_BEFORE_CAPITAL", "EBITDA BEFORE CAPITAL", [("TOTAL_GOP", 1), ("TOTAL_NON_OP_EXPENSES", -1)])),
+        ("CAPITAL", [c for c in ("CAPITAL_RESERVE", "LARGE_CAPEX") if c in name], ("CAPITAL_EXPENSE", "Total Capital Expense", "sum")),
+        (None, [], ("EBITDA_AFTER_CAPITAL", "EBITDA AFTER CAPITAL", [("EBITDA_BEFORE_CAPITAL", 1), ("CAPITAL_EXPENSE", -1)])),
+        ("FINANCIAL & DEPRECIATION", [c for c in ("BANK_INTEREST", "LEASINGS_RENTS", "FINANCIAL_LOSSES", "DEPRECIATION", "ASSET_LOSS")
+                                     if c in name and (vivo(c) or c == "DEPRECIATION")], None),
+        (None, [], ("EBT", "EARNINGS BEFORE TAXES (EBT)", "ebt")),
+        (None, [c for c in ("INCOME_TAXES",) if c in name], None),
+        (None, [], ("NET_PROFIT", "NET PROFIT", [("EBT", 1), ("INCOME_TAXES", -1)])),
+    ]
+    _put(ws, "A1", titulo, "16234D", bold=True, size=14)
+    _put(ws, "A2", sub, "595959", size=9, italic=True)
+    _hdr(ws, 4, 1, ["Concepto"] + [""] * (col0 - 2) + MES + ["Total"])
+    row, r = {}, 5
+    margen = {}
+    fin_dep = []
+    for sec, dets, tot in plan:
+        if sec:
+            r += 1 if r > 5 else 0
+            _put(ws, f"A{r}", sec, "16234D", bold=True)
+            r += 1
+        first = r
+        for c in dets:
+            row[c] = r
+            lab = {"INCOME_TAXES": "Income Taxes"}.get(c, name.get(c, c))
+            _put(ws, f"A{r}", "   " + lab.title() if lab.isupper() else "   " + lab)
+            for m in range(12):
+                _put(ws, f"{cols[m]}{r}", round(val(c, m), 2), BLUE, NUM)
+            _put(ws, f"{totc}{r}", f"=SUM({cols[0]}{r}:{cols[11]}{r})", fmt=NUM)
+            if sec == "FINANCIAL & DEPRECIATION":
+                fin_dep.append(c)
+            r += 1
+        if tot:
+            code, lab, how = tot
+            row[code] = r
+            strong = code in FUERTES
+            _put(ws, f"A{r}", lab, bold=True)
+            for m in range(12):
+                c_ = cols[m]
+                if how == "sum":
+                    f = f"=SUM({c_}{first}:{c_}{r - 1})" if r > first else "=0"
+                elif how == "sum2":       # dos bloques seguidos (gasto + costo de ventas)
+                    f = f"=SUM({c_}{blk_ini}:{c_}{r - 1})"
+                elif how == "ebt":
+                    f = f"={c_}{row['EBITDA_AFTER_CAPITAL']}" + "".join(f"-{c_}{row[x]}" for x in fin_dep)
+                else:
+                    f = "=" + "".join(("+" if s > 0 else "-") + f"{c_}{row[p]}" for p, s in how).lstrip("+")
+                _put(ws, f"{c_}{r}", f, BLACK, NUM, bold=True)
+            _put(ws, f"{totc}{r}", f"=SUM({cols[0]}{r}:{cols[11]}{r})", fmt=NUM, bold=True)
+            fillp = PatternFill("solid", fgColor="16234D") if strong else TOT
+            for col in range(1, col0 + 13):
+                cell = ws.cell(row=r, column=col)
+                cell.fill = fillp
+                if strong:
+                    cell.font = _f(bold=True, color="FFFFFF")
+            if code in ("TOTAL_GOP", "EBITDA_BEFORE_CAPITAL", "NET_PROFIT"):
+                margen[code] = r
+                r += 1
+                _put(ws, f"A{r}", "   % sobre revenue", GREY, size=9, italic=True)
+                for c_ in cols + [totc]:
+                    _put(ws, f"{c_}{r}", f"=IF({c_}{row['TOTAL_REVENUES']}=0,0,{c_}{r - 1}/{c_}{row['TOTAL_REVENUES']})", GREY, '0.0%;(0.0%);"-"', size=9)
+            r += 1
+        if sec in ("DEPARTMENTAL EXPENSES", "OVERHEAD EXPENSES"):
+            blk_ini = first
+    # verificación contra FinPlan de los subtotales clave
+    r += 1
+    _put(ws, f"A{r}", "Control: subtotal de esta hoja − FinPlan (debe ser 0)", bold=True)
+    r += 1
+    chk_rows = []
+    for code, lab in (("TOTAL_REVENUES", "Total revenues"), ("TOTAL_GOP", "GOP"), ("EBITDA_BEFORE_CAPITAL", "EBITDA"), ("NET_PROFIT", "Net profit")):
+        _put(ws, f"A{r}", "   " + lab, GREY, size=9)
+        for m in range(12):
+            _put(ws, f"{cols[m]}{r}", f"=ROUND({cols[m]}{row[code]}-{round(val(code, m), 2)},0)", GREY, NUM, size=9)
+        chk_rows.append(r)
+        r += 1
+    r += 1
+    _put(ws, f"A{r}", "Azul = dato de FinPlan; negro = fórmula. Se omiten las líneas en cero. Capital reserve e impuesto de renta "
+                      "son dato de FinPlan (reglas propias: reserva por escenario, renta con pérdidas fiscales).", "595959", size=9)
+    ws.column_dimensions["A"].width = 40
+    for j in range(col0 - 2):
+        ws.column_dimensions[L(2 + j)].width = 2
+    for c_ in cols:
+        ws.column_dimensions[c_].width = 12
+    ws.column_dimensions[totc].width = 14
+    ws.freeze_panes = f"{cols[0]}5"
+    ws.sheet_view.showGridLines = False
+    for a, main in ALIAS.items():
+        if main in row:
+            row[a] = row[main]
+    row["_chk"] = chk_rows
+    return ws, row
