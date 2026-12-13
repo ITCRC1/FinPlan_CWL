@@ -12,9 +12,9 @@ import { Fragment, useMemo, useState } from "react";
 import { useLocale } from "next-intl";
 import type { CashFlowBudget } from "@/lib/api";
 
-type Tab = "sup" | "ing" | "pag" | "fac" | "iva" | "emp" | "cap" | "otr" | "res" | "cru" | "ctl";
+type Tab = "sup" | "ing" | "pag" | "fac" | "mgf" | "iva" | "emp" | "cap" | "otr" | "res" | "cru" | "ctl";
 export type CalcTab = Tab;
-const CALC_TABS: Tab[] = ["ing", "pag", "fac", "iva", "emp", "cap", "otr", "res"];
+const CALC_TABS: Tab[] = ["ing", "pag", "fac", "mgf", "iva", "emp", "cap", "otr", "res"];
 /** Orden de las pestañas en la barra (después de «Resumen»). */
 export const CALC_TAB_LIST: Tab[] = ["sup", ...CALC_TABS, "cru", "ctl"];
 /** Qué sub-pestaña calcula cada fila del reporte principal. */
@@ -22,6 +22,7 @@ export const TAB_OF: Record<string, Tab> = {
   REVENUE: "ing", WC_DEP_RECV: "ing", WC_DEP_APPL: "ing", WC_AR: "ing",
   OPEX: "pag", OVERHEAD: "pag", NONALLOC: "pag", WC_AP: "pag", PAGOS: "pag",
   FAC_BASE: "fac", FAC_CARGAS: "fac", FAC_OTROS: "fac", FAC_CONTRATO: "fac", FAC_TOTAL: "fac", FAC_PAGO: "fac",
+  MGF_FEE: "mgf", MGF_ROY: "mgf", MGF_PAGO: "mgf",
   WC_TAX: "iva", WC_RENTTAX: "iva", OTH_RENTA: "iva",
   WC_PROV: "emp", WC_SERVICE: "emp",
   SUBTOTAL_CAPEX: "cap", CAPEX_LARGE: "cap", CAPEX_PREV: "cap", CAPEX_NEW: "cap", CAPEX_SMALL: "cap",
@@ -39,7 +40,7 @@ const MES = { es: ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep"
 
 export const TXT = {
   es: {
-    tabs: { sup: "📋 Supuestos", ing: "💰 Ingresos y cobros", pag: "🧾 Proveedores y planilla", fac: "👔 Factura de planilla", iva: "🏛 IVA y renta", emp: "👥 Aguinaldo y servicio", cap: "🏗 Capex", otr: "🛡 Otros (seguro)", res: "Σ Resultado", cru: "⚓ Cruce de año", ctl: "✅ Control" },
+    tabs: { sup: "📋 Supuestos", ing: "💰 Ingresos y cobros", pag: "🧾 Proveedores y planilla", fac: "👔 Factura de planilla", mgf: "🏨 Management fees", iva: "🏛 IVA y renta", emp: "👥 Aguinaldo y servicio", cap: "🏗 Capex", otr: "🛡 Otros (seguro)", res: "Σ Resultado", cru: "⚓ Cruce de año", ctl: "✅ Control" },
     goRow: "↗ ver en el reporte", fx: "Ver cómo se calcula",
     off: "El modelo de timing está apagado: activalo en Criterios del modelo para ver el cálculo.",
     param: "Supuesto", value: "Valor", how: "Cómo se usa / fuente",
@@ -51,7 +52,7 @@ export const TXT = {
     offs: ["4M antes", "3M antes", "2M antes", "1M antes", "Mismo mes", "+1M (crédito)"],
   },
   en: {
-    tabs: { sup: "📋 Assumptions", ing: "💰 Revenue & collections", pag: "🧾 Suppliers & payroll", fac: "👔 Payroll provider invoice", iva: "🏛 IVA & income tax", emp: "👥 Aguinaldo & service", cap: "🏗 Capex", otr: "🛡 Other (insurance)", res: "Σ Result", cru: "⚓ Year boundary", ctl: "✅ Control" },
+    tabs: { sup: "📋 Assumptions", ing: "💰 Revenue & collections", pag: "🧾 Suppliers & payroll", fac: "👔 Payroll provider invoice", mgf: "🏨 Management fees", iva: "🏛 IVA & income tax", emp: "👥 Aguinaldo & service", cap: "🏗 Capex", otr: "🛡 Other (insurance)", res: "Σ Result", cru: "⚓ Year boundary", ctl: "✅ Control" },
     goRow: "↗ see in the report", fx: "See how it is calculated",
     off: "The timing model is off: enable it in Model criteria to see the calculation.",
     param: "Assumption", value: "Value", how: "How it is used / source",
@@ -210,6 +211,40 @@ export default function CashflowCalculo({ data, tab, onOpen, onGoRow }: {
                { label: t("Pago de la factura del mes anterior", "Payment of prior month invoice"), vals: payPaid },
                { label: t("+ Factura de aguinaldo (12 meses)", "+ Aguinaldo invoice (12 months)"), vals: aguPay }],
         result: payPaid.map((v, i) => v + aguPay[i]) });
+    }
+    // ── Management fees: % del revenue con piso mensual, y cómo se pagan ──
+    const hon = calc.honorarios as undefined | { pct_fee: number[]; pct_roy: number[]; minimo: number[]; fee: number[]; roy: number[]; revenue: number[] };
+    if (hon && hon.fee.some(v => Math.abs(v) > 0.005)) {
+      const porPct = hon.revenue.map((v, i) => v * hon.pct_fee[i]);
+      const pctTxt = (a: number[]) => { const u = [...new Set(a.map(x => +x.toFixed(6)))]; return u.length === 1 ? pct(u[0]) : u.map(pct).join(" / "); };
+      const minTxt = [...new Set(hon.minimo.map(x => Math.round(x)))].map(fmt).join(" / ");
+      const hayMin = hon.minimo.some(v => v > 0.005);
+      b.push({ key: "MGF_FEE", title: t("Management fee del mes", "Management fee of the month"),
+        formula: hayMin
+          ? t(`Fee = el mayor entre ${pctTxt(hon.pct_fee)} × revenue total del mes y el mínimo mensual (${minTxt}). Si el mes tiene poco ingreso, se cobra el mínimo.`,
+              `Fee = the greater of ${pctTxt(hon.pct_fee)} × total revenue of the month and the monthly minimum (${minTxt}). Low-revenue months pay the minimum.`)
+          : t(`Fee = ${pctTxt(hon.pct_fee)} × revenue total del mes (sin mínimo cargado).`, `Fee = ${pctTxt(hon.pct_fee)} × total revenue of the month (no minimum set).`),
+        rows: [{ label: t("Revenue total del mes", "Total revenue of the month"), vals: hon.revenue, memo: true },
+               { label: t(`× ${pctTxt(hon.pct_fee)} del revenue`, `× ${pctTxt(hon.pct_fee)} of revenue`), vals: porPct },
+               ...(hayMin ? [{ label: t("Mínimo mensual", "Monthly minimum"), vals: hon.minimo },
+                             { label: t("Ajuste por mínimo (cuando el % da menos)", "Minimum top-up (when % is lower)"), vals: porPct.map((v, i) => Math.max(0, hon.minimo[i] - v)) }] : [])],
+        result: hon.fee, check: porPct.map((v, i) => Math.max(v, hayMin ? hon.minimo[i] : 0)) });
+      if (hon.roy.some(v => Math.abs(v) > 0.005)) b.push({ key: "MGF_ROY", title: t("Royalties", "Royalties"),
+        formula: t(`${pctTxt(hon.pct_roy)} × revenue total del mes.`, `${pctTxt(hon.pct_roy)} × total revenue of the month.`),
+        rows: [{ label: t("Royalties del mes", "Royalties of the month"), vals: hon.roy }], result: hon.roy });
+      const tot = hon.fee.map((v, i) => v + hon.roy[i]);
+      const ap = P.ap_same_pct == null ? 0.6 : Number(P.ap_same_pct);
+      const ivaR = Number(P.iva_rate) || 0;
+      const mismo = tot.map(v => v * ap), sig = tot.map(v => v * (1 - ap));
+      const delAnt = sig.map((_, i) => (i ? sig[i - 1] : 0));
+      b.push({ key: "MGF_PAGO", title: t("Pago de los fees (lo que sale del banco)", "Fee payment (cash out)"),
+        formula: t(`Hoy el modelo los paga con la regla general de proveedores: ${pct(ap)} en el mes y ${pct(1 - ap)} el mes siguiente, y les calcula IVA ${pct(ivaR)} como crédito. El pendiente de ${M[11]}-${pyy} se paga en ${M[0]}-${yy} (viene del cierre del año anterior, no se muestra aquí).`,
+                   `The model currently pays them under the general supplier rule: ${pct(ap)} in the month and ${pct(1 - ap)} the following month, with ${pct(ivaR)} IVA as input credit. The ${M[11]}-${pyy} balance is paid in ${M[0]}-${yy} (from prior-year close, not shown).`),
+        rows: [{ label: t("Fees del mes (P&L)", "Fees of the month (P&L)"), vals: tot, memo: true },
+               { label: t(`Pagado en el mes (${pct(ap)})`, `Paid in the month (${pct(ap)})`), vals: mismo },
+               { label: t(`+ Saldo del mes anterior (${pct(1 - ap)})`, `+ Prior month balance (${pct(1 - ap)})`), vals: delAnt },
+               { label: t(`IVA ${pct(ivaR)} sobre el fee (memo, entra al IVA crédito)`, `IVA ${pct(ivaR)} on the fee (memo, IVA input)`), vals: tot.map(v => v * ivaR), memo: true }],
+        result: mismo.map((v, i) => v + delAnt[i]) });
     }
     const remPrev = S("payable_prev");
     b.push({ key: "WC_TAX", title: "Tax credits/debits (IVA)",

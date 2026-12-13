@@ -68,6 +68,23 @@ async def escenario_vecino(session, scenario, delta: int):
     return cands[0]
 
 
+async def honorarios_por_mes(session, scenario_id: str, ml: dict) -> dict:
+    """Management fee y royalties por mes: % del revenue, piso mensual y el monto
+    que trae el P&L (la verdad). Para la pestaña de Management Fees."""
+    filas = {f.month: f for f in (await session.execute(select(PLManualInput).where(
+        PLManualInput.scenario_id == scenario_id))).scalars().all()}
+    g = lambda m, k: float(getattr(filas.get(m), k, 0) or 0) if filas.get(m) else 0.0
+    L = lambda m, k: float((ml.get(m) or {}).get(k, 0) or 0)
+    return {
+        "pct_fee": [g(m, "mgmt_fee_pct_3") for m in range(1, 13)],
+        "pct_roy": [g(m, "mgmt_fee_pct_5") for m in range(1, 13)],
+        "minimo": [g(m, "mgmt_fee_min") for m in range(1, 13)],
+        "fee": [round(L(m, "MGMT_FEE_3"), 2) for m in range(1, 13)],
+        "roy": [round(L(m, "MGMT_FEE_5_ROYALTIES"), 2) for m in range(1, 13)],
+        "revenue": [round(L(m, "TOTAL_REVENUES"), 2) for m in range(1, 13)],
+    }
+
+
 async def planilla_por_concepto(session, scenario_id: str) -> dict[str, list[float]]:
     """Factura del proveedor de planilla desglosada: cada concepto (6000 salario,
     6001 horas extra, 6010 comisiones, 6020 CCSS…) por mes, sumado de todos los
