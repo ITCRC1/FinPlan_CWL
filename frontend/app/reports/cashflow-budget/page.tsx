@@ -472,6 +472,27 @@ export default function CashflowBudgetPage() {
   const th: React.CSSProperties = { padding: "8px 8px", fontSize: 10, fontWeight: 800, color: "var(--text-secondary)", textTransform: "uppercase", letterSpacing: 0.4, textAlign: "right", whiteSpace: "nowrap" };
   const numC = (v: number, strong = false): React.CSSProperties => ({ textAlign: "right", padding: "6px 8px", fontSize: 12.5, fontWeight: strong ? 800 : 600, color: v < 0 ? "var(--negative)" : (strong ? "var(--text-primary)" : "var(--text-secondary)"), whiteSpace: "nowrap" });
   const cal = data?.calibration ?? {};
+  // Barra de scroll horizontal ARRIBA del cuadro, sincronizada con la de abajo
+  // (owner 14-dic-2026: «desde arriba yo pueda mover el cash flow»).
+  const topBarRef = useRef<HTMLDivElement>(null);
+  const tablaRef = useRef<HTMLDivElement>(null);
+  const [anchoTabla, setAnchoTabla] = useState(0);
+  useEffect(() => {
+    const el = tablaRef.current;
+    if (!el) return;
+    const medir = () => setAnchoTabla(el.scrollWidth);
+    medir();
+    const ro = new ResizeObserver(medir);
+    ro.observe(el);
+    if (el.firstElementChild) ro.observe(el.firstElementChild);
+    return () => ro.disconnect();
+  });
+  const syncScroll = (de: "top" | "tabla") => {
+    const a = topBarRef.current, b = tablaRef.current;
+    if (!a || !b) return;
+    if (de === "top") { if (b.scrollLeft !== a.scrollLeft) b.scrollLeft = a.scrollLeft; }
+    else if (a.scrollLeft !== b.scrollLeft) a.scrollLeft = b.scrollLeft;
+  };
 
   const rows = data?.rows ?? [];
   // Colapso: una sección es colapsable si tiene detalle Y una línea total/subtotal
@@ -695,7 +716,13 @@ export default function CashflowBudgetPage() {
       )}
 
       {!loading && rows.length > 0 && vista === "resumen" && (
-        <div className="fin-sticky" style={{ background: "var(--bg-elevated)", border: "1px solid var(--border-medium)", borderRadius: 12, overflow: "auto" }}>
+        <>
+        <div ref={topBarRef} className="no-print" onScroll={() => syncScroll("top")}
+          title={enLoc ? "Scroll the cash flow left / right" : "Mover el cash flow a la izquierda / derecha"}
+          style={{ overflowX: "auto", overflowY: "hidden", height: 16, marginBottom: 4 }}>
+          <div style={{ width: anchoTabla, height: 1 }} />
+        </div>
+        <div ref={tablaRef} onScroll={() => syncScroll("tabla")} className="fin-sticky" style={{ background: "var(--bg-elevated)", border: "1px solid var(--border-medium)", borderRadius: 12, overflow: "auto" }}>
           <table style={{ borderCollapse: "collapse", minWidth: 1640, width: "100%" }}>
             <thead>
               <tr style={{ background: "var(--bg-header)" }}>
@@ -821,16 +848,17 @@ export default function CashflowBudgetPage() {
                           onClick={isModelRow ? () => openBreakdown(r.key, rotuloFila(r), mi) : undefined}
                           onDoubleClick={onAudit}
                           title={auditable ? t("auditTitle") : undefined}
-                          style={{ ...numC(v, labelBold || strong), fontStyle: isComputed ? "italic" : "normal", color: isComputed ? (v < 0 ? "var(--negative)" : "var(--text-secondary)") : numC(v, labelBold || strong).color, cursor: auditable ? "pointer" : "default", ...(auditable ? { textDecoration: "underline dotted var(--border-medium)", textUnderlineOffset: 3 } : {}) }}>{m0(v)}</td>
+                          style={{ ...numC(v, labelBold || strong), fontStyle: isComputed ? "italic" : "normal", color: strong ? (v < 0 ? "#ffb3b3" : "#fff") : isComputed ? (v < 0 ? "var(--negative)" : "var(--text-secondary)") : numC(v, labelBold || strong).color, ...(strong ? { fontWeight: 800, textShadow: "0 1px 1px rgba(0,0,0,0.35)" } : {}), cursor: auditable ? "pointer" : "default", ...(auditable ? { textDecoration: "underline dotted var(--border-medium)", textUnderlineOffset: 3 } : {}) }}>{m0(v)}</td>
                       );
                     })}
-                    <td className="mono" style={{ ...numC(fy, true), color: strong ? "#fff" : (fy < 0 ? "var(--negative)" : GOLD), background: strong ? "transparent" : "rgba(200,162,74,0.06)" }}>{m0(fy)}</td>
+                    <td className="mono" style={{ ...numC(fy, true), color: strong ? (fy < 0 ? "#ffb3b3" : "#fff") : (fy < 0 ? "var(--negative)" : GOLD), background: strong ? "transparent" : "rgba(200,162,74,0.06)" }}>{m0(fy)}</td>
                   </tr>
                 );
               })}
             </tbody>
           </table>
         </div>
+        </>
       )}
 
       {bdAt && (
