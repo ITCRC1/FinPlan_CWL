@@ -925,7 +925,7 @@ function SupuestosPanel({ sup, matriz, meses }: {
   const th: CSSProperties = { ...thNum, textAlign: "left" };
   return (
     <div style={{ display: "grid", gap: 14 }}>
-      <div style={{ ...cardStyle, padding: 0, overflowX: "auto" }}>
+      <div className="fin-scroll-x" style={{ ...cardStyle, padding: 0 }}>
         <table style={{ borderCollapse: "collapse", width: "100%", fontSize: 12 }}>
           <thead><tr style={{ background: "var(--bg-header)" }}>
             <th style={{ ...th, minWidth: 260 }}>{t("supParam")}</th>
@@ -949,7 +949,7 @@ function SupuestosPanel({ sup, matriz, meses }: {
         </table>
       </div>
       {matriz && matriz.filas.length > 0 && (
-        <div style={{ ...cardStyle, padding: 0, overflowX: "auto" }}>
+        <div className="fin-scroll-x" style={{ ...cardStyle, padding: 0 }}>
           <div style={{ fontSize: 12, fontWeight: 700, color: GOLD, padding: "10px 12px 4px", textTransform: "uppercase" }}>{t("supMatrix")}</div>
           <div style={{ fontSize: 11.5, color: "var(--text-secondary)", padding: "0 12px 8px" }}>{t("supMatrixNote")}</div>
           <table style={{ borderCollapse: "collapse", width: "100%", fontSize: 12 }}>

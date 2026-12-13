@@ -27,6 +27,9 @@ def tabs_dueno(result: dict, indirecto: dict, pl: dict, params: dict, opening: f
     en = (idioma or "es").lower().startswith("en")
     T = (lambda es, e: e) if en else (lambda es, e: es)
     rows = {r.get("key"): r for r in (indirecto.get("rows") or []) if r.get("key")}
+    if "OTH_OTHER" in rows:   # en CWL es el seguro: pago semestral − gasto mensual del P&L
+        rows["OTH_OTHER"] = {**rows["OTH_OTHER"], "label": T("Otros: seguro prepagado (pago semestral − gasto mensual del P&L)",
+                                                              "Other: prepaid insurance (semi-annual payment − monthly P&L expense)")}
     v = lambda k: [float(x or 0) for x in ((rows.get(k) or {}).get("values") or _z())[:12]] + _z(max(0, 12 - len((rows.get(k) or {}).get("values") or [])))
     P = lambda c: [float(x or 0) for x in (pl.get(c) or _z())[:12]]
     res = result.get("resumen") or []
