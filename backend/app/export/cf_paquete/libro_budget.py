@@ -918,6 +918,8 @@ _guia(wb, f"Cómo auditar este libro — {LABEL}", [
     ("row", "Pago a proveedores / fees / IVA de compras", "'Directo · Proveedores': gasto del P&L por departamento − planilla − fees, 60% el mes + saldo anterior (Supuestos C12); fees el mes siguiente; IVA de compras Ventana 29"),
     ("row", "Remesa de IVA / renta", "'Directo · Impuestos': IVA ventas − compras − retención; se remite el mes siguiente si da a pagar (Ventana 34−37); renta de Supuestos"),
     ("row", "Control directo", "Control!C64 = directo vs indirecto; C65 = directo vs FinPlan (método directo de la app)"),
+    ("row", "Puente utilidad → caja", "Utilidad neta (P&L) + renta + depreciación/financieros + reserva de capital = EBITDA; ± cambios de balance (Resumen 21–28); − capex; ± otros = variación de caja. Control!C66 la compara con el indirecto y el directo (debe ser 0)."),
+    ("row", "Capex y financiamiento", "Capex por tipo (Resumen 14–17) vs reserva de capital del P&L; aportes, diferencial, house ledger y ajustes (Supuestos 43–50); caja inicial y final."),
     ("sec", "Línea del Cash Flow (Resumen)", "Origen"),
     ("row", "Revenue", f"'{PLN[1]}' → TOTAL REVENUES (vía 'P&L 26-28 (cálculo)' fila 6)"),
     ("row", "Operating / Overhead / Non Allocated", f"'{PLN[1]}' → Total Operating Expenses / Total Overhead Expenses / Total Non-Op Expenses (vía filas 7, 8, 9)"),
@@ -938,13 +940,13 @@ _guia(wb, f"Cómo auditar este libro — {LABEL}", [
     ("row", "Pestañas de cálculo", "Fila final de cada una: ✓ si coincide con el Resumen"),
     ("txt", f"Las hojas '{PLN[0]}' y '{PLN[2]}' están ocultas (clic derecho en las pestañas → Mostrar): solo dan los meses vecinos para el cruce de año.", None),
 ], posicion=None)
-order = ["Resumen", "Cash Flow Directo", PLN[1], "Directo · Cobros", "Directo · Planilla", "Directo · Proveedores", "Directo · Impuestos", "Assumptions (EN)", "Supuestos", "Modelos corridos", "Ventana", "P&L", "Real 2026", "Control", "Cómo auditar", "Criterios", "Mejoras vs 2026", "Pendientes", "Balance Sheet", PLN[0], PLN[2]]
+order = ["Resumen", "Cash Flow Directo", PLN[1], "Directo · Cobros", "Directo · Planilla", "Directo · Proveedores", "Directo · Impuestos", "Capex y financiamiento", "Puente utilidad → caja", "Assumptions (EN)", "Supuestos", "Modelos corridos", "Ventana", "P&L", "Real 2026", "Control", "Cómo auditar", "Criterios", "Mejoras vs 2026", "Pendientes", "Balance Sheet", PLN[0], PLN[2]]
 if KEY != "W":
     for _n in ("Modelos corridos", "Mejoras vs 2026"):
         del wb[_n]
         order.remove(_n)
 exec(open(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "textos.py"), encoding="utf-8").read())
-order[7:7] = TABS_ORDER
+order[9:9] = TABS_ORDER
 import os
 if not os.environ.get("NOREORDER"): wb._sheets = [wb[n] for n in order] + [w for w in wb.worksheets if w.title not in order]
 _NEWPW = "P&L 26-28 (cálculo)"

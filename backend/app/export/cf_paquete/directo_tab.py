@@ -328,3 +328,79 @@ if DIR_END:
     put(K, "B65", "Cash Flow Directo: Σ |Excel − FinPlan (método directo de la app)| — debe ser 0", bold=True)
     put(K, "C65", f"=SUMPRODUCT(ABS('Cash Flow Directo'!C{R_DIFF}:N{R_DIFF}))", fmt=NUM, bold=True, fill=YEL)
 DIRECTO_TABS = ["Cash Flow Directo", "Directo · Cobros", "Directo · Planilla", "Directo · Proveedores", "Directo · Impuestos"]
+
+# ═════════════ Puente utilidad → caja (owner 14-dic-2026) ═════════════
+BR = _hoja("Puente utilidad → caja", f"Puente {SC['year']}: de la utilidad neta del P&L a la variación de caja",
+           "Utilidad neta + lo que no es caja = EBITDA; ± cambios de balance; − capex; ± otros = variación de caja. Concilia con el indirecto (Resumen) y con el directo.")
+_PLc = lambda c: (lambda m: "=" + PLREF(c, 12 + m))
+r = 6
+_fila(BR, r - 1, "A. DE LA UTILIDAD NETA AL EBITDA (lo que no es caja se suma de vuelta) — hoja P&L", None, "sec")
+b0 = r
+_fila(BR, r, "Utilidad neta (Net Profit)", _PLc("NET_PROFIT")); r += 1
+_fila(BR, r, "(+) Impuesto de renta devengado (se paga cuando se liquida)", _PLc("INCOME_TAXES")); r += 1
+_fila(BR, r, "(+) Depreciación y gastos financieros (EBITDA after capital − EBT)",
+      lambda m: f"={PLREF('EBITDA_AFTER_CAPITAL', 12 + m)}-{PLREF('EBT', 12 + m)}"); r += 1
+_fila(BR, r, "(+) Reserva de capital 4% (sale de caja como capex, abajo)",
+      lambda m: f"={PLREF('EBITDA_BEFORE_CAPITAL', 12 + m)}-{PLREF('EBITDA_AFTER_CAPITAL', 12 + m)}"); r += 1
+B_EB = r
+_fila(BR, r, "→ EBITDA antes de capital (Net Operating Income)", lambda m: f"=SUM({RC[m]}{b0}:{RC[m]}{r - 1})", "sub"); r += 1
+_fila(BR, r, "   Control: vs Resumen fila 11 (debe ser 0)", lambda m: f"=ROUND({RC[m]}{B_EB}-{_R(11, m)},0)", "memo"); r += 2
+_fila(BR, r - 1, "B. CAMBIOS DE BALANCE (capital de trabajo) — hoja Resumen", None, "sec")
+w0 = r
+for rr_ in range(21, 29):
+    _fila(BR, r, "", lambda m, rr_=rr_: "=" + _R(rr_, m))
+    _dp(BR, f"B{r}", f"=Resumen!B{rr_}", BLACK)
+    r += 1
+B_WC = r
+_fila(BR, r, "→ Subtotal cambios de balance", lambda m: f"=SUM({RC[m]}{w0}:{RC[m]}{r - 1})", "sub"); r += 2
+_fila(BR, r - 1, "C. INVERSIÓN Y OTROS MOVIMIENTOS", None, "sec")
+B_CX = r
+_fila(BR, r, "(−) Capex (ver 'Capex y financiamiento')", lambda m: "=-" + _R(18, m)); r += 1
+o0 = r
+for rr_ in range(32, 38):
+    _fila(BR, r, "", lambda m, rr_=rr_: "=" + _R(rr_, m))
+    _dp(BR, f"B{r}", f"=Resumen!B{rr_}", BLACK)
+    r += 1
+B_NET = r
+_fila(BR, r, "▶ VARIACIÓN DE CAJA DEL MES",
+      lambda m: f"={RC[m]}{B_EB}+{RC[m]}{B_WC}+{RC[m]}{B_CX}+SUM({RC[m]}{o0}:{RC[m]}{r - 1})", "total"); r += 2
+_fila(BR, r - 1, "D. CONCILIACIÓN", None, "sec")
+_fila(BR, r, "Variación de caja — método indirecto (Resumen fila 40)", lambda m: "=" + _R(40, m)); r += 1
+_fila(BR, r, "Variación de caja — método directo ('Cash Flow Directo')", lambda m: f"='Cash Flow Directo'!{RC[m]}{R_NET}"); r += 1
+B_D1 = r
+_fila(BR, r, "Diferencia puente − indirecto (debe ser 0)", lambda m: f"=ROUND({RC[m]}{B_NET}-{RC[m]}{r - 2},0)"); r += 1
+B_D2 = r
+_fila(BR, r, "Diferencia puente − directo (debe ser 0)", lambda m: f"=ROUND({RC[m]}{B_NET}-{RC[m]}{r - 2},0)")
+
+# ═════════════ Capex y financiamiento ═════════════
+CX = _hoja("Capex y financiamiento", f"Capex, financiamiento y otros movimientos {SC['year']}",
+           "Capex por tipo (Resumen 14–17, que salen de Supuestos y de la reserva de capital del P&L), aportes/distribuciones y ajustes (Supuestos filas 43–50).")
+r = 6
+_fila(CX, r - 1, "A. CAPEX", None, "sec")
+c0 = r
+for rr_ in range(14, 18):
+    _fila(CX, r, "", lambda m, rr_=rr_: "=" + _R(rr_, m))
+    _dp(CX, f"B{r}", f"=Resumen!B{rr_}", BLACK)
+    r += 1
+C_TOT = r
+_fila(CX, r, "→ Total capex", lambda m: f"=SUM({RC[m]}{c0}:{RC[m]}{r - 1})", "sub"); r += 1
+_fila(CX, r, "   Referencia: reserva de capital en el P&L (Total Capital Expense)",
+      lambda m: f"={PLREF('EBITDA_BEFORE_CAPITAL', 12 + m)}-{PLREF('EBITDA_AFTER_CAPITAL', 12 + m)}", "memo"); r += 2
+_fila(CX, r - 1, "B. FINANCIAMIENTO Y OTROS MOVIMIENTOS (Supuestos filas 43–50; se editan ahí)", None, "sec")
+f0 = r
+for rr_ in range(32, 38):
+    _fila(CX, r, "", lambda m, rr_=rr_: "=" + _R(rr_, m))
+    _dp(CX, f"B{r}", f"=Resumen!B{rr_}", BLACK)
+    r += 1
+C_OTH = r
+_fila(CX, r, "→ Subtotal financiamiento y otros", lambda m: f"=SUM({RC[m]}{f0}:{RC[m]}{r - 1})", "sub"); r += 1
+_fila(CX, r, "▶ TOTAL INVERSIÓN, FINANCIAMIENTO Y OTROS (efecto en caja)", lambda m: f"=-{RC[m]}{C_TOT}+{RC[m]}{C_OTH}", "total"); r += 2
+_fila(CX, r - 1, "C. POSICIÓN DE CAJA", None, "sec")
+_fila(CX, r, "Saldo inicial de caja", lambda m: "=" + _R(41, m), total=False)
+_dp(CX, f"O{r}", f"=C{r}", fmt=NUM, bold=True); r += 1
+_fila(CX, r, "Saldo final de caja", lambda m: "=" + _R(42, m), "total", total=False)
+_dp(CX, f"O{r}", f"=N{r}", fmt=NUM, bold=True)
+
+put(K, "B66", "Puente utilidad → caja: Σ |puente − indirecto| + Σ |puente − directo| — debe ser 0", bold=True)
+put(K, "C66", f"=SUMPRODUCT(ABS('Puente utilidad → caja'!C{B_D1}:N{B_D1}))+SUMPRODUCT(ABS('Puente utilidad → caja'!C{B_D2}:N{B_D2}))", fmt=NUM, bold=True, fill=YEL)
+DIRECTO_TABS += ["Capex y financiamiento", "Puente utilidad → caja"]
