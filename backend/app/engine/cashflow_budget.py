@@ -91,6 +91,20 @@ WC_MODEL_DEFAULTS = {
     # Retención de anticipos (cancelaciones/ajustes): % retenido del depósito recibido
     # ese mes; se libera y devuelve al huésped el mes siguiente. Reduce WC_DEP_RECV.
     "retention": 0.05,
+    # Depósito BRUTO (estudio Opera 2026, ver docs/cashflow_depositos_estudio.md):
+    # el huésped deposita el precio final —con IVA 13% y servicio 10%— y el hotel
+    # NO lo factura: entra al banco y al Deposit Ledger por el monto total. El IVA
+    # y el servicio nacen recién cuando el depósito se aplica a la estadía (y se
+    # pagan el mes siguiente, como cualquier venta). Por eso el anticipo que
+    # entra y el que se aplica valen revenue neto × matriz × este factor.
+    # 1.0 = comportamiento anterior (depósitos sobre el neto). 2026: 1.11.
+    "dep_gross_factor": 1.0,
+    # Depósitos del MISMO mes de llegada (antes del check-in), % del revenue neto.
+    # En Opera también pasan por el Deposit Ledger (entran y se aplican en el mes),
+    # así que no mueven la caja ni el saldo de fin de mes, pero sin ellos las
+    # líneas «Depósitos recibidos / aplicados» no se pueden comparar con Opera.
+    # Salen del cobro del mes de estadía (offset 0). 2026: 12%.
+    "dep_same_month": 0.0,
     # Tarjeta
     "card_pct": 0.70, "card_iva_ret": 0.025, "card_renta_ret": 0.025,
     # bank_comm (2.7%) eliminado — ya está en P&L como CC Commissions (7120),
@@ -151,6 +165,12 @@ def _ff(x) -> float:
         return float(x)
     except (TypeError, ValueError):
         return 0.0
+
+
+def dep_gross_factor(p: dict) -> float:
+    """Factor bruto/neto del depósito (≥1). Valores fuera de rango → 1.0."""
+    gf = _ff(_gp(p, "dep_gross_factor"))
+    return gf if 1.0 <= gf <= 1.5 else 1.0
 
 
 def effective_timing_matrix(p: dict) -> list[list[float]]:
@@ -322,6 +342,7 @@ def wc_schedule(R: list[float], C: list[float], p: dict,
     # Retención: % del depósito recibido que se retiene ese mes (cancelaciones/
     # ajustes); se libera y devuelve al huésped el mes siguiente → efecto neto ≈ 0
     # en el largo plazo pero altera el timing mensual de la caja.
+    gf = dep_gross_factor(p)
     received_gross = [0.0] * N
     for S in range(N):
         row = M[S % 12]
@@ -329,14 +350,19 @@ def wc_schedule(R: list[float], C: list[float], p: dict,
             if o < 0:
                 t = S + o
                 if 0 <= t < N:
-                    received_gross[t] += R[S] * row[i]
+                    received_gross[t] += R[S] * row[i] * gf
     ret_pct = g("retention")
     ret_held = [ret_pct * received_gross[t] for t in range(N)]
     ret_release = [0.0] + [ret_held[t - 1] for t in range(1, N)]
-    received = [received_gross[t] - ret_held[t] + ret_release[t] for t in range(N)]
-    # Aplicación = anticipos (offsets<0) consumidos al hospedarse este mes
+    # Depósito del mismo mes: entra y se aplica dentro del mes (tope: el % que la
+    # matriz cobra en el mes de estadía).
+    dsm = max(0.0, _ff(_gp(p, "dep_same_month")))
+    same = [min(dsm, M[t % 12][oi[0]]) * R[t] * gf for t in range(N)]
+    received = [received_gross[t] - ret_held[t] + ret_release[t] + same[t] for t in range(N)]
+    # Aplicación = anticipos (offsets<0) consumidos al hospedarse este mes —
+    # por el monto BRUTO que se depositó (sale del Deposit Ledger completo).
     adv = [sum(M[t % 12][i] for i, o in enumerate(OFF) if o < 0) for t in range(N)]
-    applied = [adv[t] * R[t] for t in range(N)]
+    applied = [adv[t] * R[t] * gf + same[t] for t in range(N)]
     # ── A/R: crédito (offset +1) cobrado el mes siguiente ──
     ar_collected = [credit[t - 1] if t - 1 >= 0 else 0.0 for t in range(N)]
     ar_move = [ar_collected[t] - credit[t] for t in range(N)]
@@ -366,7 +392,8 @@ def wc_schedule(R: list[float], C: list[float], p: dict,
     iva_out = [iva_rate * R[t] for t in range(N)]          # IVA débito (ventas)
     iva_in = [iva_rate * C[t] for t in range(N)]           # IVA crédito (compras)
     # ── Tarjeta: retenciones sobre el cobro operativo del mes ──
-    cash_op = [received[t] + stay[t] + ar_collected[t] for t in range(N)]
+    # el depósito del mismo mes ya está dentro de `stay` (no se cuenta dos veces)
+    cash_op = [received[t] - same[t] + stay[t] + ar_collected[t] for t in range(N)]
     card_base = [g("card_pct") * cash_op[t] for t in range(N)]
     iva_ret = [g("card_iva_ret") * card_base[t] for t in range(N)]      # saldo a favor IVA (mes sig.)
     renta_ret = [g("card_renta_ret") * card_base[t] for t in range(N)]  # saldo a favor Renta anual
@@ -414,7 +441,7 @@ def wc_schedule(R: list[float], C: list[float], p: dict,
     wc_service = [svc_collected[t] - svc_paid[t] for t in range(N)]
 
     return {
-        "nrr": nrr, "flex": flex, "stay": stay, "credit": credit,
+        "nrr": nrr, "flex": flex, "stay": stay, "credit": credit, "same": same,
         "received": received, "applied": applied, "ar_collected": ar_collected,
         "WC_DEP_RECV": received, "WC_DEP_APPL": [-applied[t] for t in range(N)],
         "WC_AR": ar_move, "WC_AP": ap_move, "WC_PROV": prov,
@@ -451,6 +478,7 @@ def wc_breakdown(R: list[float], C: list[float], p: dict, key: str, t: int,
     g = lambda k: float(_gp(p, k))
     M = effective_timing_matrix(p)
     OFF = WC_TIMING_OFFSETS
+    gf = dep_gross_factor(p)
     s = wc_schedule(R, C, p, fb=fb)
     parts: list[dict] = []
     def add(label, amt, clave=None, params=None, memo=False):
@@ -477,7 +505,7 @@ def wc_breakdown(R: list[float], C: list[float], p: dict, key: str, t: int,
             row = M[S % 12]
             for i, o in enumerate(OFF):
                 if o < 0 and S + o == t:
-                    add(f"Anticipo de estadía {label_fn(S)} ({-o}m antes)", R[S] * row[i],
+                    add(f"Anticipo de estadía {label_fn(S)} ({-o}m antes)", R[S] * row[i] * gf,
                         "anticipo_de_estadia", {"mes": label_fn(S), "meses": -o})
         def gross(tt):
             if tt < 0 or tt >= N:
@@ -487,21 +515,27 @@ def wc_breakdown(R: list[float], C: list[float], p: dict, key: str, t: int,
                 row = M[S % 12]
                 for i, o in enumerate(OFF):
                     if o < 0 and S + o == tt:
-                        tot += R[S] * row[i]
+                        tot += R[S] * row[i] * gf
             return tot
         rp = g("retention")
         add("Retención retenida este mes (−)", -rp * gross(t),
             "retencion_retenida_este_mes")
         add("Retención liberada del mes anterior (+)", rp * gross(t - 1),
             "retencion_liberada_del_mes_anterior")
+        if s["same"][t]:
+            add(f"Depósito del mismo mes de estadía {label_fn(t)} (+)", s["same"][t],
+                "deposito_mismo_mes", {"mes": label_fn(t)})
         total = s["received"][t]
     elif key == "WC_DEP_APPL":
         row = M[t % 12]
         for i, o in enumerate(OFF):
             if o < 0:
                 add(f"Anticipo consumido (cobrado {-o}m antes) — estadía {label_fn(t)}",
-                    -R[t] * row[i],
+                    -R[t] * row[i] * gf,
                     "anticipo_consumido", {"meses": -o, "mes": label_fn(t)})
+        if s["same"][t]:
+            add(f"Depósito del mismo mes consumido — estadía {label_fn(t)}", -s["same"][t],
+                "deposito_mismo_mes_consumido", {"mes": label_fn(t)})
         total = s["WC_DEP_APPL"][t]
     elif key == "WC_AR":
         credit = s["credit"]

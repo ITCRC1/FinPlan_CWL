@@ -37,6 +37,11 @@ CRITERIOS_DEFAULTS: dict = {
 
     # ── Cobro ────────────────────────────────────────────────────────────────
     "retention": 0.05,          # retención de anticipos (se libera al mes sig.)
+    # Depósito BRUTO: entra por el total de la reserva, sin separar IVA ni 10%
+    # (solo banco y Deposit Ledger); el impuesto nace con la factura al aplicar.
+    # Estudio Opera 2026 (docs/cashflow_depositos_estudio.md): 1.11. 1.0 = neto.
+    "dep_gross_factor": 1.0,
+    "dep_same_month": 0.0,      # depósito del mismo mes de llegada (2026: 11%)
     "card_pct": 0.70,           # % del cobro que entra por tarjeta
     "card_iva_ret": 0.025,      # retención de IVA sobre el cobro con tarjeta
     "card_renta_ret": 0.025,    # retención de Renta sobre el cobro con tarjeta

@@ -223,6 +223,7 @@ esperando.
 | decisión | fecha | dónde quedó |
 |---|---|---|
 | El On the Books compara **un** escenario; el resto sale del XML, sin semanas | 18-ago | Cerrado. La barra pasó de 4 desplegables (Budget · OTB en · from · to) a **Escenario + dos fechas**. «OTB en» era una trampa: podía apuntar a otro escenario y comparaba el presupuesto de uno contra las reservas de otro sin avisar |
+| El depósito **no se factura**: es solo banco y Deposit Ledger por el total de la reserva; el IVA 13% y el 10% se reconocen con la factura al aplicarlo a la estadía. Todo cobro con tarjeta retiene **5%**, que se aplica el mes siguiente contra el IVA | 12-dic | Cerrado. Motor con `dep_gross_factor` (depósito bruto) y `dep_same_month`; estudio y criterios en `docs/cashflow_depositos_estudio.md` y en la pantalla de Criterios del Cash Flow |
 | El `$6.315.043` del OTB **no era de ningún escenario** — y tenías razón | 18-ago | Cerrado. Era la suma de los 3 años del mismo XML (2026 $4.513.865 + 2027 $1.772.782 + 2028 $28.396 = $6.315.043,09, al centavo). El archivo trae 1.826 días = 5 años. El import ahora reporta **año por año**. ⚠️ Mi primer diagnóstico —que el importador contaba cada día dos veces— **estaba equivocado** |
 | `0240` y `0250` son el mismo departamento — inactivar el que no tiene reglas | 14-ago | Cerrado: se movió el dato, el `0240` ya no existe |
 | «`0250` no hay planilla, solo gastos de la propiedad» | 14-ago | Cerrado: el `0250` es el espejo del `280` |

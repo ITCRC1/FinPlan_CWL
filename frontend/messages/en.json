@@ -2019,13 +2019,13 @@
     "fOutsourced": "Outsourced payroll (with IVA)",
     "fOutsourcedHelp": "If an outside firm invoices a payroll charge with IVA: payroll enters the A/P and IVA-credit base. Switch it off if payroll is handled in-house (no IVA).",
     "fRetention": "Advance-deposit retention %",
-    "fRetentionHelp": "% of the deposit received that is held back that month (cancellations/adjustments). It is released the following month → it affects the timing of WC_DEP_RECV. ⬇ The collection MIX and TIMING (formerly NRR/Flex/Stay/Credit + advance deposits) are now set in the collection timing matrix below.",
+    "fRetentionHelp": "% of the deposit received that is held this month and released the next (timing only). Opera 2026 study: reversals and refunds are already net in the matrix and cancellations with deposit are minimal (37k in the year), so 0 is recommended. The collection mix and timing are set in the timing matrix below.",
     "fServiceLag": "Payment lag (months)",
     "fServiceLagHelp": "1 = it is paid the month after it is collected. What is collected in one month is paid to the employees with this lag.",
     "fServiceRate": "F&B service charge %",
     "fServiceRateHelp": "The statutory 10% on F&B revenue (REV_FB). It is NOT hotel income: it is the employees' money (pass-through). It is COLLECTED with the sale (cash in) and PAID to the employees the following month (cash out). The float sits as a liability, 'F&B service charge payable' (WC_SERVICE). The F&B revenue in the P&L does NOT include this 10%. ⚠ The base is ONLY REV_FB: the Private Bar (dept 0121) came out of F&B and has its own line (REV_PRIVATE_BAR), so its sales carry no statutory service charge. That line is at zero today and moves no number; whether it should carry it is the owner's call.",
     "grpCard": "Card · Costa Rica withholdings",
-    "grpDeposits": "Deposits · retention",
+    "grpDeposits": "Deposits · guest advances",
     "grpIvaApAgu": "IVA · A/P · Christmas bonus",
     "grpService": "F&B service charge (statutory 10% · employees)",
     "mBefore": "{n}m before",
@@ -2038,7 +2038,15 @@
     "xlsCriterion": "Criterion",
     "xlsSheetTiming": "Collection timing",
     "xlsTimingSub": "% of the stay month collected in each month",
-    "xlsValue": "Value"
+    "xlsValue": "Value",
+    "fGrossFactor": "Deposit factor (gross / net)",
+    "fGrossFactorHelp": "The deposit is set on the reservation TOTAL and enters the bank and the Deposit Ledger for that amount, with no VAT or 10% split out: it is only a bank and liability movement. VAT and service are recognized only with the invoice, when the deposit is applied to the stay. Since FinPlan revenue is net, deposit = revenue × matrix × this factor. Opera 2026 study: 1.11. 1 = deposits on net revenue (as before).",
+    "fSameMonth": "Same-month deposits %",
+    "fSameMonthHelp": "% of revenue deposited in the arrival month, before check-in. In Opera they also go through the Deposit Ledger: received and applied within the month, so they do not move cash or the month-end balance, but they make «Deposits received / applied» comparable with Opera. Taken from the matrix «Same month» column. 2026 study: 11%.",
+    "loadStudy": "Load criteria from the Opera 2026 study",
+    "loadStudyTitle": "Fills the matrix, deposit factor, same-month deposits, retention and card criteria (45% by card, 5% withholding against VAT, 0% income tax) with the study results. Nothing is saved until you press «Save criteria».",
+    "loadStudyDone": "Study criteria loaded on screen. Review them and press «Save criteria» to apply them to the scenario.",
+    "studyTitle": "How deposits are calculated and the study behind it"
   },
   "prov": {
     "wholeRow": "Whole row",
@@ -4342,7 +4350,9 @@
     "retencion_de_renta_sobre_tarjeta": "Card income-tax withholding (credit balance, −)",
     "retencion_iva_de_tarjeta": "Card IVA withholding (−)",
     "retencion_liberada_del_mes_anterior": "Retention released from the previous month (+)",
-    "retencion_retenida_este_mes": "Retention held back this month (−)"
+    "retencion_retenida_este_mes": "Retention held back this month (−)",
+    "deposito_mismo_mes": "Same-month deposit for the {mes} stay (+)",
+    "deposito_mismo_mes_consumido": "Same-month deposit consumed — {mes} stay"
   },
   "mesesCerrados": {
     "cambio_en_mes_cerrado": "{lineas, plural, one {One P&L line} other {# P&L lines}} moved in {meses, plural, one {one month that is ALREADY CLOSED} other {# months that are ALREADY CLOSED}} since the {foto} snapshot: {lista}.",

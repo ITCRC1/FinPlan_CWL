@@ -2019,13 +2019,13 @@
     "fOutsourced": "Planilla tercerizada (con IVA)",
     "fOutsourcedHelp": "Si un externo factura un cobro de planilla con IVA: la planilla entra a la base de A/P e IVA-crédito. Desactivá si la planilla es interna (sin IVA).",
     "fRetention": "Retención anticipos %",
-    "fRetentionHelp": "% del depósito recibido que se retiene ese mes (cancelaciones/ajustes). Se libera el mes siguiente → afecta el timing de WC_DEP_RECV. ⬇ La MEZCLA y el TIMING de cobro (antes NRR/Flex/Stay/Credit + anticipos) ahora se programan en la Matriz de timing de cobro de abajo.",
+    "fRetentionHelp": "% del depósito recibido que se retiene ese mes y se libera el siguiente (solo mueve el timing). Estudio Opera 2026: los reversos y devoluciones ya quedan netos en la matriz y las cancelaciones con depósito son mínimas (37k en el año), así que se recomienda 0. La mezcla y el timing de cobro se programan en la Matriz de timing de cobro de abajo.",
     "fServiceLag": "Rezago de pago (meses)",
     "fServiceLagHelp": "1 = se paga el mes siguiente al cobro. El cobro de un mes se paga a los empleados con este rezago.",
     "fServiceRate": "Servicio F&B %",
     "fServiceRateHelp": "10% de ley sobre el revenue de A&B (REV_FB). NO es ingreso del hotel: es plata de los empleados (pass-through). Se COBRA con la venta (entra a caja) y se PAGA a los empleados el mes siguiente (sale). El float queda como pasivo 'Servicio F&B por pagar' (WC_SERVICE). El revenue de A&B del P&L NO incluye este 10%. ⚠ La base es SOLO REV_FB: el Private Bar (depto 0121) salió de A&B y tiene línea propia (REV_PRIVATE_BAR), así que su venta NO lleva servicio de ley. Hoy esa línea está en cero y no cambia ningún número; si debe llevarlo, es una definición del owner.",
     "grpCard": "Tarjeta · retenciones CR",
-    "grpDeposits": "Depósitos · retención",
+    "grpDeposits": "Depósitos · anticipos de huéspedes",
     "grpIvaApAgu": "IVA · A/P · Aguinaldo",
     "grpService": "Servicio F&B (10% de ley · empleados)",
     "mBefore": "{n}m antes",
@@ -2038,7 +2038,15 @@
     "xlsCriterion": "Criterio",
     "xlsSheetTiming": "Timing de cobro",
     "xlsTimingSub": "% del mes de estadía cobrado en cada mes",
-    "xlsValue": "Valor"
+    "xlsValue": "Valor",
+    "fGrossFactor": "Factor del depósito (bruto / neto)",
+    "fGrossFactorHelp": "El depósito se calcula sobre el TOTAL de la reserva y entra al banco y al Deposit Ledger por ese monto, sin separar IVA ni 10%: es solo un movimiento de banco y pasivo. El IVA y el servicio se reconocen recién con la factura, al aplicar el depósito a la estadía. Como el revenue de FinPlan es neto, el depósito = revenue × matriz × este factor. Estudio Opera 2026: 1.11. Con 1 = depósitos sobre el neto (como antes).",
+    "fSameMonth": "Depósitos del mismo mes de llegada %",
+    "fSameMonthHelp": "% del revenue que se deposita en el mismo mes de la llegada, antes del check-in. En Opera también pasan por el Deposit Ledger: entran y se aplican dentro del mes, así que no mueven la caja ni el saldo de fin de mes, pero hacen que «Depósitos recibidos / aplicados» se puedan comparar con Opera. Salen de la columna «Mismo mes» de la matriz. Estudio 2026: 11%.",
+    "loadStudy": "Cargar criterios del estudio Opera 2026",
+    "loadStudyTitle": "Llena la matriz, el factor del depósito, los depósitos del mismo mes, la retención y los criterios de tarjeta (45% con tarjeta, retención 5% contra IVA, 0% Renta) con lo que salió del estudio. No se guarda hasta que apretés «Guardar criterios».",
+    "loadStudyDone": "Criterios del estudio cargados en pantalla. Revisalos y apretá «Guardar criterios» para aplicarlos al escenario.",
+    "studyTitle": "Cómo se calculan los depósitos y el estudio que lo respalda"
   },
   "prov": {
     "wholeRow": "Toda la fila",
@@ -4342,7 +4350,9 @@
     "retencion_de_renta_sobre_tarjeta": "Retención de Renta sobre tarjeta (saldo a favor, −)",
     "retencion_iva_de_tarjeta": "Retención IVA de tarjeta (−)",
     "retencion_liberada_del_mes_anterior": "Retención liberada del mes anterior (+)",
-    "retencion_retenida_este_mes": "Retención retenida este mes (−)"
+    "retencion_retenida_este_mes": "Retención retenida este mes (−)",
+    "deposito_mismo_mes": "Depósito del mismo mes de estadía {mes} (+)",
+    "deposito_mismo_mes_consumido": "Depósito del mismo mes consumido — estadía {mes}"
   },
   "mesesCerrados": {
     "cambio_en_mes_cerrado": "{lineas, plural, one {Una línea} other {# líneas}} del P&L se {lineas, plural, one {movió} other {movieron}} en {meses, plural, one {un mes YA CERRADO} other {# meses YA CERRADOS}} desde la foto de {foto}: {lista}.",

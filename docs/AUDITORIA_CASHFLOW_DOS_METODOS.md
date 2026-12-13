@@ -77,7 +77,7 @@ Tipo: **P** permanente (cambia el total del año) · **T** de timing · **B** de
 |---|----------|-----------------|
 | **21** | **La fila de enero de la matriz suma 110%** | Es un dato de los Criterios, no del código. Afecta a los dos métodos por igual (~$86,991/año de caja que no existe), así que no impide conciliar. El motor lo reporta en rojo y no lo normaliza en silencio. |
 | **22** | **CCSS al 26.83% contra el 26.67% del Excel** | Afecta a los dos por igual. Es un parámetro de planilla, decisión del owner. |
-| **23** | **El IVA se declara sobre el devengo, no sobre el cobro** | En CR el anticipo facturado devenga IVA al recibirse. Hoy los dos métodos lo declaran en el mes de la estadía. Cambiarlo movería los números del Cash Flow Budget que el owner ya presentó; queda como mejora de exactitud a decidir. |
+| **23** | ~~**El IVA se declara sobre el devengo, no sobre el cobro**~~ ✅ cerrado 2026-12-12 | El anticipo **no se factura** (criterio del owner): entra solo a banco y Deposit Ledger por el total, y el IVA nace con la factura en el mes de la estadía, como ya lo hacen los dos métodos. Lo que sí cambió: el depósito se modela **bruto** (`dep_gross_factor`). Ver `cashflow_depositos_estudio.md`. |
 | **24** | **El CapEx no genera crédito de IVA** | Un capex real se paga con IVA y da crédito. Hoy ninguno de los dos lo modela. Mismo criterio que arriba: unificado, pendiente de decisión. |
 | **25** | **Intereses, leasings e impuesto de renta quedan fuera de los dos** | El flujo corta en EBITDA antes de capital. Es una subestimación compartida, no una divergencia. |
 

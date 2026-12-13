@@ -9,6 +9,8 @@ import { useEscenarioDe } from "@/lib/escenarioPreferido";
 import { HOTEL_ID } from "@/lib/hotel";
 import { bajarCuadros, type FilaCuadro } from "@/lib/exportCuadro";
 import IrA from "@/components/IrA";
+import EstudioDepositos from "@/components/EstudioDepositos";
+import { ESTUDIO_DEPOSITOS_2026, ESTUDIO_TARJETA_2026 } from "@/lib/estudioDepositos2026";
 
 // Los meses salen de `months.short` del catálogo; esto queda de respaldo.
 const MESES_FALLBACK = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
@@ -25,6 +27,8 @@ const num = (s: string) => { const v = parseFloat(String(s).replace(/[$,%\s]/g, 
 type Field = { k: string; labelKey: string; helpKey: string; pct?: boolean; money?: boolean; bool?: boolean };
 const GROUPS: { titleKey: string; fields: Field[] }[] = [
   { titleKey: "grpDeposits", fields: [
+    { k: "dep_gross_factor", labelKey: "fGrossFactor", helpKey: "fGrossFactorHelp" },
+    { k: "dep_same_month", labelKey: "fSameMonth", helpKey: "fSameMonthHelp", pct: true },
     { k: "retention", labelKey: "fRetention", helpKey: "fRetentionHelp", pct: true },
   ] },
   { titleKey: "grpCard", fields: [
@@ -200,6 +204,23 @@ export default function CashflowCriteriaPage() {
     } catch (e) { setError(e instanceof Error ? e.message : t("excelFailed")); }
   }
 
+  /* Carga en pantalla los criterios que salieron del estudio Opera 2026. No
+     guarda: el usuario los revisa y aprieta «Guardar criterios». */
+  function cargarEstudio() {
+    const E = ESTUDIO_DEPOSITOS_2026;
+    setParams(p => ({
+      ...p,
+      timing_matrix: E.matriz.map(r => [...r]),
+      dep_gross_factor: E.factor,
+      dep_same_month: E.mismoMes,
+      retention: E.retencion,
+      card_pct: ESTUDIO_TARJETA_2026.cardPct,
+      card_iva_ret: ESTUDIO_TARJETA_2026.ivaRet,
+      card_renta_ret: ESTUDIO_TARJETA_2026.rentaRet,
+    }));
+    setMsg(t("loadStudyDone")); setError(null);
+  }
+
   async function save() {
     if (!scnId) return;
     setSaving(true); setMsg(null); setError(null);
@@ -228,6 +249,8 @@ export default function CashflowCriteriaPage() {
           <input type="checkbox" checked={enabled} onChange={e => setEnabled(e.target.checked)} /> {t("timingModelActive")}
         </label>
         <button onClick={save} disabled={saving || !scnId} style={{ padding: "7px 16px", fontSize: 12, fontWeight: 700, borderRadius: 6, cursor: saving ? "default" : "pointer", background: "var(--brand)", color: "#fff", border: "1px solid var(--brand)", opacity: saving ? 0.6 : 1 }}>{saving ? tc("saving") : t("saveCriteria")}</button>
+        <button onClick={cargarEstudio} disabled={loading || !scnId} title={t("loadStudyTitle")}
+          style={{ padding: "7px 16px", fontSize: 12, fontWeight: 700, borderRadius: 6, cursor: loading ? "default" : "pointer", background: "transparent", color: GOLD, border: `1px solid ${GOLD}`, opacity: loading ? 0.6 : 1 }}>{t("loadStudy")}</button>
         <button onClick={bajarExcel} disabled={loading || !scnId} title={t("excelTitle")}
           style={{ padding: "7px 16px", fontSize: 12, fontWeight: 700, borderRadius: 6, cursor: loading ? "default" : "pointer", background: "transparent", color: "var(--positive)", border: "1px solid var(--positive)", opacity: loading ? 0.6 : 1 }}>⬇ Excel</button>
       </div>
@@ -305,6 +328,8 @@ export default function CashflowCriteriaPage() {
           </div>
         </div>
       )}
+
+      {!loading && <EstudioDepositos title={t("studyTitle")} />}
 
       {!loading && (
         <div style={{ marginTop: 16, display: "flex", justifyContent: "center" }}>

@@ -226,3 +226,62 @@ def test_fb_service_cross_year_nets_to_zero():
                            fb_rev=fb, prior_fb=fb)
     assert abs(win["WC_SERVICE"][0]) < 1e-6      # enero: cobra y paga el dic anterior
     assert abs(sum(win["WC_SERVICE"])) < 1e-6    # steady state → neto 0
+
+
+# ── Depósito BRUTO (estudio Opera 2026, docs/cashflow_depositos_estudio.md) ──
+
+def _p_bruto(**kw):
+    p = _params(); p.update({"retention": 0.0}); p.update(kw); return p
+
+
+def test_deposito_bruto_escala_recibidos_y_aplicados():
+    """El depósito entra por el monto total (con IVA y servicio): recibidos y
+    aplicados valen exactamente factor × lo que valían sobre el neto."""
+    base = wc_schedule(REV, COST, _p_bruto())
+    bruto = wc_schedule(REV, COST, _p_bruto(dep_gross_factor=1.11))
+    for t in range(12):
+        assert abs(bruto["WC_DEP_RECV"][t] - 1.11 * base["WC_DEP_RECV"][t]) < 0.01
+        assert abs(bruto["WC_DEP_APPL"][t] - 1.11 * base["WC_DEP_APPL"][t]) < 0.01
+
+
+def test_deposito_bruto_no_cambia_iva_ni_servicio():
+    """El IVA y el servicio nacen al aplicar el depósito a la estadía: su
+    calendario no depende de si el depósito se modela bruto o neto."""
+    fb = [10000.0] * 12
+    base = wc_schedule(REV, COST, _p_bruto(), fb=fb)
+    bruto = wc_schedule(REV, COST, _p_bruto(dep_gross_factor=1.11), fb=fb)
+    # (la retención de tarjeta sí cambia: se calcula sobre lo cobrado, que ahora es bruto)
+    assert base["iva_out"] == bruto["iva_out"]
+    assert base["svc_collected"] == bruto["svc_collected"]
+    assert base["WC_SERVICE"] == bruto["WC_SERVICE"]
+
+
+def test_factor_fuera_de_rango_vuelve_a_neto():
+    base = wc_schedule(REV, COST, _p_bruto())
+    for malo in (0.5, 3.0, "x", None):
+        s = wc_schedule(REV, COST, _p_bruto(dep_gross_factor=malo))
+        assert s["WC_DEP_RECV"] == base["WC_DEP_RECV"]
+
+
+def test_deposito_mismo_mes_no_mueve_caja_ni_saldo():
+    """El depósito del mismo mes entra y se aplica en el mes: suma igual a las dos
+    líneas, así que la caja y el saldo de fin de mes no cambian."""
+    base = wc_schedule(REV, COST, _p_bruto(dep_gross_factor=1.11))
+    con = wc_schedule(REV, COST, _p_bruto(dep_gross_factor=1.11, dep_same_month=0.12))
+    for t in range(12):
+        neto_b = base["WC_DEP_RECV"][t] + base["WC_DEP_APPL"][t]
+        neto_c = con["WC_DEP_RECV"][t] + con["WC_DEP_APPL"][t]
+        assert abs(neto_b - neto_c) < 0.01
+        assert con["WC_DEP_RECV"][t] > base["WC_DEP_RECV"][t]
+        assert abs(con["card_base"][t] - base["card_base"][t]) < 0.01
+
+
+def test_breakdown_cuadra_con_bruto_y_mismo_mes():
+    p = _p_bruto(dep_gross_factor=1.11, dep_same_month=0.12)
+    lf = lambda gi: f"M{gi}"
+    s = wc_schedule(REV, COST, p)
+    for key in ("WC_DEP_RECV", "WC_DEP_APPL"):
+        for t in (0, 5, 11):
+            bd = wc_breakdown(REV, COST, p, key, t, lf)
+            assert abs(bd["check"] - bd["total"]) < 0.02
+            assert abs(bd["total"] - round(s[key][t], 2)) < 0.02
