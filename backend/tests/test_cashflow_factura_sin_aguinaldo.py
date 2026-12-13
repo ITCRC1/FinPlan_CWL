@@ -1,0 +1,29 @@
+"""La factura mensual del proveedor de planilla NO trae el aguinaldo (owner,
+13-dic-2026): la provisión es gasto del hotel y sale entera en diciembre por
+Provisiones. Diferirla con la factura la movía un mes y la contaba en dos filas."""
+from app.engine.cashflow_budget import WC_MODEL_DEFAULTS, wc_schedule
+
+
+def _p(**kw):
+    p = dict(WC_MODEL_DEFAULTS)
+    p.update(payroll_next_pct=1.0, aguinaldo_series=[10.0] * 12, aguinaldo_pay_month=12)
+    p.update(kw)
+    return p
+
+
+def test_factura_diferida_excluye_aguinaldo():
+    R = [1000.0] * 12
+    C = [500.0] * 12
+    pr = [200.0] * 12          # planilla total = 190 factura + 10 aguinaldo
+    s = wc_schedule(R, C, _p(), pr=pr)
+    assert all(abs(v - 190.0) < 1e-6 for v in s["deferred_payroll"])
+
+
+def test_aguinaldo_neto_cero_hasta_diciembre():
+    R = [1000.0] * 12
+    C = [500.0] * 12
+    pr = [200.0] * 12
+    s = wc_schedule(R, C, _p(), pr=pr)
+    # A/P de planilla no se mueve con el aguinaldo (factura plana = sin Δ)
+    assert all(abs(s["deferred_payroll"][t] - s["deferred_payroll"][t - 1]) < 1e-6 for t in range(1, 12))
+    assert abs(s["agu_pay"][11] - 120.0) < 1e-6

@@ -144,14 +144,17 @@ export default function CashflowCalculo({ data, tab, onOpen, onGoRow }: {
              { label: t("− Pago de la factura de planilla del mes anterior", "− Payment of prior month payroll invoice"), vals: neg(dpl) }],
       result: rowVals("WC_AP"), check: dv.map((v, i) => v - dvl[i] + dp[i] - dpl[i]) });
     const payEff = inp.payroll.map((v, i) => Math.min(Math.max(v, 0), Math.max(inp.model_costs[i], 0)));
-    const payPaid = payEff.map((v, i) => v - dp[i] + dpl[i]);
+    const aguAccM = S("agu_acc");
+    // La provisión de aguinaldo NO va en la factura mensual: sale en diciembre por Provisiones.
+    const payPaid = payEff.map((v, i) => v - aguAccM[i] - dp[i] + dpl[i]);
     const venPaid = inp.model_costs.map((v, i) => v - payEff[i] - dv[i] + dvl[i]);
     b.push({ key: "PAGOS", title: t("Pagos a proveedores y planilla (memo)", "Payments to suppliers and payroll (memo)"),
       formula: t("Lo que sale del banco: gastos del P&L − Δ cuentas por pagar. Planilla = factura del mes no diferida + factura del mes anterior; proveedores = parte del mes + saldo del mes anterior.",
                  "Cash out: P&L expenses − Δ accounts payable. Payroll = undeferred part of the month's invoice + prior month invoice; suppliers = month's share + prior month balance."),
-      rows: [{ label: t("Pago de la factura de planilla", "Payroll invoice paid"), vals: payPaid },
+      rows: [{ label: t("Pago de la factura de planilla (sin aguinaldo)", "Payroll invoice paid (excl. aguinaldo)"), vals: payPaid },
+             { label: t("Provisión de aguinaldo (no sale; se paga en diciembre por Provisiones)", "Aguinaldo accrual (no cash; paid in December via Provisions)"), vals: aguAccM },
              { label: t("Pago al resto de proveedores", "Other suppliers paid"), vals: venPaid }],
-      result: payPaid.map((v, i) => v + venPaid[i]), check: inp.model_costs.map((v, i) => v - rowVals("WC_AP")[i]) });
+      result: payPaid.map((v, i) => v + aguAccM[i] + venPaid[i]), check: inp.model_costs.map((v, i) => v - rowVals("WC_AP")[i]) });
     // ── Factura del proveedor de planilla (desglose por concepto) ──
     const pl = (calc.planilla ?? {}) as Record<string, number[]>;
     const C = (k: string) => pl[k] ?? z12();
@@ -194,21 +197,19 @@ export default function CashflowCalculo({ data, tab, onOpen, onGoRow }: {
         formula: t(`Factura mensual (base + cargas + otros + contract labour, todo sin IVA) + provisión de aguinaldo (6021). El aguinaldo se factura aparte en ${M[(Number(P.aguinaldo_pay_month) || 12) - 1]} (ver pestaña Aguinaldo). IVA ${pct(P.iva_rate)} sobre la factura (memo): entra al IVA crédito.`,
                    `Monthly invoice (base + charges + other + contract labour, all before IVA) + aguinaldo accrual (6021). Aguinaldo is invoiced separately in ${M[(Number(P.aguinaldo_pay_month) || 12) - 1]} (see Aguinaldo tab). IVA ${pct(P.iva_rate)} on the invoice (memo): goes to IVA input.`),
         rows: [{ label: t("Factura mensual (base + cargas + otros + contract labour)", "Monthly invoice (base + charges + other + contract labour)"), vals: mensual },
-               { label: t("+ Provisión de aguinaldo (se factura en diciembre)", "+ Aguinaldo accrual (invoiced in December)"), vals: sAgu },
+               { label: t("+ Provisión de aguinaldo (gasto del hotel, no va en la factura)", "+ Aguinaldo accrual (hotel expense, not on the invoice)"), vals: sAgu },
                { label: t(`IVA de la factura (${pct(P.iva_rate)}, memo)`, `IVA on the invoice (${pct(P.iva_rate)}, memo)`), vals: mensual.map(v => v * (Number(P.iva_rate) || 0)), memo: true }],
         result: mensual.map((v, i) => v + sAgu[i]), check: inp.payroll });
       const pnx = P.payroll_next_pct == null ? 0 : Number(P.payroll_next_pct);
-      const aguPay = S("agu_pay"), aguAcc = S("agu_acc");
-      const pagoFact = payPaid;
+      const aguPay = S("agu_pay");
       b.push({ key: "FAC_PAGO", title: t("Pago al proveedor de planilla (lo que sale del banco)", "Payment to the payroll provider (cash out)"),
-        formula: t(`La factura se paga ${pct(pnx)} el mes siguiente (dic del año anterior se paga en enero). La provisión de aguinaldo no sale cada mes: se paga junta con la factura de aguinaldo.`,
-                   `The invoice is paid ${pct(pnx)} the following month (prior December paid in January). The aguinaldo accrual is not paid monthly: it is paid with the aguinaldo invoice.`),
-        rows: [{ label: t("Planilla del mes (factura + provisión)", "Payroll of the month (invoice + accrual)"), vals: inp.payroll, memo: true },
+        formula: t(`La factura mensual trae solo lo que se paga ese mes (salario, extras, comisiones, cargas, contract labour, vacaciones disfrutadas, cesantía cuando se da) y se paga ${pct(pnx)} el mes siguiente. El aguinaldo y las vacaciones se provisionan en el hotel y se cobran cuando se dan: el aguinaldo en ${M[(Number(P.aguinaldo_pay_month) || 12) - 1]}.`,
+                   `The monthly invoice carries only what is paid that month (salary, overtime, commissions, charges, contract labour, vacations taken, severance when given) and is paid ${pct(pnx)} the following month. Aguinaldo and vacations are accrued at the hotel and billed when given: aguinaldo in ${M[(Number(P.aguinaldo_pay_month) || 12) - 1]}.`),
+        rows: [{ label: t("Factura mensual del proveedor (sin aguinaldo)", "Provider monthly invoice (excl. aguinaldo)"), vals: mensual, memo: true },
                { label: t("Pendiente de pago al cierre del mes", "Unpaid at month-end"), vals: dp, prev: pv.deferred_payroll ?? null, memo: true },
-               { label: t("Pago de la planilla del mes anterior / del mes", "Payment of prior month / current month payroll"), vals: pagoFact },
-               { label: t("(−) Provisión de aguinaldo que no se paga en el mes", "(−) Aguinaldo accrual not paid in the month"), vals: aguAcc.map(v => -v) },
-               { label: t("+ Factura de aguinaldo", "+ Aguinaldo invoice"), vals: aguPay }],
-        result: pagoFact.map((v, i) => v - aguAcc[i] + aguPay[i]) });
+               { label: t("Pago de la factura del mes anterior", "Payment of prior month invoice"), vals: payPaid },
+               { label: t("+ Factura de aguinaldo (12 meses)", "+ Aguinaldo invoice (12 months)"), vals: aguPay }],
+        result: payPaid.map((v, i) => v + aguPay[i]) });
     }
     const remPrev = S("payable_prev");
     b.push({ key: "WC_TAX", title: "Tax credits/debits (IVA)",

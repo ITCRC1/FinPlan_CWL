@@ -374,25 +374,6 @@ def wc_schedule(R: list[float], C: list[float], p: dict,
     # ── A/R: crédito (offset +1) cobrado el mes siguiente ──
     ar_collected = [credit[t - 1] if t - 1 >= 0 else 0.0 for t in range(N)]
     ar_move = [ar_collected[t] - credit[t] for t in range(N)]
-    # ── A/P proveedores: Δ del saldo diferido (resto del % mismo mes) ──
-    nxt = 1.0 - g("ap_same_pct")
-    # Factura de planilla (owner, 2026-12-12): «para la factura de payroll se
-    # paga el 100% el mes siguiente». Con `payroll_next_pct` definido y la
-    # planilla de la ventana, la planilla sale de la regla 60/40 y difiere su
-    # propio %; el resto de proveedores sigue con `ap_same_pct`. Sin el
-    # parámetro (o sin planilla) = comportamiento previo.
-    prv = [_ff(x) for x in (pr or [])]
-    pnx_raw = p.get("payroll_next_pct")
-    if pnx_raw is not None and len(prv) >= N and any(abs(x) > 0.005 for x in prv):
-        pnx = min(1.0, max(0.0, _ff(pnx_raw)))
-        pr_part = [min(max(prv[t], 0.0), max(C[t], 0.0)) for t in range(N)]
-        deferred_payroll = [pnx * pr_part[t] for t in range(N)]
-        deferred_vendors = [nxt * (C[t] - pr_part[t]) for t in range(N)]
-    else:
-        deferred_payroll = [0.0] * N
-        deferred_vendors = [nxt * C[t] for t in range(N)]
-    deferred = [deferred_vendors[t] + deferred_payroll[t] for t in range(N)]
-    ap_move = [0.0] + [deferred[t] - deferred[t - 1] for t in range(1, N)]
     # ── Aguinaldo: +mensual; se cancela todo en el mes de pago ──
     # Sale de la PLANILLA real si el escenario la tiene; el $8,300 fijo de los
     # Criterios queda solo como respaldo. Con la nómina de Budget 2027 el real es
@@ -413,6 +394,31 @@ def wc_schedule(R: list[float], C: list[float], p: dict,
         agu_acc = [ag] * N
         agu_pay = [(ag * 12 if ((t % 12) + 1) == pm else 0.0) for t in range(N)]
     prov = [agu_acc[t] - agu_pay[t] for t in range(N)]
+    # ── A/P proveedores: Δ del saldo diferido (resto del % mismo mes) ──
+    nxt = 1.0 - g("ap_same_pct")
+    # Factura de planilla (owner, 2026-12-12): «para la factura de payroll se
+    # paga el 100% el mes siguiente». Con `payroll_next_pct` definido y la
+    # planilla de la ventana, la planilla sale de la regla 60/40 y difiere su
+    # propio %; el resto de proveedores sigue con `ap_same_pct`. Sin el
+    # parámetro (o sin planilla) = comportamiento previo.
+    prv = [_ff(x) for x in (pr or [])]
+    pnx_raw = p.get("payroll_next_pct")
+    if pnx_raw is not None and len(prv) >= N and any(abs(x) > 0.005 for x in prv):
+        pnx = min(1.0, max(0.0, _ff(pnx_raw)))
+        pr_part = [min(max(prv[t], 0.0), max(C[t], 0.0)) for t in range(N)]
+        # La factura mensual del proveedor NO trae el aguinaldo (owner, 13-dic-2026:
+        # «la factura no incluye aguinaldo ni vacaciones… se cobran cuando se dan»).
+        # La provisión es gasto del hotel y sale por Provisiones (se paga en
+        # diciembre); diferirla además con la factura la contaba en dos lados.
+        agu_en_planilla = agu_acc if ser else [0.0] * N
+        factura = [max(0.0, pr_part[t] - agu_en_planilla[t]) for t in range(N)]
+        deferred_payroll = [pnx * factura[t] for t in range(N)]
+        deferred_vendors = [nxt * (C[t] - pr_part[t]) for t in range(N)]
+    else:
+        deferred_payroll = [0.0] * N
+        deferred_vendors = [nxt * C[t] for t in range(N)]
+    deferred = [deferred_vendors[t] + deferred_payroll[t] for t in range(N)]
+    ap_move = [0.0] + [deferred[t] - deferred[t - 1] for t in range(1, N)]
     # ── IVA: efecto de caja = variación del saldo de IVA por pagar (float) ──────
     # El IVA se COBRA en ventas y se PAGA en compras durante el mes (queda en caja
     # hasta liquidar al mes siguiente); la retención de tarjeta adelanta crédito de
