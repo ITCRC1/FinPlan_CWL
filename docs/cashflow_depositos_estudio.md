@@ -73,10 +73,13 @@ curva del 1–19 (anticipos ≤ago 18%, set 6%, oct 29%, nov 33%; lo no anticipa
 proporción calibrada). Resultado: **10.3 / 20.7 / 27.2 / 13.0 / 10.4 / 18.4 %** (antes 9.5 / 18.0 /
 21.7 / 21.0 / 10.0 / 19.8 %).
 
-### Agencias a crédito
+### Agencias a crédito: 8 días (criterio del owner, 2026-12-12)
 
-Política: pagan 8 días después del check-out. Real 2026 (traslados 3773 vs cobros de CxC): ~90% se
-cobra el mes siguiente y ~10% el mismo mes, o sea ~30 días. La columna +1 de la matriz refleja lo real.
+Las agencias pagan **8 días después del check-out**. Solo las salidas de los últimos ~8 días del mes
+se cobran el mes siguiente: en 2026 fue el **28%** de lo trasladado a crédito (3773: 432k de 1,550k),
+casi exacto 8/30. Por eso la columna «+1m» de cada mes quedó en 28% de lo que traía y el 72% pasó a
+«mismo mes». Ojo: en 2026 los cobros reales de CxC llegaron ~90% el mes siguiente (~30 días); el
+modelo asume que las agencias cumplen el plazo. Si se atrasan, la caja de cada mes queda por debajo.
 
 ## 4. Criterios cargados por el botón «Cargar criterios del estudio Opera 2026»
 
