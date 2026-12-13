@@ -536,7 +536,9 @@ export default function CashflowBudgetPage() {
   async function bajarPaquete() {
     if (!scnId) return;
     setBajandoPaq(true);
-    try { await bajarArchivo(`/scenarios/${scnId}/cashflow-paquete.xlsx`); }
+    const sc = scenarios.find(s => s.id === scnId);
+    const nombre = `Cash_Flow_${sc ? scnLabel(sc).replace(/[·\s]+/g, "_") : ""}_paquete.xlsx`;
+    try { await bajarArchivo(`/scenarios/${scnId}/cashflow-paquete.xlsx`, nombre); }
     catch (e) { setError(e instanceof Error ? e.message : t("cfbExcelFallo")); }
     finally { setBajandoPaq(false); }
   }
