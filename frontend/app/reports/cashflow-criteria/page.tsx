@@ -24,7 +24,7 @@ const num = (s: string) => { const v = parseFloat(String(s).replace(/[$,%\s]/g, 
 
 /* `titleKey`, `labelKey` y `helpKey` son CLAVES del catálogo (`cfCriteria`), no
    texto: esta lista vive fuera del componente y no puede llamar a `t()` acá. */
-type Field = { k: string; labelKey: string; helpKey: string; pct?: boolean; money?: boolean; bool?: boolean };
+type Field = { k: string; labelKey: string; helpKey: string; pct?: boolean; money?: boolean; bool?: boolean; optional?: boolean };
 const GROUPS: { titleKey: string; fields: Field[] }[] = [
   { titleKey: "grpDeposits", fields: [
     { k: "dep_gross_factor", labelKey: "fGrossFactor", helpKey: "fGrossFactorHelp" },
@@ -44,6 +44,7 @@ const GROUPS: { titleKey: string; fields: Field[] }[] = [
     { k: "payroll_outsourced", labelKey: "fOutsourced", helpKey: "fOutsourcedHelp", bool: true },
     { k: "iva_rate", labelKey: "fIvaRate", helpKey: "fIvaRateHelp", pct: true },
     { k: "ap_same_pct", labelKey: "fApSame", helpKey: "fApSameHelp", pct: true },
+    { k: "payroll_next_pct", labelKey: "fPayrollNext", helpKey: "fPayrollNextHelp", pct: true, optional: true },
     { k: "aguinaldo_monthly", labelKey: "fAguinaldo", helpKey: "fAguinaldoHelp", money: true },
     { k: "aguinaldo_pay_month", labelKey: "fAguinaldoMonth", helpKey: "fAguinaldoMonthHelp" },
   ] },
@@ -274,6 +275,11 @@ export default function CashflowCriteriaPage() {
                     <input type="checkbox" checked={params[f.k] !== false}
                       onChange={e => setParams(p => ({ ...p, [f.k]: e.target.checked }))}
                       style={{ width: 18, height: 18, marginTop: 2, cursor: "pointer" }} />
+                  ) : f.optional ? (
+                    <input className="mono" placeholder="—"
+                      value={typeof params[f.k] === "number" ? +((params[f.k] as number) * (f.pct ? 100 : 1)).toFixed(3) : ""}
+                      onChange={e => { const v = e.target.value.trim(); setParams(p => ({ ...p, [f.k]: v === "" ? null : (f.pct ? num(v) / 100 : num(v)) })); }}
+                      style={inp} />
                   ) : (
                     <input className="mono" value={f.money ? numv(f.k) : (f.pct ? +(numv(f.k) * 100).toFixed(3) : numv(f.k))}
                       onChange={e => setField(f.k, e.target.value, f.pct)} style={inp} />

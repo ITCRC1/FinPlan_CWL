@@ -2008,6 +2008,8 @@
     "fAguinaldoMonthHelp": "12 = diciembre.",
     "fApSame": "A/P mismo mes %",
     "fApSameHelp": "Proveedores: % pagado el mismo mes (resto el siguiente). Vos indicaste 60/40.",
+    "fPayrollNext": "Factura de planilla: % pagado el mes siguiente",
+    "fPayrollNextHelp": "La planilla sale de la regla 60/40 y paga este % el mes siguiente (el resto en el mes). Vacío = sigue la regla de proveedores. Owner: 100%.",
     "fCardIva": "Retención IVA tarjeta %",
     "fCardIvaHelp": "2.5% retenido por Hacienda sobre cobros con tarjeta → saldo a favor de IVA usable el mes siguiente. Afecta WC_TAX.",
     "fCardPct": "% cobro con tarjeta",

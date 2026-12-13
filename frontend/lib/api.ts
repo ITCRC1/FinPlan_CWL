@@ -3813,7 +3813,7 @@ export interface CashFlowBudgetRow {
   actual_months?: number[]; override_months?: number[];
 }
 export interface CashFlowCalib { ytd: number; ytd_sales: number; implied_pct: number | null; months: number; }
-export type WcParams = Record<string, number | number[] | number[][] | boolean>;
+export type WcParams = Record<string, number | number[] | number[][] | boolean | null>;
 export interface WcModel { enabled: boolean; params: WcParams; timing_matrix?: number[][]; timing_offsets?: number[]; }
 export interface BalanceProjectionLine { label: string; section: string; is_total: boolean; indent: number; anchor: number; values: number[]; }
 export interface BalanceProjection {

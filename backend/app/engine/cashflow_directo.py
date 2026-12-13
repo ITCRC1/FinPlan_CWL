@@ -176,7 +176,8 @@ def compute_cashflow_directo(revenue_lines: dict, opex_lines: dict, payroll_line
         R, C_modelo, p,
         prior_rev=v.get("prior_rev"), prior_costs=v.get("prior_costs"),
         next_rev=v.get("next_rev"), next_costs=v.get("next_costs"),
-        fb_rev=fb, prior_fb=v.get("prior_fb"), next_fb=v.get("next_fb"))
+        fb_rev=fb, prior_fb=v.get("prior_fb"), next_fb=v.get("next_fb"),
+        payroll=planilla, prior_payroll=v.get("prior_payroll"), next_payroll=v.get("next_payroll"))
 
     iva_out, iva_in, iva_ret = s["iva_out"], s["iva_in"], s["iva_ret"]
     payable_prev = s["payable_prev"]

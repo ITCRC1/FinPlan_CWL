@@ -177,7 +177,9 @@ async def ventana_wc(session, scenario) -> tuple[dict, dict]:
     pr = await series_pl(session, prev) if prev is not None else (None, None, None, None)
     nx = await series_pl(session, nxt) if nxt is not None else (None, None, None, None)
     ventana = {"prior_rev": pr[0], "prior_costs": pr[1], "prior_fb": pr[2],
-               "next_rev": nx[0], "next_costs": nx[1], "next_fb": nx[2]}
+               "next_rev": nx[0], "next_costs": nx[1], "next_fb": nx[2],
+               "prior_payroll": await payroll_series(session, prev) if prev is not None else None,
+               "next_payroll": await payroll_series(session, nxt) if nxt is not None else None}
     integrado = {
         "prior": {"id": prev.id, "year": prev.year, "type": prev.type,
                   "version": prev.version} if prev else None,

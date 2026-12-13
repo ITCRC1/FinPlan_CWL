@@ -2008,6 +2008,8 @@
     "fAguinaldoMonthHelp": "12 = December.",
     "fApSame": "A/P same month %",
     "fApSameHelp": "Suppliers: % paid in the same month (the rest the next one). You set it at 60/40.",
+    "fPayrollNext": "Payroll invoice: % paid next month",
+    "fPayrollNextHelp": "Payroll leaves the 60/40 rule and pays this % the following month (the rest in the month). Empty = follows the supplier rule. Owner: 100%.",
     "fCardIva": "Card IVA withholding %",
     "fCardIvaHelp": "2.5% withheld by the tax authority on card collections → an IVA credit balance usable the following month. It affects WC_TAX.",
     "fCardPct": "% collected by card",

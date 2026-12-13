@@ -119,6 +119,9 @@ WC_MODEL_DEFAULTS = {
     "iva_rate": 0.13,
     # A/P proveedores: % pagado el mismo mes (resto el siguiente)
     "ap_same_pct": 0.60,
+    # % de la FACTURA DE PLANILLA que se paga el mes siguiente. None = la planilla
+    # sigue la regla general de proveedores (ap_same_pct). Owner 2026-12-12: 100%.
+    "payroll_next_pct": None,
     # Planilla tercerizada: el externo factura un "cobro de planilla con IVA", así
     # que la planilla SÍ lleva crédito de IVA y es A/P (entra a la base del modelo).
     # Si es planilla interna → False (sin IVA, fuera de la base de A/P e IVA).
@@ -320,7 +323,7 @@ def cobros_desglosados(R: list[float], p: dict,
 
 
 def wc_schedule(R: list[float], C: list[float], p: dict,
-                fb: list[float] | None = None) -> dict:
+                fb: list[float] | None = None, pr: list[float] | None = None) -> dict:
     """Calendario mensual del modelo de timing sobre N meses (replica el modelo
     del usuario + reglas CR). R=ventas, C=costos operativos, fb=revenue de A&B
     (para el 10% de servicio de ley, pass-through a empleados).
@@ -368,7 +371,22 @@ def wc_schedule(R: list[float], C: list[float], p: dict,
     ar_move = [ar_collected[t] - credit[t] for t in range(N)]
     # ── A/P proveedores: Δ del saldo diferido (resto del % mismo mes) ──
     nxt = 1.0 - g("ap_same_pct")
-    deferred = [nxt * C[t] for t in range(N)]
+    # Factura de planilla (owner, 2026-12-12): «para la factura de payroll se
+    # paga el 100% el mes siguiente». Con `payroll_next_pct` definido y la
+    # planilla de la ventana, la planilla sale de la regla 60/40 y difiere su
+    # propio %; el resto de proveedores sigue con `ap_same_pct`. Sin el
+    # parámetro (o sin planilla) = comportamiento previo.
+    prv = [_ff(x) for x in (pr or [])]
+    pnx_raw = p.get("payroll_next_pct")
+    if pnx_raw is not None and len(prv) >= N and any(abs(x) > 0.005 for x in prv):
+        pnx = min(1.0, max(0.0, _ff(pnx_raw)))
+        pr_part = [min(max(prv[t], 0.0), max(C[t], 0.0)) for t in range(N)]
+        deferred_payroll = [pnx * pr_part[t] for t in range(N)]
+        deferred_vendors = [nxt * (C[t] - pr_part[t]) for t in range(N)]
+    else:
+        deferred_payroll = [0.0] * N
+        deferred_vendors = [nxt * C[t] for t in range(N)]
+    deferred = [deferred_vendors[t] + deferred_payroll[t] for t in range(N)]
     ap_move = [0.0] + [deferred[t] - deferred[t - 1] for t in range(1, N)]
     # ── Aguinaldo: +mensual; se cancela todo en el mes de pago ──
     # Sale de la PLANILLA real si el escenario la tiene; el $8,300 fijo de los
@@ -449,7 +467,8 @@ def wc_schedule(R: list[float], C: list[float], p: dict,
         "iva_out": iva_out, "iva_in": iva_in, "iva_net": iva_net,
         "iva_obligacion": obligacion, "iva_credito": credito,
         "card_base": card_base, "iva_ret": iva_ret, "renta_ret": renta_ret,
-        "deferred": deferred,
+        "deferred": deferred, "deferred_vendors": deferred_vendors,
+        "deferred_payroll": deferred_payroll,
         "svc_collected": svc_collected, "svc_paid": svc_paid,
     }
 
@@ -469,7 +488,8 @@ _WC_KEYS = ("WC_DEP_RECV", "WC_DEP_APPL", "WC_AR", "WC_AP", "WC_PROV", "WC_TAX",
 
 
 def wc_breakdown(R: list[float], C: list[float], p: dict, key: str, t: int,
-                 label_fn, fb: list[float] | None = None) -> dict:
+                 label_fn, fb: list[float] | None = None,
+                 pr: list[float] | None = None) -> dict:
     """Descompone la celda WC[key][t] (índice GLOBAL t dentro de la ventana) en
     sus componentes: qué meses/conceptos la forman. `label_fn(idx)` → etiqueta
     de calendario (p.ej. 'Oct-26'). Devuelve {'total', 'parts':[{label,amount}]}.
@@ -479,7 +499,7 @@ def wc_breakdown(R: list[float], C: list[float], p: dict, key: str, t: int,
     M = effective_timing_matrix(p)
     OFF = WC_TIMING_OFFSETS
     gf = dep_gross_factor(p)
-    s = wc_schedule(R, C, p, fb=fb)
+    s = wc_schedule(R, C, p, fb=fb, pr=pr)
     parts: list[dict] = []
     def add(label, amt, clave=None, params=None, memo=False):
         # El componente viaja con su `label` (respaldo, el texto de siempre) y
@@ -547,12 +567,18 @@ def wc_breakdown(R: list[float], C: list[float], p: dict, key: str, t: int,
         total = s["WC_AR"][t]
     elif key == "WC_AP":
         # El modelo arranca A/P en 0 en el primer mes de la ventana (mes base, sin Δ).
-        deferred = s["deferred"]
+        deferred = s["deferred_vendors"]
+        dpay = s["deferred_payroll"]
         if t >= 1:
             add(f"Diferido a pagar de {label_fn(t)} (+, queda por pagar)", deferred[t],
                 "diferido_a_pagar", {"mes": label_fn(t)})
             add(f"Pago del diferido de {label_fn(t-1)} (−)", -deferred[t - 1],
                 "pago_del_diferido", {"mes": label_fn(t - 1)})
+            if any(abs(x) > 0.005 for x in (dpay[t], dpay[t - 1])):
+                add(f"Factura de planilla de {label_fn(t)} (+, se paga el mes siguiente)", dpay[t],
+                    "planilla_a_pagar", {"mes": label_fn(t)})
+                add(f"Pago de la factura de planilla de {label_fn(t-1)} (−)", -dpay[t - 1],
+                    "pago_planilla", {"mes": label_fn(t - 1)})
         total = s["WC_AP"][t]
     elif key == "WC_PROV":
         pm = int(g("aguinaldo_pay_month"))
@@ -606,10 +632,22 @@ def wc_breakdown(R: list[float], C: list[float], p: dict, key: str, t: int,
             "check": round(sum(x["amount"] for x in parts), 2)}
 
 
+def _ventana_planilla(prior_vals, n, next_vals, payroll, prior_payroll, next_payroll):
+    """Planilla alineada a la ventana [año anterior + año + siguiente]. None si
+    no hay planilla del año (la regla de la factura de planilla no aplica)."""
+    if not payroll:
+        return None
+    def fit(x, k):
+        v = [float(a or 0) for a in (x or [])]
+        return (v + [0.0] * k)[:k]
+    return fit(prior_payroll, len(prior_vals or [])) + fit(payroll, n) + fit(next_payroll, len(next_vals or []))
+
+
 def wc_schedule_ventana(revenue: list[float], costs: list[float], p: dict,
                         prior_rev=None, prior_costs=None,
                         next_rev=None, next_costs=None,
-                        fb_rev=None, prior_fb=None, next_fb=None) -> dict:
+                        fb_rev=None, prior_fb=None, next_fb=None,
+                        payroll=None, prior_payroll=None, next_payroll=None) -> dict:
     """`wc_schedule` corrido sobre la ventana [año anterior + año + siguiente] y
     recortado al año — TODAS las series, no solo las 7 partidas de la pantalla.
 
@@ -644,7 +682,7 @@ def wc_schedule_ventana(revenue: list[float], costs: list[float], p: dict,
     C = prc + list(costs) + nrc
     FB = pfb + (fb if fb else [0.0] * n) + nfb
     off = len(pr)
-    s = wc_schedule(R, C, p, fb=FB)
+    s = wc_schedule(R, C, p, fb=FB, pr=_ventana_planilla(pr, n, nr, payroll, prior_payroll, next_payroll))
 
     out = {k: (v[off:off + n] if isinstance(v, list) else v) for k, v in s.items()}
     # Saldo de IVA por pagar del mes anterior a cada mes del año. En el primer
@@ -660,7 +698,9 @@ def compute_wc_model(revenue: list[float], costs: list[float], p: dict,
                      prior_rev: list[float] | None = None, prior_costs: list[float] | None = None,
                      next_rev: list[float] | None = None, next_costs: list[float] | None = None,
                      fb_rev: list[float] | None = None,
-                     prior_fb: list[float] | None = None, next_fb: list[float] | None = None) -> dict:
+                     prior_fb: list[float] | None = None, next_fb: list[float] | None = None,
+                     payroll: list[float] | None = None, prior_payroll: list[float] | None = None,
+                     next_payroll: list[float] | None = None) -> dict:
     """Devuelve {row_key: [12]} para las 7 partidas WC desde el modelo de timing.
 
     Si se pasan ventas de años ADYACENTES (prior/next), corre la matriz sobre la
@@ -684,7 +724,7 @@ def compute_wc_model(revenue: list[float], costs: list[float], p: dict,
     if not pfb: pfb = [0.0] * len(pr)
     if not nfb: nfb = [0.0] * len(nr)
     FB = pfb + (fb if fb else [0.0] * len(revenue)) + nfb
-    s = wc_schedule(R, C, p, fb=FB)
+    s = wc_schedule(R, C, p, fb=FB, pr=_ventana_planilla(pr, len(revenue), nr, payroll, prior_payroll, next_payroll))
     return {k: s[k][off:off + len(revenue)] for k in _WC_KEYS}
 
 
@@ -1067,6 +1107,7 @@ def compute_cashflow_budget(monthly: dict, inputs: dict, opening_cash: float,
         prior_rev=ww.get("prior_rev"), prior_costs=ww.get("prior_costs"),
         next_rev=ww.get("next_rev"), next_costs=ww.get("next_costs"),
         fb_rev=fb_rev, prior_fb=ww.get("prior_fb"), next_fb=ww.get("next_fb"),
+        payroll=payroll, prior_payroll=ww.get("prior_payroll"), next_payroll=ww.get("next_payroll"),
     ) if wc_on else {}
 
     def row(section, key, label, values, kind, editable=False, driver=None):

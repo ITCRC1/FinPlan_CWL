@@ -1486,6 +1486,7 @@ async def get_wc_breakdown(scenario_id: str, row: str, month: int):
         costs = wc_cost_base(gross_costs, payroll, params)   # base de costos (igual que el reporte)
         # Ventana del cruce de año — solo si el modelo está activo (igual que el payload)
         pr_r = pr_c = pr_fb = nx_r = nx_c = nx_fb = None
+        pr_pay = nx_pay = None
         if wcp and wcp.enabled:
             # Misma regla que el reporte (ancla → vigente → Working): si el desglose
             # eligiera otro vecino explicaría el número con otra ventana.
@@ -1494,8 +1495,10 @@ async def get_wc_breakdown(scenario_id: str, row: str, month: int):
             nxt = await escenario_vecino(session, scenario, +1)
             if prior is not None:
                 pr_r, pr_c, _, pr_fb = await _scenario_rev_costs(session, prior)
+                pr_pay = await _payroll_series(session, prior)
             if nxt is not None:
                 nx_r, nx_c, _, nx_fb = await _scenario_rev_costs(session, nxt)
+                nx_pay = await _payroll_series(session, nxt)
         pr_r, pr_c, pr_fb = pr_r or [], pr_c or [], pr_fb or []
         nx_r, nx_c, nx_fb = nx_r or [], nx_c or [], nx_fb or []
         R = list(pr_r) + rev + list(nx_r)
@@ -1506,7 +1509,9 @@ async def get_wc_breakdown(scenario_id: str, row: str, month: int):
         def label_fn(gi: int) -> str:
             return f"{_MONTH_ABBR[gi % 12]}-{str(base_year + gi // 12)[2:]}"
         t = off + (month - 1)
-        bd = wc_breakdown(R, C, params, row, t, label_fn, fb=FB)
+        from app.engine.cashflow_budget import _ventana_planilla
+        PRW = _ventana_planilla(pr_r, 12, nx_r, payroll, pr_pay, nx_pay)
+        bd = wc_breakdown(R, C, params, row, t, label_fn, fb=FB, pr=PRW)
         bd["row"] = row
         bd["month_label"] = label_fn(t)
         return bd
@@ -1949,6 +1954,12 @@ async def put_cashflow_budget_wc_model(scenario_id: str, payload: CFBWCModelPayl
             if k == "enabled":
                 continue
             v = payload.params.get(k, default)
+            if default is None:                     # opcional: vacío = apagado
+                try:
+                    clean[k] = None if v in (None, "") else min(1.0, max(0.0, float(v)))
+                except (TypeError, ValueError):
+                    clean[k] = None
+                continue
             if isinstance(default, bool):           # antes de int/float (bool ⊂ int)
                 clean[k] = v if isinstance(v, bool) else str(v).strip().lower() in ("true", "1", "yes", "on")
             elif isinstance(default, list):
