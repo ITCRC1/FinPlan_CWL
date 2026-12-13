@@ -61,6 +61,23 @@ Opera en 38 de 39 días revisados; el saldo al 30-nov-2026 da 1,027,717 vs 1,025
   La diferencia (~155k) son bodas y grupos con más de 4 meses de anticipación (jul-2027, oct-2028), que la matriz
   no alcanza (los cuenta 4 meses antes).
 
+### Diciembre 20–31 (regla del owner, 2026-12-12)
+
+Las estadías del 20 al 31 de diciembre se pagan al **100% dos meses antes** (octubre); quien reserva
+dentro de esos dos meses paga el 100% al reservar. Opera 2026 lo confirma: de los depósitos de
+llegadas 20–31 dic, 36% entró en setiembre, 39% en octubre, 11% en noviembre y 2% en diciembre.
+Ese tramo pesa **54%** del ingreso neto de diciembre (dic-2025: 346k de 645k).
+
+La fila de diciembre de la matriz se arma así: 54% × curva del 20–31 (12/36/39/11/2/0) + 46% ×
+curva del 1–19 (anticipos ≤ago 18%, set 6%, oct 29%, nov 33%; lo no anticipado al mes 0 y +1 en la
+proporción calibrada). Resultado: **10.3 / 20.7 / 27.2 / 13.0 / 10.4 / 18.4 %** (antes 9.5 / 18.0 /
+21.7 / 21.0 / 10.0 / 19.8 %).
+
+### Agencias a crédito
+
+Política: pagan 8 días después del check-out. Real 2026 (traslados 3773 vs cobros de CxC): ~90% se
+cobra el mes siguiente y ~10% el mismo mes, o sea ~30 días. La columna +1 de la matriz refleja lo real.
+
 ## 4. Criterios cargados por el botón «Cargar criterios del estudio Opera 2026»
 
 | Criterio | Valor |
