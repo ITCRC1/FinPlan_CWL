@@ -372,12 +372,22 @@ async def get_cashflow_directo(scenario_id: str, idioma: str = Idioma):
         # escenarios y no solo en un presupuesto limpio.
         from app.api.pl_api import _cashflow_budget_payload
         indirecto = await _cashflow_budget_payload(session, scenario)
+        from app.api.pl_api import _monthly_results
+        pl_lines: dict = {}
+        try:
+            for m in await _monthly_results(session, scenario):
+                for ln in m["lines"]:
+                    pl_lines.setdefault(ln.line_code, [0.0] * 12)[m["month"] - 1] = float(ln.amount_usd or 0)
+        except Exception:
+            pl_lines = {}
 
     movimientos = _movimientos_del_indirecto(indirecto)
     result = compute_cashflow_directo(
         revenue_lines, opex_lines, payroll_lines, prop, params, opening, manual,
         totales=tot, ventana=ventana, movimientos=movimientos)
-    return {**result, "defaults": DIRECT_DEFAULTS, "params": params, "manual": manual,
+    from app.api.cfd_dueno import tabs_dueno
+    extra = tabs_dueno(result, indirecto, pl_lines, params, opening, idioma, scenario.year)
+    return {**result, **extra, "defaults": DIRECT_DEFAULTS, "params": params, "manual": manual,
             "avisos_timing": avisos_timing, "avisos": avisos,
             "criterios_enabled": bool(criterios.get("enabled")),
             "renta": indirecto.get("renta")}

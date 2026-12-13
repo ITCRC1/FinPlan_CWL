@@ -3948,7 +3948,13 @@ export interface CashFlowDirecto {
   aux_proveedores: CfDirectoRow[];
   aux_gastos_propiedad: CfDirectoRow[];
   aux_iva: CfDirectoRow[];
+  // Tabs para justificar al dueño (owner 2026-12-14).
+  supuestos?: CfdSupuesto[];
+  matriz_cobro?: { columnas: string[]; filas: number[][] };
+  puente?: CfDirectoRow[];
+  capex_fin?: CfDirectoRow[];
 }
+export interface CfdSupuesto { grupo: string; label: string; valor: number | string; tipo: "pct" | "int" | "usd" | "x" | "txt"; fuente: string; }
 export async function getCashflowDirecto(scenarioId: string): Promise<CashFlowDirecto> {
   return api.get<CashFlowDirecto>(`/scenarios/${scenarioId}/cashflow-directo/`);
 }

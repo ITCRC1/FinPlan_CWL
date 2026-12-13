@@ -1,12 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useState, CSSProperties } from "react";
+import { Fragment, useCallback, useEffect, useState, CSSProperties } from "react";
 import { useTranslations } from "next-intl";
 import {
   getScenarios, getCashflowDirecto, saveCashflowDirecto,
   getRetenciones, saveTramosRenta, type Retenciones, type TramoRenta, type RentaAnual,
   type EmpleadoRetencion,
-  type Scenario, type CashFlowDirecto, type CfDirectoRow,
+  type Scenario, type CashFlowDirecto, type CfDirectoRow, type CfdSupuesto,
 } from "@/lib/api";
 import { bajarCuadros, type Cuadro, type FilaCuadro } from "@/lib/exportCuadro";
 import { useEscenarioDe } from "@/lib/escenarioPreferido";
@@ -29,16 +29,19 @@ function usd(n: number) {
   return n < 0 ? `(${s})` : s;
 }
 
-type TabKey = "resumen" | "aux_ingresos" | "aux_nomina" | "aux_proveedores" | "aux_gastos_propiedad" | "impuestos";
+type TabKey = "resumen" | "supuestos" | "aux_ingresos" | "aux_nomina" | "aux_proveedores" | "aux_gastos_propiedad" | "impuestos" | "capex_fin" | "puente";
 /* `labelKey` es una CLAVE del catálogo (`cfDirect`), no texto: la lista vive
    fuera del componente y no puede llamar a `t()` acá. */
 const TABS: { key: TabKey; labelKey: string }[] = [
   { key: "resumen", labelKey: "tabSummary" },
+  { key: "supuestos", labelKey: "tabAssumptions" },
   { key: "aux_ingresos", labelKey: "tabRevenue" },
   { key: "aux_nomina", labelKey: "tabPayroll" },
   { key: "aux_proveedores", labelKey: "tabSuppliers" },
   { key: "aux_gastos_propiedad", labelKey: "tabProperty" },
   { key: "impuestos", labelKey: "tabTaxes" },
+  { key: "capex_fin", labelKey: "tabCapexFin" },
+  { key: "puente", labelKey: "tabBridge" },
 ];
 
 // Criterios que gobiernan este flujo. Ya NO se editan acá: viven en la hoja de
@@ -66,6 +69,18 @@ const td: CSSProperties = { padding: "4px 10px", textAlign: "right", borderBotto
 const cardStyle: CSSProperties = { background: "var(--bg-elevated)", border: "1px solid var(--border-medium)", borderRadius: 12, padding: 14 };
 
 type Params = Record<string, number | number[]>;
+
+/* Owner 2026-12-14: las líneas que son 0 todo el año son ruido para el dueño
+   (Private Bar, Innoceana, Crowther Lab…). Se ocultan; las editables se dejan
+   porque son donde se carga lo manual. */
+function sinCeros(rows: CfDirectoRow[]): CfDirectoRow[] {
+  return rows.filter(r => {
+    if (r.kind === "section" || isTotalKind(r.kind) || r.kind === "sub") return true;
+    if (r.editable && r.kind === "input") return true;
+    return (r.values ?? []).some(v => Math.abs(v || 0) >= 0.5) || Math.abs(r.full_year || 0) >= 0.5;
+  });
+}
+function isTotalKind(k: string) { return k === "total" || k === "total_strong"; }
 
 export default function CashflowDirectoPage() {
   const tc = useTranslations("common");
@@ -164,7 +179,7 @@ export default function CashflowDirectoPage() {
      o no — el Excel refleja la pantalla, no la base. */
   function filasDeFlujo(rows: CfDirectoRow[]): FilaCuadro[] {
     const VACIA = Array<number | null>(13).fill(null);
-    return rows.map(r => {
+    return sinCeros(rows).map(r => {
       // Las bandas de sección van con la fila vacía entera: si se manda 0, el
       // Excel pinta doce ceros que no significan nada.
       if (r.kind === "section")
@@ -209,6 +224,31 @@ export default function CashflowDirectoPage() {
         { titulo: `${t("tabTaxes")} — IVA`, subtitulo: sub, hoja: "IVA",
           columnas: colsMes, filas: filasDeFlujo(data.aux_iva) },
       ];
+      if (data.capex_fin?.length) cuadros.push({ titulo: t("tabCapexFin"), subtitulo: sub, hoja: t("xlsSheetCapex"),
+        columnas: colsMes, filas: filasDeFlujo(data.capex_fin) });
+      if (data.puente?.length) cuadros.push({ titulo: t("tabBridge"), subtitulo: sub, hoja: t("xlsSheetBridge"),
+        columnas: colsMes, filas: filasDeFlujo(data.puente) });
+      if (data.supuestos?.length) {
+        cuadros.splice(1, 0, {
+          titulo: t("tabAssumptions"), subtitulo: sub, hoja: t("xlsSheetAssumptions"),
+          columnas: [
+            { label: t("supParam"), ancho: 46, formato: "texto" },
+            { label: t("supValue"), ancho: 16, formato: "texto" },
+            { label: t("supSource"), ancho: 110, formato: "texto" },
+          ],
+          filas: [
+            ...Object.entries(agrupar(data.supuestos)).flatMap(([g, items]) => [
+              { label: g, es_total: true, valores: [null, null] } as FilaCuadro,
+              ...items.map(x => ({ label: x.label, nivel: 1, valores: [fmtSup(x), x.fuente] }) as FilaCuadro),
+            ]),
+            ...(data.matriz_cobro?.filas?.length ? [
+              { label: t("supMatrix"), es_total: true, valores: [null, null] } as FilaCuadro,
+              ...data.matriz_cobro.filas.map((f, i) => ({ label: MONTHS[i] ?? String(i + 1), nivel: 1,
+                valores: [f.map(x => `${(x * 100).toFixed(1)}%`).join(" · "), data.matriz_cobro!.columnas.join(" · ")] }) as FilaCuadro),
+            ] : []),
+          ],
+        });
+      }
 
       if (ret) {
         cuadros.push({
@@ -325,8 +365,8 @@ export default function CashflowDirectoPage() {
   }
 
   // El tab de Retenciones no sale del payload del flujo: tiene su propio endpoint.
-  const rows = (tab === "impuestos" ? [] : ((data?.[tab] as CfDirectoRow[] | undefined) ?? [])) as CfDirectoRow[];
-  const filasIva = (data?.aux_iva ?? []) as CfDirectoRow[];
+  const rows = sinCeros((tab === "impuestos" || tab === "supuestos" ? [] : ((data?.[tab] as CfDirectoRow[] | undefined) ?? [])) as CfDirectoRow[]);
+  const filasIva = sinCeros((data?.aux_iva ?? []) as CfDirectoRow[]);
   const isTotal = (k: string) => k === "total" || k === "total_strong";
 
   return (
@@ -439,7 +479,11 @@ export default function CashflowDirectoPage() {
         </>
       )}
 
-      {!loading && tab !== "impuestos" && data && (
+      {!loading && tab === "supuestos" && data && (
+        <SupuestosPanel sup={data.supuestos ?? []} matriz={data.matriz_cobro} meses={MONTHS} />
+      )}
+
+      {!loading && tab !== "impuestos" && tab !== "supuestos" && data && (
         <>
           <div className="fin-sticky" style={{ background: "var(--bg-elevated)", border: "1px solid var(--border-medium)", borderRadius: 12 }}>
             <table style={{ borderCollapse: "collapse", minWidth: 1100, width: "100%", fontSize: 12 }}>
@@ -853,6 +897,86 @@ function RentaAnualPanel({ renta, anio, tasa, setTasa, pago, setPago, mes, setMe
               {t("zeroFlow")}
             </p>}
       </div>
+    </div>
+  );
+}
+
+
+function agrupar(sup: CfdSupuesto[]): Record<string, CfdSupuesto[]> {
+  const g: Record<string, CfdSupuesto[]> = {};
+  for (const x of sup) (g[x.grupo] ??= []).push(x);
+  return g;
+}
+function fmtSup(x: CfdSupuesto): string {
+  if (typeof x.valor === "string") return x.valor;
+  if (x.tipo === "pct") return `${(x.valor * 100).toFixed(2).replace(/\.00$/, "")}%`;
+  if (x.tipo === "usd") return `$${new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 }).format(x.valor)}`;
+  if (x.tipo === "x") return `${x.valor.toFixed(2)}×`;
+  return String(x.valor);
+}
+
+/* Tab Supuestos (owner 2026-12-14): cada parámetro del flujo, su valor y de
+   dónde sale, más la matriz de cobro. Solo lectura: se editan en Criterios. */
+function SupuestosPanel({ sup, matriz, meses }: {
+  sup: CfdSupuesto[]; matriz?: { columnas: string[]; filas: number[][] }; meses: string[];
+}) {
+  const t = useTranslations("cfDirect");
+  const grupos = agrupar(sup);
+  const th: CSSProperties = { ...thNum, textAlign: "left" };
+  return (
+    <div style={{ display: "grid", gap: 14 }}>
+      <div style={{ ...cardStyle, padding: 0, overflowX: "auto" }}>
+        <table style={{ borderCollapse: "collapse", width: "100%", fontSize: 12 }}>
+          <thead><tr style={{ background: "var(--bg-header)" }}>
+            <th style={{ ...th, minWidth: 260 }}>{t("supParam")}</th>
+            <th style={{ ...thNum, minWidth: 110 }}>{t("supValue")}</th>
+            <th style={th}>{t("supSource")}</th>
+          </tr></thead>
+          <tbody>
+            {Object.entries(grupos).map(([g, items]) => (
+              <Fragment key={g}>
+                <tr><td colSpan={3} style={{ background: "var(--bg-header)", color: GOLD, fontSize: 10, fontWeight: 700, letterSpacing: "0.06em", padding: "5px 10px", textTransform: "uppercase" }}>{g}</td></tr>
+                {items.map(x => (
+                  <tr key={x.label}>
+                    <td style={{ ...td, textAlign: "left", color: "var(--text-primary)" }}>{x.label}</td>
+                    <td style={{ ...td, fontWeight: 700 }}><span className="mono">{fmtSup(x)}</span></td>
+                    <td style={{ ...td, textAlign: "left", whiteSpace: "normal", color: "var(--text-secondary)" }}>{x.fuente}</td>
+                  </tr>
+                ))}
+              </Fragment>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {matriz && matriz.filas.length > 0 && (
+        <div style={{ ...cardStyle, padding: 0, overflowX: "auto" }}>
+          <div style={{ fontSize: 12, fontWeight: 700, color: GOLD, padding: "10px 12px 4px", textTransform: "uppercase" }}>{t("supMatrix")}</div>
+          <div style={{ fontSize: 11.5, color: "var(--text-secondary)", padding: "0 12px 8px" }}>{t("supMatrixNote")}</div>
+          <table style={{ borderCollapse: "collapse", width: "100%", fontSize: 12 }}>
+            <thead><tr style={{ background: "var(--bg-header)" }}>
+              <th style={th}>{t("supStayMonth")}</th>
+              {matriz.columnas.map(c => <th key={c} style={thNum}>{c}</th>)}
+              <th style={thNum}>{t("supSum")}</th>
+            </tr></thead>
+            <tbody>
+              {matriz.filas.map((f, i) => {
+                const suma = f.reduce((a, b) => a + b, 0);
+                return (
+                  <tr key={i}>
+                    <td style={{ ...td, textAlign: "left" }}>{meses[i] ?? i + 1}</td>
+                    {f.map((x, j) => <td key={j} style={td}><span className="mono">{(x * 100).toFixed(1)}%</span></td>)}
+                    <td style={{ ...td, fontWeight: 700, color: Math.abs(suma - 1) > 0.001 ? "var(--negative)" : "var(--text-primary)" }}><span className="mono">{(suma * 100).toFixed(1)}%</span></td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <p style={{ fontSize: 12, color: "var(--text-secondary)", textAlign: "center", margin: 0 }}>
+        {t("supEditNote")}{" "}
+        <a href="/reports/cashflow-criteria" style={{ color: "var(--brand)", fontWeight: 700 }}>{t("criteria")}</a>
+      </p>
     </div>
   );
 }
