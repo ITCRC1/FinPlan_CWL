@@ -27,3 +27,13 @@ def test_aguinaldo_neto_cero_hasta_diciembre():
     # A/P de planilla no se mueve con el aguinaldo (factura plana = sin Δ)
     assert all(abs(s["deferred_payroll"][t] - s["deferred_payroll"][t - 1]) < 1e-6 for t in range(1, 12))
     assert abs(s["agu_pay"][11] - 120.0) < 1e-6
+
+
+def test_management_fee_se_paga_100_el_mes_siguiente():
+    R = [1000.0] * 12
+    C = [500.0] * 12
+    p = _p(_fee_window=[30.0] * 12, ap_same_pct=0.6)
+    s = wc_schedule(R, C, p, pr=[200.0] * 12)
+    assert all(abs(v - 30.0) < 1e-6 for v in s["deferred_fee"])
+    # el resto de proveedores (500 − 200 planilla − 30 fee) sigue al 40%
+    assert all(abs(v - 0.4 * 270.0) < 1e-6 for v in s["deferred_vendors"])

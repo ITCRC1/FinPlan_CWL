@@ -134,28 +134,35 @@ export default function CashflowCalculo({ data, tab, onOpen, onGoRow }: {
              { label: t("− Nuevo crédito a cobrar", "− New credit to collect"), vals: neg(S("credit")) }],
       result: rowVals("WC_AR"), check: S("ar_collected").map((v, i) => v - S("credit")[i]) });
     const dv = S("deferred_vendors"), dp = S("deferred_payroll"), dvl = lag("deferred_vendors"), dpl = lag("deferred_payroll");
+    const df = S("deferred_fee"), dfl = lag("deferred_fee"), hayFee = df.some(v => Math.abs(v) > 0.005) || dfl.some(v => Math.abs(v) > 0.005);
     b.push({ key: "WC_AP", title: "Accounts Payable",
-      formula: t(`Proveedores sin planilla: (1 − ${pct(P.ap_same_pct)}) × (base de costos − planilla) queda por pagar y se paga el mes siguiente. Factura de planilla: ${pct(P.payroll_next_pct ?? 0)} × planilla se paga el mes siguiente. Movimiento = saldo del mes − saldo del mes anterior.`,
-                 `Suppliers excl. payroll: (1 − ${pct(P.ap_same_pct)}) × (cost base − payroll) is left payable and paid next month. Payroll invoice: ${pct(P.payroll_next_pct ?? 0)} × payroll paid next month. Movement = month balance − prior month balance.`),
+      formula: t(`Proveedores sin planilla ni fees: (1 − ${pct(P.ap_same_pct)}) × (base de costos − planilla − management fee) queda por pagar y se paga el mes siguiente. Factura de planilla: ${pct(P.payroll_next_pct ?? 0)} se paga el mes siguiente. Management fee: ${pct(P.mgmt_fee_next_pct ?? 1)} se paga el mes siguiente. Movimiento = saldo del mes − saldo del mes anterior.`,
+                 `Suppliers excl. payroll and fees: (1 − ${pct(P.ap_same_pct)}) × (cost base − payroll − management fee) is left payable and paid next month. Payroll invoice: ${pct(P.payroll_next_pct ?? 0)} paid next month. Management fee: ${pct(P.mgmt_fee_next_pct ?? 1)} paid next month. Movement = month balance − prior month balance.`),
       rows: [{ label: t("Base de costos (opex + overhead + non-alloc)", "Cost base (opex + overhead + non-alloc)"), vals: inp.model_costs, memo: true },
              { label: t("Planilla (factura del proveedor)", "Payroll (provider invoice)"), vals: inp.payroll, memo: true },
              { label: t("+ Saldo proveedores a pagar el mes siguiente", "+ Suppliers payable next month"), vals: dv, prev: pv.deferred_vendors ?? null },
              { label: t("− Pago del saldo de proveedores del mes anterior", "− Payment of prior month supplier balance"), vals: neg(dvl) },
              { label: t("+ Factura de planilla a pagar el mes siguiente", "+ Payroll invoice payable next month"), vals: dp, prev: pv.deferred_payroll ?? null },
-             { label: t("− Pago de la factura de planilla del mes anterior", "− Payment of prior month payroll invoice"), vals: neg(dpl) }],
-      result: rowVals("WC_AP"), check: dv.map((v, i) => v - dvl[i] + dp[i] - dpl[i]) });
+             { label: t("− Pago de la factura de planilla del mes anterior", "− Payment of prior month payroll invoice"), vals: neg(dpl) },
+             ...(hayFee ? [{ label: t("+ Management fee a pagar el mes siguiente", "+ Management fee payable next month"), vals: df, prev: pv.deferred_fee ?? null },
+                           { label: t("− Pago del management fee del mes anterior", "− Payment of prior month management fee"), vals: neg(dfl) }] : [])],
+      result: rowVals("WC_AP"), check: dv.map((v, i) => v - dvl[i] + dp[i] - dpl[i] + df[i] - dfl[i]) });
     const payEff = inp.payroll.map((v, i) => Math.min(Math.max(v, 0), Math.max(inp.model_costs[i], 0)));
     const aguAccM = S("agu_acc");
     // La provisión de aguinaldo NO va en la factura mensual: sale en diciembre por Provisiones.
     const payPaid = payEff.map((v, i) => v - aguAccM[i] - dp[i] + dpl[i]);
-    const venPaid = inp.model_costs.map((v, i) => v - payEff[i] - dv[i] + dvl[i]);
+    const feeMes = calc.honorarios ? calc.honorarios.fee.map((v, i) => v + calc.honorarios!.roy[i]) : z12();
+    const feeEff = hayFee ? feeMes : z12();
+    const feePaid = feeEff.map((v, i) => v - df[i] + dfl[i]);
+    const venPaid = inp.model_costs.map((v, i) => v - payEff[i] - feeEff[i] - dv[i] + dvl[i]);
     b.push({ key: "PAGOS", title: t("Pagos a proveedores y planilla (memo)", "Payments to suppliers and payroll (memo)"),
       formula: t("Lo que sale del banco: gastos del P&L − Δ cuentas por pagar. Planilla = factura del mes no diferida + factura del mes anterior; proveedores = parte del mes + saldo del mes anterior.",
                  "Cash out: P&L expenses − Δ accounts payable. Payroll = undeferred part of the month's invoice + prior month invoice; suppliers = month's share + prior month balance."),
       rows: [{ label: t("Pago de la factura de planilla (sin aguinaldo)", "Payroll invoice paid (excl. aguinaldo)"), vals: payPaid },
              { label: t("Provisión de aguinaldo (no sale; se paga en diciembre por Provisiones)", "Aguinaldo accrual (no cash; paid in December via Provisions)"), vals: aguAccM },
+             ...(hayFee ? [{ label: t("Pago del management fee del mes anterior", "Prior month management fee paid"), vals: feePaid }] : []),
              { label: t("Pago al resto de proveedores", "Other suppliers paid"), vals: venPaid }],
-      result: payPaid.map((v, i) => v + aguAccM[i] + venPaid[i]), check: inp.model_costs.map((v, i) => v - rowVals("WC_AP")[i]) });
+      result: payPaid.map((v, i) => v + aguAccM[i] + feePaid[i] + venPaid[i]), check: inp.model_costs.map((v, i) => v - rowVals("WC_AP")[i]) });
     // ── Factura del proveedor de planilla (desglose por concepto) ──
     const pl = (calc.planilla ?? {}) as Record<string, number[]>;
     const C = (k: string) => pl[k] ?? z12();
@@ -233,18 +240,16 @@ export default function CashflowCalculo({ data, tab, onOpen, onGoRow }: {
         formula: t(`${pctTxt(hon.pct_roy)} × revenue total del mes.`, `${pctTxt(hon.pct_roy)} × total revenue of the month.`),
         rows: [{ label: t("Royalties del mes", "Royalties of the month"), vals: hon.roy }], result: hon.roy });
       const tot = hon.fee.map((v, i) => v + hon.roy[i]);
-      const ap = P.ap_same_pct == null ? 0.6 : Number(P.ap_same_pct);
       const ivaR = Number(P.iva_rate) || 0;
-      const mismo = tot.map(v => v * ap), sig = tot.map(v => v * (1 - ap));
-      const delAnt = sig.map((_, i) => (i ? sig[i - 1] : 0));
+      const fnx = P.mgmt_fee_next_pct == null ? 1 : Number(P.mgmt_fee_next_pct);
       b.push({ key: "MGF_PAGO", title: t("Pago de los fees (lo que sale del banco)", "Fee payment (cash out)"),
-        formula: t(`Hoy el modelo los paga con la regla general de proveedores: ${pct(ap)} en el mes y ${pct(1 - ap)} el mes siguiente, y les calcula IVA ${pct(ivaR)} como crédito. El pendiente de ${M[11]}-${pyy} se paga en ${M[0]}-${yy} (viene del cierre del año anterior, no se muestra aquí).`,
-                   `The model currently pays them under the general supplier rule: ${pct(ap)} in the month and ${pct(1 - ap)} the following month, with ${pct(ivaR)} IVA as input credit. The ${M[11]}-${pyy} balance is paid in ${M[0]}-${yy} (from prior-year close, not shown).`),
+        formula: t(`Se paga ${pct(fnx)} el mes siguiente: hay que cerrar el mes para saber cuánto es (depende del revenue real). El fee de ${M[11]}-${pyy} se paga en ${M[0]}-${yy}. IVA ${pct(ivaR)} sobre el fee entra al IVA crédito.`,
+                   `Paid ${pct(fnx)} the following month: the month must close to know the amount (it depends on actual revenue). The ${M[11]}-${pyy} fee is paid in ${M[0]}-${yy}. ${pct(ivaR)} IVA on the fee goes to IVA input.`),
         rows: [{ label: t("Fees del mes (P&L)", "Fees of the month (P&L)"), vals: tot, memo: true },
-               { label: t(`Pagado en el mes (${pct(ap)})`, `Paid in the month (${pct(ap)})`), vals: mismo },
-               { label: t(`+ Saldo del mes anterior (${pct(1 - ap)})`, `+ Prior month balance (${pct(1 - ap)})`), vals: delAnt },
+               { label: t("Pendiente de pago al cierre del mes", "Unpaid at month-end"), vals: df, prev: pv.deferred_fee ?? null, memo: true },
+               { label: t("Pago del fee del mes anterior", "Payment of prior month fee"), vals: dfl },
                { label: t(`IVA ${pct(ivaR)} sobre el fee (memo, entra al IVA crédito)`, `IVA ${pct(ivaR)} on the fee (memo, IVA input)`), vals: tot.map(v => v * ivaR), memo: true }],
-        result: mismo.map((v, i) => v + delAnt[i]) });
+        result: dfl });
     }
     const remPrev = S("payable_prev");
     b.push({ key: "WC_TAX", title: "Tax credits/debits (IVA)",

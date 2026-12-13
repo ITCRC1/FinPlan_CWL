@@ -1530,6 +1530,18 @@ async def get_wc_breakdown(scenario_id: str, row: str, month: int):
         _aw = _ventana_aguinaldo(params, len(pr_r), 12, len(nx_r), pr_agu, nx_agu)
         if _aw:
             params = {**params, "_agu_window": _aw}
+        from app.api._cashflow_criterios import fee_series as _fs
+        from app.engine.cashflow_budget import _ventana_fees
+        _f = await _fs(session, scenario)
+        if _f is not None:
+            params["fee_series"] = _f
+            if prior is not None:
+                params["fee_prior"] = await _fs(session, prior) or [0.0] * 12
+            if nxt is not None:
+                params["fee_next"] = await _fs(session, nxt) or [0.0] * 12
+            _fw = _ventana_fees(params, len(pr_r), 12, len(nx_r))
+            if _fw:
+                params = {**params, "_fee_window": _fw}
         bd = wc_breakdown(R, C, params, row, t, label_fn, fb=FB, pr=PRW)
         bd["row"] = row
         bd["month_label"] = label_fn(t)

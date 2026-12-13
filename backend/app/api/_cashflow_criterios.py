@@ -68,6 +68,17 @@ async def escenario_vecino(session, scenario, delta: int):
     return cands[0]
 
 
+async def fee_series(session, scn) -> list[float] | None:
+    """Management fee + royalties por mes, tal como los trae el P&L del escenario."""
+    from app.engine import recalculate as recalc
+    out = [0.0] * 12
+    for m in range(1, 13):
+        for ln in await recalc.compute_pl_month(session, scn, m):
+            if ln.line_code in ("MGMT_FEE_3", "MGMT_FEE_5_ROYALTIES"):
+                out[m - 1] += float(ln.amount_usd or 0)
+    return out if any(abs(v) > 0.005 for v in out) else None
+
+
 async def honorarios_por_mes(session, scenario_id: str, ml: dict) -> dict:
     """Management fee y royalties por mes: % del revenue, piso mensual y el monto
     que trae el P&L (la verdad). Para la pestaña de Management Fees."""
@@ -145,6 +156,13 @@ async def cargar_criterios(session, scenario) -> tuple[dict, list[dict]]:
     ser = await _aguinaldo_de_planilla(session, scenario)
     if ser is not None:
         extras["aguinaldo_series"] = ser
+    fs = await fee_series(session, scenario)
+    if fs is not None:
+        extras["fee_series"] = fs
+        for k, d in (("fee_prior", -1), ("fee_next", +1)):
+            vec = await escenario_vecino(session, scenario, d)
+            if vec is not None:
+                extras[k] = await fee_series(session, vec) or [0.0] * 12
     hon = await _honorarios_del_pl(session, scenario.id)
     if hon is not None:
         extras["honorarios_pct"] = hon
