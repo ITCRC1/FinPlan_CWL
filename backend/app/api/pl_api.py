@@ -1322,6 +1322,21 @@ async def get_cashflow_budget(scenario_id: str):
         return await _cashflow_budget_payload(session, scenario)
 
 
+@router.get("/scenarios/{scenario_id}/cashflow-paquete.xlsx")
+async def get_cashflow_paquete(scenario_id: str):
+    """Paquete completo del Cash Flow para el dueño (owner, 14-dic-2026: «lo bajé y solo
+    tiene 1 tab» · «todo debe estar formulado entre los tabs» · «que venga el P&L completo
+    de donde saca los datos el cash flow»). Detalle en app/export/cf_paquete."""
+    from app.export.cf_paquete import armar_paquete
+    try:
+        contenido, nombre = await armar_paquete(scenario_id)
+    except ValueError:
+        raise HTTPException(404, "Escenario no encontrado")
+    return Response(content=contenido,
+                    media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers={"Content-Disposition": f'attachment; filename="{nombre}"'})
+
+
 # Operating Performance: línea → (fuente, dónde confirmarlo, total, matcher de componentes)
 _PL_LINE_META = {
     # OJO: el origen del revenue depende del interruptor del escenario

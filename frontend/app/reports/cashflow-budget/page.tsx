@@ -7,7 +7,7 @@ import {
   anchorOpeningCash, checkOpeningAnchor, type AnchorCheck, getRecalcState,
   recalculateScenario, type RecalcState, getWcBreakdown, getPlBreakdown, getCashflowVersions, copyCashflowFromVersion, saveCashflowWcOverrides,
   type Scenario, type CashFlowBudget, type CashFlowBudgetRow, type CashFlowVersionMeta,
-  type WcBreakdownParte,
+  type WcBreakdownParte, bajarArchivo,
 } from "@/lib/api";
 import { useEscenarioDe } from "@/lib/escenarioPreferido";
 import { HOTEL_ID } from "@/lib/hotel";
@@ -53,6 +53,7 @@ export default function CashflowBudgetPage() {
   // eligio abre con el preferido del owner.
   const [scnId, setScnId] = useEscenarioDe("reports/cashflow-budget:budget", scenarios, "budget", undefined, true);
   const [data, setData] = useState<CashFlowBudget | null>(null);
+  const [bajandoPaq, setBajandoPaq] = useState(false);
   const [inputs, setInputs] = useState<Record<string, number[]>>({});
   const [overrides, setOverrides] = useState<Record<string, Record<string, number>>>({});
   // Pestañas tipo Método Directo: «Resumen» es la hoja principal; las demás la reemplazan.
@@ -530,6 +531,16 @@ export default function CashflowBudgetPage() {
     return "";
   }
 
+  // Paquete completo para el dueño (owner, 14-dic-2026): cash flow + balance + P&L completo
+  // + supuestos + pestañas de cálculo, todo con fórmulas entre pestañas. Lo arma el servidor.
+  async function bajarPaquete() {
+    if (!scnId) return;
+    setBajandoPaq(true);
+    try { await bajarArchivo(`/scenarios/${scnId}/cashflow-paquete.xlsx`); }
+    catch (e) { setError(e instanceof Error ? e.message : t("cfbExcelFallo")); }
+    finally { setBajandoPaq(false); }
+  }
+
   async function bajarExcel() {
     if (!rows.length) return;
     const VACIA: (number | null)[] = Array(13).fill(null);
@@ -610,6 +621,8 @@ export default function CashflowBudgetPage() {
         </button>
         <button onClick={bajarExcel} disabled={!rows.length} title={t("cfbExcelBtnTitle")}
           style={{ padding: "7px 14px", fontSize: 12, fontWeight: 700, borderRadius: 6, cursor: rows.length ? "pointer" : "default", background: "transparent", color: "var(--positive)", border: "1px solid var(--positive)", opacity: rows.length ? 1 : 0.5 }}>⬇ Excel</button>
+        <button onClick={bajarPaquete} disabled={!scnId || bajandoPaq} title={t("cfbPaqueteTitle")}
+          style={{ padding: "7px 14px", fontSize: 12, fontWeight: 700, borderRadius: 6, cursor: scnId && !bajandoPaq ? "pointer" : "default", background: "var(--positive)", color: "#fff", border: "1px solid var(--positive)", opacity: scnId && !bajandoPaq ? 1 : 0.6 }}>{bajandoPaq ? t("cfbPaqueteBajando") : "⬇ " + t("cfbPaqueteBtn")}</button>
       </div>
 
       {verPanel && versions.length > 0 && (
