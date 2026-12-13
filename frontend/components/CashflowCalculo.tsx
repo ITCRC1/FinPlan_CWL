@@ -180,7 +180,7 @@ export default function CashflowCalculo({ data, tab, onOpen, onGoRow }: {
       b.push({ key: "FAC_CARGAS", title: t("Cargas sobre la base", "Charges on the base"),
         formula: t("CCSS (caja), póliza de riesgos, provisión de vacaciones y cesantía: el proveedor las cobra cada mes en la factura.", "Social security, work-risk policy, vacation provision and severance: billed every month in the invoice."),
         rows: CARG.filter(k => pl[k]).map(fila), result: sCarg });
-      b.push({ key: "FAC_OTROS", title: t("Otros beneficios", "Other benefits"),
+      if (sOtro.some(v => Math.abs(v) > 0.005)) b.push({ key: "FAC_OTROS", title: t("Otros beneficios", "Other benefits"),
         formula: t("Beneficios que no son salario (cafetería, vivienda, transporte, otros).", "Non-salary benefits (cafeteria, housing, transport, other)."),
         rows: OTRO.filter(k => pl[k]).map(fila), result: sOtro });
       if (sCon.some(v => Math.abs(v) > 0.005)) b.push({ key: "FAC_CONTRATO", title: t("Contract labour (contratistas)", "Contract labour (contractors)"),
