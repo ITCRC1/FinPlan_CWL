@@ -1482,6 +1482,13 @@ async def get_wc_breakdown(scenario_id: str, row: str, month: int):
         wcp = (await session.execute(select(CashFlowWCParams).where(
             CashFlowWCParams.scenario_id == scenario.id))).scalar_one_or_none()
         params = {**WC_MODEL_DEFAULTS, **(wcp.params or {})} if wcp else dict(WC_MODEL_DEFAULTS)
+        # Aguinaldo de la PLANILLA, igual que el reporte (criterios resueltos). Sin
+        # esto el desglose mostraba el monto fijo de respaldo (8,300/mes, pago
+        # 99,600) mientras la fila del reporte usaba la planilla real.
+        from app.api._cashflow_criterios import _aguinaldo_de_planilla as _agp
+        _ser_esc = await _agp(session, scenario)
+        if _ser_esc is not None:
+            params["aguinaldo_series"] = _ser_esc
         payroll = await _payroll_series(session, scenario)
         costs = wc_cost_base(gross_costs, payroll, params)   # base de costos (igual que el reporte)
         # Ventana del cruce de año — solo si el modelo está activo (igual que el payload)
