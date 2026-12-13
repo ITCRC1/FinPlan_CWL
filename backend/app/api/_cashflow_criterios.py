@@ -32,6 +32,26 @@ from app.models.scenario import Scenario
 PREFERENCIA_VECINO = {-1: "FORECAST", 1: "BUDGET"}
 
 
+async def working_del_anio(session, scenario):
+    """Para una versión de BUDGET que no es «Working» (Draft1, Draft3, Final…):
+    el Working del mismo hotel y año. Owner, 14-dic-2026: «el cash flow debe poder
+    correr cualquier versión con los mismos criterios, solo cambian los montos;
+    todas arrancan con la misma caja (el cierre del Forecast 2026)». Los criterios
+    de capital de trabajo y la caja inicial salen del Working; el P&L, de la
+    versión. None si la versión es el Working o no es un Budget."""
+    if (getattr(scenario, "type", "") or "").upper() != "BUDGET":
+        return None
+    if (getattr(scenario, "version", "") or "").strip().lower() == "working":
+        return None
+    cands = (await session.execute(select(Scenario).where(
+        Scenario.hotel_id == scenario.hotel_id, Scenario.year == scenario.year,
+        Scenario.type == scenario.type))).scalars().all()
+    for c in sorted(cands, key=lambda x: str(x.id)):
+        if c.id != scenario.id and (c.version or "").strip().lower() == "working":
+            return c
+    return None
+
+
 async def escenario_vecino(session, scenario, delta: int):
     """Escenario del año ±1 del mismo hotel. REGLA ÚNICA para los dos métodos."""
     objetivo = (scenario.year or 0) + delta
@@ -43,8 +63,9 @@ async def escenario_vecino(session, scenario, delta: int):
     # enero pagaba proveedores de un diciembre sin gastos (+$227k de A/P que no
     # existe). La caja inicial y el cruce de año tienen que salir del MISMO lugar.
     if delta == -1:
+        base = await working_del_anio(session, scenario) or scenario
         ancla = (await session.execute(select(CashFlowParams.anchor_scenario_id).where(
-            CashFlowParams.scenario_id == scenario.id))).scalar_one_or_none()
+            CashFlowParams.scenario_id == base.id))).scalar_one_or_none()
         if ancla:
             fuente = await session.get(Scenario, ancla)
             if fuente is not None and fuente.year == objetivo and fuente.hotel_id == scenario.hotel_id:
@@ -168,8 +189,9 @@ async def cargar_criterios(session, scenario) -> tuple[dict, list[dict]]:
     tapar en el motor: criterios compartidos que quedaron distintos entre las dos
     pantallas, y filas de la matriz de timing que no reparten el 100%.
     """
+    fuente = await working_del_anio(session, scenario) or scenario   # drafts → criterios del Working
     wc = (await session.execute(select(CashFlowWCParams).where(
-        CashFlowWCParams.scenario_id == scenario.id))).scalar_one_or_none()
+        CashFlowWCParams.scenario_id == fuente.id))).scalar_one_or_none()
     wc_params = {k: v for k, v in ((wc.params or {}) if wc else {}).items()
                  if k != "_overrides"}
     wc_enabled = bool(wc.enabled) if wc else False

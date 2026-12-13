@@ -3830,6 +3830,7 @@ export interface OpeningAnchor {
 export interface CashFlowBudget {
   scenario_id: string; year: number; opening_cash: number; rows: CashFlowBudgetRow[];
   opening_anchor?: OpeningAnchor | null;
+  criterios_de?: { scenario_id: string; label: string } | null;
   calibration?: Record<string, CashFlowCalib>; wc_model?: WcModel;
   wc_integrated?: { prior?: { id: string; year: number; label: string } | null; next?: { id: string; year: number; label: string } | null } | null;
   has_overrides?: boolean;

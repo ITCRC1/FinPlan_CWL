@@ -1174,8 +1174,12 @@ async def _real_nonalloc_series(session, scenario) -> list[float] | None:
 
 
 async def _cashflow_budget_payload(session, scenario) -> dict:
+    from app.api._cashflow_criterios import working_del_anio
+    _wk = await working_del_anio(session, scenario)
+    # Drafts: la caja inicial (y su anclaje) es la del Working — todas las versiones
+    # del año arrancan del mismo cierre del forecast.
     row = (await session.execute(
-        select(CashFlowParams).where(CashFlowParams.scenario_id == scenario.id)
+        select(CashFlowParams).where(CashFlowParams.scenario_id == (_wk or scenario).id)
     )).scalar_one_or_none()
     opening = float(row.opening_cash) if row else 0.0
     # De dónde salió esa caja inicial. Viaja en cada carga, no solo al anclar:
@@ -1295,6 +1299,7 @@ async def _cashflow_budget_payload(session, scenario) -> dict:
         from app.api._cashflow_criterios import honorarios_por_mes
         cf["calculo"]["honorarios"] = await honorarios_por_mes(session, scenario.id, ml, scenario)
     return {"scenario_id": scenario.id, "year": scenario.year, "opening_cash": opening,
+            "criterios_de": ({"scenario_id": _wk.id, "label": f"{_wk.type.title()} {_wk.version} {_wk.year}"} if _wk else None),
             "renta": renta,
             "opening_anchor": anclaje,
             "calibration": calibration, "wc_model": wc_model, "wc_integrated": integrated,
@@ -1484,8 +1489,10 @@ async def get_wc_breakdown(scenario_id: str, row: str, month: int):
         gross_costs = [(ml.get(m, {}).get("TOTAL_OPEXP", 0.0) + ml.get(m, {}).get("TOTAL_OVERHEAD", 0.0)
                         + ml.get(m, {}).get("TOTAL_NON_OP", 0.0)) for m in range(1, 13)]
         fb = [_ingreso_ab(ml.get(m, {})) for m in range(1, 13)]
+        from app.api._cashflow_criterios import working_del_anio as _wda
+        _fuente = await _wda(session, scenario) or scenario
         wcp = (await session.execute(select(CashFlowWCParams).where(
-            CashFlowWCParams.scenario_id == scenario.id))).scalar_one_or_none()
+            CashFlowWCParams.scenario_id == _fuente.id))).scalar_one_or_none()
         params = {**WC_MODEL_DEFAULTS, **(wcp.params or {})} if wcp else dict(WC_MODEL_DEFAULTS)
         # Aguinaldo de la PLANILLA, igual que el reporte (criterios resueltos). Sin
         # esto el desglose mostraba el monto fijo de respaldo (8,300/mes, pago
@@ -1782,8 +1789,10 @@ async def put_cashflow_budget_inputs(scenario_id: str, payload: CFBInputsPayload
         # Una version enllavada no se puede editar.
         await candado(session, scenario_id)
         scenario = await _get_scenario_or_404(session, scenario_id)
-        # opening cash → CashFlowParams.opening_cash
-        if payload.opening_cash is not None:
+        # opening cash → CashFlowParams.opening_cash (en drafts la caja inicial es la
+        # del Working: lo que venga se ignora)
+        from app.api._cashflow_criterios import working_del_anio
+        if payload.opening_cash is not None and await working_del_anio(session, scenario) is None:
             row = (await session.execute(select(CashFlowParams).where(
                 CashFlowParams.scenario_id == scenario_id))).scalar_one_or_none()
             if row:
@@ -1979,6 +1988,10 @@ async def put_cashflow_budget_wc_model(scenario_id: str, payload: CFBWCModelPayl
         # Una version enllavada no se puede editar.
         await candado(session, scenario_id)
         scenario = await _get_scenario_or_404(session, scenario_id)
+        from app.api._cashflow_criterios import working_del_anio
+        _wk = await working_del_anio(session, scenario)
+        if _wk is not None:
+            raise HTTPException(409, f"Los criterios del cash flow de esta versión se toman de {_wk.type.title()} {_wk.version} {_wk.year}. Editalos ahí y se aplican a todas las versiones del año.")
         # sanea: solo claves conocidas; mix_flex es lista de 12, el resto numérico
         clean = {}
         for k, default in WC_MODEL_DEFAULTS.items():

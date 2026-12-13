@@ -638,6 +638,13 @@ export default function CashflowBudgetPage() {
 
       {/* De dónde salió la caja inicial. Se muestra siempre, no solo al anclar: un
           monto sin origen no se puede auditar meses después. */}
+      {data?.criterios_de && (
+        <div style={{ textAlign: "center", marginBottom: 4, fontSize: 11.5, color: "var(--text-secondary)" }}>
+          🔗 {enLoc ? "Cash flow criteria and opening cash taken from" : "Criterios del cash flow y caja inicial tomados de"}{" "}
+          <b style={{ color: "var(--brand)" }}>{data.criterios_de.label}</b>
+          {enLoc ? " — only this version's P&L amounts change." : " — solo cambian los montos del P&L de esta versión."}
+        </div>
+      )}
       <div style={{ textAlign: "center", marginBottom: 10, fontSize: 11.5 }}>
         {data?.opening_anchor ? (
           <span style={{ color: "var(--text-secondary)" }}>
