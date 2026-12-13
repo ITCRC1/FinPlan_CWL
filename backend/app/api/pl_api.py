@@ -1487,8 +1487,11 @@ async def get_wc_breakdown(scenario_id: str, row: str, month: int):
         # Ventana del cruce de año — solo si el modelo está activo (igual que el payload)
         pr_r = pr_c = pr_fb = nx_r = nx_c = nx_fb = None
         if wcp and wcp.enabled:
-            prior = await _adjacent_scenario(session, scenario, -1, "FORECAST")
-            nxt = await _adjacent_scenario(session, scenario, +1, "BUDGET")
+            # Misma regla que el reporte (ancla → vigente → Working): si el desglose
+            # eligiera otro vecino explicaría el número con otra ventana.
+            from app.api._cashflow_criterios import escenario_vecino
+            prior = await escenario_vecino(session, scenario, -1)
+            nxt = await escenario_vecino(session, scenario, +1)
             if prior is not None:
                 pr_r, pr_c, _, pr_fb = await _scenario_rev_costs(session, prior)
             if nxt is not None:

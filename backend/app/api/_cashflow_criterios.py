@@ -20,6 +20,7 @@ from sqlalchemy import select
 
 from app.engine import cashflow_criterios as crit
 from app.models.cashflow_directo_config import CashFlowDirectoConfig
+from app.models.cashflow_params import CashFlowParams
 from app.models.cashflow_wc_params import CashFlowWCParams
 from app.models.payroll_concept_entry import PayrollConceptEntry
 from app.models.pl_manual_input import PLManualInput
@@ -36,6 +37,18 @@ async def escenario_vecino(session, scenario, delta: int):
     objetivo = (scenario.year or 0) + delta
     if not objetivo:
         return None
+    # El año ANTERIOR es el escenario al que está anclada la caja inicial, si lo
+    # hay. Owner, 2026-12-12: la caja de 2027 se ancló a «Forecast November CF»
+    # pero la ventana leía el forecast «Current» (enllavado, nov–dic en cero):
+    # enero pagaba proveedores de un diciembre sin gastos (+$227k de A/P que no
+    # existe). La caja inicial y el cruce de año tienen que salir del MISMO lugar.
+    if delta == -1:
+        ancla = (await session.execute(select(CashFlowParams.anchor_scenario_id).where(
+            CashFlowParams.scenario_id == scenario.id))).scalar_one_or_none()
+        if ancla:
+            fuente = await session.get(Scenario, ancla)
+            if fuente is not None and fuente.year == objetivo and fuente.hotel_id == scenario.hotel_id:
+                return fuente
     cands = (await session.execute(select(Scenario).where(
         Scenario.hotel_id == scenario.hotel_id,
         Scenario.year == objetivo))).scalars().all()
