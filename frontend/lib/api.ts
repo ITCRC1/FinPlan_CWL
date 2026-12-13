@@ -3819,6 +3819,9 @@ export interface BalanceProjectionLine { label: string; section: string; is_tota
 export interface BalanceProjection {
   scenario_id: string; year: number; anchor_year: number; anchor_month: number; horizon: number;
   lines: BalanceProjectionLine[];
+  fuentes?: { anio: number; label: string; scenario_id: string }[];
+  checks?: { cuadre: number[]; caja_cf: (number | null)[]; caja_vs_cf: (number | null)[]; residuo_noi: number[] };
+  avisos?: string[];
 }
 export async function getBalanceSheetProjection(scenarioId: string, months = 24): Promise<BalanceProjection> {
   return api.get<BalanceProjection>(`/scenarios/${scenarioId}/balance-sheet-projection/?months=${months}`);

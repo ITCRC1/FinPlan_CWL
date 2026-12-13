@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import {
   getScenarios, getBalanceSheetProjection,
   type Scenario, type BalanceProjection,
@@ -24,6 +24,7 @@ export default function BalanceProjectionPage() {
   const tc = useTranslations("common");
   const tCf = useTranslations("cfDirect");
   const t = useTranslations("bsProj");
+  const en = useLocale().startsWith("en");
   const tm = useTranslations("months");
   const MONTHS = (tm.raw("short") as string[]) ?? MONTHS_FALLBACK;
   const [scenarios, setScenarios] = useState<Scenario[]>([]);
@@ -97,6 +98,16 @@ export default function BalanceProjectionPage() {
         <div style={{ fontSize: 13.5, color: "var(--text-secondary)", fontWeight: 600, marginTop: 4 }}>{t.rich("subtitulo", { meses: horizon, ancla: anchorLabel, gold: (c) => <b style={{ color: GOLD }}>{c}</b> })}</div>
       </div>
 
+      {data?.fuentes && data.fuentes.length > 0 && (
+        <div style={{ textAlign: "center", fontSize: 12, color: "var(--text-secondary)", marginTop: 6 }}>
+          {en ? "Each month moves with the cash flow of: " : "Cada mes se mueve con el cash flow de: "}
+          {data.fuentes.map((f, i) => <span key={i}>{i ? " · " : ""}<b style={{ color: "var(--brand)" }}>{f.anio}: {f.label}</b></span>)}
+          {en ? " — cash ties to the cash flow by construction; change the version and the balance updates." : " — la caja pega con el cash flow por construcción; al cambiar la versión el balance se actualiza solo."}
+        </div>
+      )}
+      {data?.avisos && data.avisos.length > 0 && (
+        <div style={{ textAlign: "center", fontSize: 12, color: "var(--negative)", marginTop: 4 }}>⚠ {data.avisos.join(" · ")}</div>
+      )}
       <div className="no-print" style={{ display: "flex", gap: 12, justifyContent: "center", alignItems: "flex-end", margin: "16px 0 16px", flexWrap: "wrap" }}>
         <div style={{ display: "flex", flexDirection: "column", gap: 4 }}><span style={{ fontSize: 10, fontWeight: 700, color: "var(--text-secondary)", textTransform: "uppercase" }}>{tc("scenario")}</span><select value={scnId} onChange={e => setScnId(e.target.value)} style={sel}>{scenarios.map(s => <option key={s.id} value={s.id} style={{ background: "var(--bg-input)" }}>{scnLabel(s)}</option>)}</select></div>
         <label style={{ alignSelf: "flex-end", display: "flex", alignItems: "center", gap: 6, fontSize: 12, fontWeight: 600, color: "var(--text-secondary)", cursor: "pointer" }}><input type="checkbox" checked={showAnchor} onChange={e => setShowAnchor(e.target.checked)} /> {t("mostrarAncla")}</label>
@@ -131,6 +142,23 @@ export default function BalanceProjectionPage() {
                   </tr>
                 );
               })}
+              {data.checks && ([
+                [en ? "Check: Total assets − (Liabilities + Capital)" : "Control: Total assets − (Pasivo + Capital)", data.checks.cuadre],
+                [en ? "Ending cash per cash flow" : "Caja final según cash flow", data.checks.caja_cf],
+                [en ? "Check: balance cash − cash flow cash" : "Control: caja del balance − caja del cash flow", data.checks.caja_vs_cf],
+              ] as [string, (number | null)[]][]).map(([lab, vals], k) => (
+                <tr key={"chk" + k} style={{ borderTop: k === 0 ? "3px solid var(--border-medium)" : "1px solid var(--border-subtle)", background: "rgba(200,162,74,0.06)" }}>
+                  <td style={{ padding: "7px 12px", fontSize: 12, fontWeight: 800, color: "var(--text-primary)", whiteSpace: "nowrap", position: "sticky", left: 0, background: "var(--bg-elevated)" }}>{lab}</td>
+                  {showAnchor && <td style={{ borderRight: "2px solid var(--border-medium)" }} />}
+                  {vals.map((v, t2) => {
+                    const esChk = k !== 1;
+                    const ok = v == null || Math.abs(v) < 1;
+                    return <td key={t2} className="mono" style={{ textAlign: "right", padding: "6px 8px", fontSize: 12, fontWeight: 800, whiteSpace: "nowrap", color: esChk ? (ok ? "var(--positive)" : "var(--negative)") : GOLD }}>
+                      {v == null ? "—" : esChk ? (ok ? "✓ 0" : m0(v)) : m0(v)}
+                    </td>;
+                  })}
+                </tr>
+              ))}
             </tbody>
           </table>
         </div>

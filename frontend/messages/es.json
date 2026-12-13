@@ -2415,7 +2415,7 @@
     "excelSubtitulo": " · {meses} meses · ancla en el real {ancla} · USD",
     "hoja": "Balance proyectado",
     "mostrarAncla": "mostrar columna real (ancla)",
-    "nota": "Balance completo proyectado desde el <b>{ultimo}</b> ({ancla}). Las partidas de Working Capital (A/R, A/P, Depósitos, IVA…) se mueven con el <b>modelo de timing</b>, la <b>utilidad</b> va a Patrimonio y la <b>Caja</b> cuadra el balance (Total assets = Capital & Liab. cada mes). Los activos fijos y aportes se mantienen. Criterios en <b>{criterios}</b>.",
+    "nota": "Balance completo proyectado desde el <b>{ultimo}</b> ({ancla}). Cada mes se mueve con el <b>cash flow</b> de ese año: depósitos, A/R, A/P, IVA, provisiones y capex van a su línea; la <b>utilidad neta</b> del P&L va al YTD P&L (que en enero pasa a años anteriores); la <b>depreciación</b> baja el activo fijo; la <b>renta</b> del P&L consume el impuesto diferido activo (pérdidas fiscales — no se paga); la <b>reserva de capital 4%</b> forma el pasivo Capital reserves. La <b>Caja</b> = caja final del cash flow y el balance cuadra (Total assets = Capital & Liab.) — ver las filas de control al final. Criterios en <b>{criterios}</b>.",
     "proyectado": "Proyectado",
     "subtitulo": "Balance completo proyectado {meses} meses · ancla en el real <gold>{ancla}</gold>",
     "titulo": "Balance Sheet Proyectado"

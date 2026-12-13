@@ -1866,115 +1866,71 @@ async def put_cashflow_budget_drivers(scenario_id: str, payload: CFBDriversPaylo
 
 @router.get("/scenarios/{scenario_id}/balance-sheet-projection/")
 async def get_balance_sheet_projection(scenario_id: str, months: int = 24):
-    """Balance Sheet COMPLETO proyectado: ancla en el último balance real
-    subido (del Actual) y rueda cada línea `months` meses — partidas WC con el
-    modelo de timing, Caja como plug (cuadra cada mes), utilidad a Patrimonio.
-    El revenue/modelo salen del escenario consultado."""
-    from app.engine.cashflow_budget import project_balance_sheet, project_full_balance_sheet, wc_cost_base
-    horizon = max(6, min(36, months))
+    """Balance Sheet COMPLETO proyectado DESDE EL CASH FLOW (owner 14-dic-2026).
+
+    Ancla: el último balance real cargado (Actual). Cada mes siguiente se mueve
+    con las partidas del cash flow del escenario de ese año —el consultado en su
+    año, el forecast al que está anclada su caja inicial en el año anterior, el
+    budget vecino en el siguiente—, así que la caja del balance ES la caja del
+    cash flow y el modelo queda vivo: cambia solo al cambiar la versión.
+    Detalle de la regla en app/engine/balance_desde_cashflow.py."""
+    from app.engine.balance_desde_cashflow import proyectar_balance
+    horizon = max(3, min(36, months))
     async with get_session() as session:
         scenario = await _get_scenario_or_404(session, scenario_id)
-        monthly = await _monthly_results(session, scenario)
-        rev = [next((float(l.amount_usd) for l in m["lines"] if l.line_code == "TOTAL_REVENUES"), 0.0) for m in monthly]
-        net = [next((float(l.amount_usd) for l in m["lines"] if l.line_code == "NET_PROFIT"), 0.0) for m in monthly]
-        fb = [_ingreso_ab({l.line_code: float(l.amount_usd) for l in m["lines"]})
-              for m in monthly]
-        # base de costos del modelo WC; si la planilla NO es tercerizada se le resta
-        # (sin IVA). Por defecto tercerizada → entra entera (cobro con IVA).
-        gross_costs = [sum(next((float(l.amount_usd) for l in m["lines"] if l.line_code == c), 0.0)
-                           for c in ("TOTAL_OPEXP", "TOTAL_OVERHEAD", "TOTAL_NON_OP")) for m in monthly]
-        # LOS MISMOS CRITERIOS que los dos cash flows. Antes esta pantalla armaba
-        # su propio diccionario mezclando WC_MODEL_DEFAULTS con lo guardado, así
-        # que podía proyectar el balance con criterios distintos de los que
-        # producían el flujo de caja del mismo escenario.
-        params, _avisos_crit = await cargar_criterios(session, scenario)
-        payroll = await _payroll_series(session, scenario)
-        costs = wc_cost_base(gross_costs, payroll, params)
-
-        # ancla: el balance real MÁS RECIENTE cargado (cualquier Actual del hotel)
         act_ids = [a.id for a in (await session.execute(select(Scenario).where(
             Scenario.hotel_id == scenario.hotel_id, actual_de_verdad()))).scalars().all()]
-        anchor_lines, anchor_month, ay = [], 0, scenario.year
         bs_all = []
         if act_ids:
             bs_all = (await session.execute(select(BalanceSheetLine).where(
                 BalanceSheetLine.scenario_id.in_(act_ids)))).scalars().all()
-        if bs_all:
-            ay, anchor_month = max((l.year, l.month) for l in bs_all)
-            lines = sorted([l for l in bs_all if l.year == ay and l.month == anchor_month],
-                           key=lambda l: l.order_idx)
-            anchor_lines = [{"label": l.label, "section": l.section, "is_total": l.is_total,
-                             "indent": l.indent, "usd": float(l.usd)} for l in lines]
-        if not anchor_lines:
+        if not bs_all:
             raise ErrorApi(404, "balance.sin_ancla_actual")
+        ay, anchor_month = max((l.year, l.month) for l in bs_all)
+        lines = sorted([l for l in bs_all if l.year == ay and l.month == anchor_month],
+                       key=lambda l: l.order_idx)
+        anchor_lines = [{"label": l.label, "section": l.section, "is_total": l.is_total,
+                         "indent": l.indent, "usd": float(l.usd)} for l in lines]
 
-        N = anchor_month + horizon
-        gy2 = float(params.get("growth_y2", 0.07))
-        # La serie arranca en enero del AÑO DEL ANCLA, no del año del escenario.
-        #
-        # Antes arrancaba en el escenario consultado y después se cortaba en
-        # `anchor_month`. Con un Budget 2027 anclado en el balance real de mayo de
-        # 2026, la columna «Jun-26» terminaba alimentada con el junio de 2027:
-        # TODAS las columnas usaban datos de un año más adelante que su etiqueta.
-        # Solo coincidía cuando el escenario era del mismo año que el ancla.
-        #
-        # Ahora se arma año por año desde el ancla: para cada año se busca su
-        # escenario —el forecast si ya pasó, el budget si viene— y el consultado
-        # manda en su propio año.
-        cap0, dep0, res0 = await _capex_dep_series(session, scenario)
+        cache: dict = {}
 
-        async def _serie_del_anio(anio: int):
-            if anio == scenario.year:
-                return (list(rev), list(costs), list(net), list(fb),
-                        list(cap0), list(dep0), list(res0))
-            scn = await escenario_vecino_anio(session, scenario, anio - scenario.year)
+        async def _datos_anio(anio: int):
+            if anio in cache:
+                return cache[anio]
+            scn = scenario if anio == scenario.year else await escenario_vecino_anio(
+                session, scenario, anio - scenario.year)
             if scn is None:
+                cache[anio] = None
                 return None
-            r2, c2, n2, fb2 = await _scenario_rev_costs(session, scn)
-            cap2, dep2, res2 = await _capex_dep_series(session, scn)
-            return (r2, wc_cost_base(c2, await _payroll_series(session, scn), params),
-                    n2, fb2, cap2, dep2, res2)
+            cfp = await _cashflow_budget_payload(session, scn)
+            filas = {r["key"]: (r.get("values") or [0.0] * 12) for r in cfp.get("rows", [])}
+            mens = await _monthly_results(session, scn)
+            pl = {m["month"]: {ln.line_code: float(ln.amount_usd) for ln in m["lines"]} for m in mens}
+            cache[anio] = {"scn": scn, "filas": filas, "pl": pl,
+                           "label": f"{scn.type.title()} {scn.version} {scn.year}"}
+            return cache[anio]
 
-        rev_full, costs_full, npft_full, fb_full = [], [], [], []
-        capex_full, dep_full, res_full = [], [], []
-        anio = ay
-        anios_usados = []
-        while len(rev_full) < N:
-            serie = await _serie_del_anio(anio)
-            if serie is None:
-                # Sin escenario para ese año: se crece el último con growth_y2.
-                # Es un respaldo declarado, no un dato.
-                base = len(rev_full) - 12
-                if base < 0:
-                    break
-                serie = ([rev_full[base + i] * (1 + gy2) for i in range(12)],
-                         [costs_full[base + i] * (1 + gy2) for i in range(12)],
-                         [npft_full[base + i] * (1 + gy2) for i in range(12)],
-                         [fb_full[base + i] * (1 + gy2) for i in range(12)],
-                         [capex_full[base + i] * (1 + gy2) for i in range(12)],
-                         [dep_full[base + i] for i in range(12)],
-                         [res_full[base + i] * (1 + gy2) for i in range(12)])
-                anios_usados.append({"anio": anio, "origen": "crecimiento"})
-            else:
-                anios_usados.append({"anio": anio, "origen": "escenario"})
-            rev_full += serie[0]; costs_full += serie[1]
-            npft_full += serie[2]; fb_full += serie[3]
-            capex_full += serie[4]; dep_full += serie[5]; res_full += serie[6]
-            anio += 1
-        rev_full, costs_full = rev_full[:N], costs_full[:N]
-        npft_full, fb_full = npft_full[:N], fb_full[:N]
-        proj_wc = project_balance_sheet(rev_full, costs_full, params, months=N, fb=fb_full)
-        keys = {ln["key"]: ln["delta"] for ln in proj_wc["lines"]}  # DEPOSITS/AR/AP/ACCRUED/IVA/RENTA
-        sl = lambda a: a[anchor_month:anchor_month + horizon] + [0.0] * max(0, horizon - len(a[anchor_month:]))
-        deltas = {k2: sl(v) for k2, v in keys.items()}
-        # El CapEx SIEMPRE incrementa el activo fijo y la depreciación lo baja.
-        deltas["CAPEX"] = sl(capex_full)
-        deltas["DEPREC"] = sl(dep_full)
-        deltas["RESERVA"] = sl(res_full)
-        full = project_full_balance_sheet(anchor_lines, deltas, sl(npft_full), horizon)
+        meses, fuentes = [], []
+        for t in range(1, horizon + 1):
+            idx = anchor_month - 1 + t
+            anio, mes = ay + idx // 12, idx % 12 + 1
+            d = await _datos_anio(anio)
+            if d is None:
+                break
+            cf = {k: float(v[mes - 1] or 0) for k, v in d["filas"].items() if len(v) >= mes}
+            plm = d["pl"].get(mes, {})
+            meses.append({"mes": mes, "cf": cf,
+                          "pl": {k: plm.get(k, 0.0) for k in ("NET_PROFIT", "DEPRECIATION",
+                                                               "INCOME_TAXES", "CAPITAL_RESERVE")},
+                          "caja_cf": cf.get("ENDING_CASH"), "fuente": d["label"]})
+            if not fuentes or fuentes[-1]["label"] != d["label"]:
+                fuentes.append({"anio": anio, "label": d["label"], "scenario_id": d["scn"].id})
+        res = proyectar_balance(anchor_lines, meses)
         return {"scenario_id": scenario_id, "year": scenario.year,
-                "anchor_year": ay, "anchor_month": anchor_month,
-                "anios_usados": anios_usados, **full}
+                "anchor_year": ay, "anchor_month": anchor_month, "horizon": len(meses),
+                "metodo": "cashflow", "fuentes": fuentes,
+                "anios_usados": [{"anio": f["anio"], "origen": "escenario"} for f in fuentes],
+                **res}
 
 
 class CFBWCModelPayload(BaseModel):

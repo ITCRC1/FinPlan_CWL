@@ -2415,7 +2415,7 @@
     "excelSubtitulo": " · {meses} months · anchored to the actual {ancla} · USD",
     "hoja": "Projected balance",
     "mostrarAncla": "show actual column (anchor)",
-    "nota": "Full balance sheet projected from the <b>{ultimo}</b> ({ancla}). The Working Capital items (A/R, A/P, Deposits, VAT…) move with the <b>timing model</b>, the <b>profit</b> goes to Equity and <b>Cash</b> balances the sheet (Total assets = Capital & Liab. every month). Fixed assets and contributions are kept. Criteria in <b>{criterios}</b>.",
+    "nota": "Full balance sheet projected from the <b>{ultimo}</b> ({ancla}). Every month moves with the <b>cash flow</b> of that year: deposits, A/R, A/P, VAT, provisions and capex go to their balance lines; the P&L <b>net profit</b> goes to YTD P&L (closed into previous years each January); <b>depreciation</b> lowers fixed assets; the P&L <b>income tax</b> uses the deferred tax asset (tax losses — not paid); the <b>4% capital reserve</b> builds the Capital reserves liability. <b>Cash</b> = cash flow ending cash, and the sheet balances (Total assets = Capital & Liab.) — see the check rows at the bottom. Criteria in <b>{criterios}</b>.",
     "proyectado": "Projected",
     "subtitulo": "Full balance sheet projected {meses} months · anchored to the actual <gold>{ancla}</gold>",
     "titulo": "Projected Balance Sheet"
