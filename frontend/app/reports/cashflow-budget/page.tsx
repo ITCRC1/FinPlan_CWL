@@ -485,7 +485,7 @@ export default function CashflowBudgetPage() {
   useEffect(() => {
     const el = tablaRef.current;
     if (!el) return;
-    const medir = () => setAnchoTabla(el.scrollWidth);
+    const medir = () => setAnchoTabla(el.scrollWidth + (el.offsetWidth - el.clientWidth));
     medir();
     const ro = new ResizeObserver(medir);
     ro.observe(el);
@@ -739,8 +739,8 @@ export default function CashflowBudgetPage() {
           <table style={{ borderCollapse: "collapse", minWidth: 1640, width: "100%" }}>
             <thead>
               <tr style={{ background: "var(--bg-header)" }}>
-                <th style={{ ...th, textAlign: "left", position: "sticky", left: 0, background: "var(--bg-header)", minWidth: 180 }}>Section</th>
-                <th style={{ ...th, textAlign: "left", minWidth: 210 }}>Description</th>
+                <th style={{ ...th, textAlign: "left", position: "sticky", left: 0, background: "var(--bg-header)", width: 130, minWidth: 130, maxWidth: 130 }}>Section</th>
+                <th style={{ ...th, textAlign: "left", minWidth: 210, position: "sticky", left: 130, background: "var(--bg-header)", boxShadow: "2px 0 0 var(--border-medium)" }}>Description</th>
                 <th style={{ ...th, textAlign: "center", minWidth: 150 }}>{t("cfbCriterio")}</th>
                 {MONTHS.map(m => <th key={m} style={th}>{m}-{yy}</th>)}
                 <th style={{ ...th, color: GOLD }}>Full Year</th>
@@ -765,12 +765,13 @@ export default function CashflowBudgetPage() {
                 const inp11: React.CSSProperties = { width: 48, textAlign: "right", background: "var(--bg-input)", color: "var(--text-primary)", border: "1px solid var(--brand)", borderRadius: 4, padding: "3px 5px", fontSize: 11 };
                 return (
                   <tr key={r.key} id={`cfrow-${r.key}`} style={{ borderTop: "1px solid var(--border-subtle)", background: rowBg, scrollMarginTop: 120 }}>
-                    <td style={{ padding: "6px 8px", fontSize: 11, fontWeight: 700, color: strong ? "#cdd6ea" : "var(--text-disabled)", position: "sticky", left: 0, background: showSection ? (strong ? "var(--accent-total)" : "var(--bg-elevated)") : "transparent", whiteSpace: "normal", maxWidth: 130, lineHeight: 1.25, overflow: "hidden" }} title={showSection ? r.section : undefined}>
+                    <td style={{ padding: "6px 8px", fontSize: 11, fontWeight: 700, color: strong ? "#cdd6ea" : "var(--text-disabled)", position: "sticky", left: 0, zIndex: 1, background: strong ? "#16234d" : "var(--bg-elevated)", whiteSpace: "normal", width: 130, minWidth: 130, maxWidth: 130, lineHeight: 1.25, overflow: "hidden" }} title={showSection ? r.section : undefined}>
                       {showSection && (collapsible.has(r.section)
                         ? <button onClick={() => toggleSection(r.section)} title={collapsed.has(r.section) ? t("cfbVerDetalleTitle") : t("cfbColapsarTitle")} style={{ background: "none", border: "none", cursor: "pointer", color: "inherit", font: "inherit", fontWeight: 700, padding: 0 }}><span style={{ color: "var(--brand)", marginRight: 5 }}>{collapsed.has(r.section) ? "▸" : "▾"}</span>{r.section}</button>
                         : r.section)}
                     </td>
-                    <td style={{ padding: "6px 10px", fontSize: 12.5, fontWeight: labelBold ? 800 : 600, color: fg, whiteSpace: "nowrap" }}>
+                    <td style={{ padding: "6px 10px", fontSize: 12.5, fontWeight: labelBold ? 800 : 600, color: fg, whiteSpace: "nowrap", position: "sticky", left: 130, zIndex: 1, boxShadow: "2px 0 0 var(--border-medium)",
+                      backgroundColor: strong ? "#1b2d5f" : "var(--bg-elevated)", backgroundImage: strong ? "none" : `linear-gradient(${isSub ? "rgba(200,162,74,0.10)" : isTot ? "rgba(38,166,154,0.10)" : "transparent"}, ${isSub ? "rgba(200,162,74,0.10)" : isTot ? "rgba(38,166,154,0.10)" : "transparent"})` }}>
                       {rotuloFila(r)}
                       {data?.calculo && CALC_KEYS.has(r.key) && (
                         <button className="no-print" onClick={() => abrirCalculo(r.key)} title={t("cfbVerCalculo")}
