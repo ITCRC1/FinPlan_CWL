@@ -1293,7 +1293,7 @@ async def _cashflow_budget_payload(session, scenario) -> dict:
         from app.api._cashflow_criterios import planilla_por_concepto
         cf["calculo"]["planilla"] = await planilla_por_concepto(session, scenario.id)
         from app.api._cashflow_criterios import honorarios_por_mes
-        cf["calculo"]["honorarios"] = await honorarios_por_mes(session, scenario.id, ml)
+        cf["calculo"]["honorarios"] = await honorarios_por_mes(session, scenario.id, ml, scenario)
     return {"scenario_id": scenario.id, "year": scenario.year, "opening_cash": opening,
             "renta": renta,
             "opening_anchor": anclaje,

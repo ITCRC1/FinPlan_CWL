@@ -68,10 +68,34 @@ async def escenario_vecino(session, scenario, delta: int):
     return cands[0]
 
 
-async def fee_series(session, scn) -> list[float] | None:
-    """Management fee + royalties por mes, tal como los trae el P&L del escenario."""
+# Cuentas que son honorarios cobrados al cierre y se pagan el MES SIGUIENTE al
+# 100% (owner, 13-dic-2026): el fee del procesador de planilla (Administración).
+CUENTAS_FEE_MES_SIGUIENTE = ("7465",)   # Payroll Processing
+
+
+async def cuentas_por_mes(session, scn, cuentas=CUENTAS_FEE_MES_SIGUIENTE) -> list[float]:
+    """Suma por mes de las cuentas dadas (todos los deptos), por el MISMO camino
+    que el P&L: lo importado del mayor o, si el escenario se construye en la
+    app, el checkbook."""
     from app.engine import recalculate as recalc
     out = [0.0] * 12
+    for m in range(1, 13):
+        filas = []
+        if (getattr(scn, "source_mode", "imported") or "imported") != "checkbook":
+            filas = [f for f in await recalc.actual_rows_for_month(session, scn.id, m) if f.get("amount")]
+        if not filas:
+            filas = await recalc.checkbook_account_rows_for_month(session, scn.id, m)
+        for f in filas:
+            if str(f.get("account_code") or "") in cuentas:
+                out[m - 1] += float(f.get("amount") or 0)
+    return out
+
+
+async def fee_series(session, scn) -> list[float] | None:
+    """Honorarios que se pagan el mes siguiente: management fee + royalties (del
+    P&L) + payroll processing (cuenta 7465)."""
+    from app.engine import recalculate as recalc
+    out = await cuentas_por_mes(session, scn)
     for m in range(1, 13):
         for ln in await recalc.compute_pl_month(session, scn, m):
             if ln.line_code in ("MGMT_FEE_3", "MGMT_FEE_5_ROYALTIES"):
@@ -79,7 +103,7 @@ async def fee_series(session, scn) -> list[float] | None:
     return out if any(abs(v) > 0.005 for v in out) else None
 
 
-async def honorarios_por_mes(session, scenario_id: str, ml: dict) -> dict:
+async def honorarios_por_mes(session, scenario_id: str, ml: dict, scn_obj=None) -> dict:
     """Management fee y royalties por mes: % del revenue, piso mensual y el monto
     que trae el P&L (la verdad). Para la pestaña de Management Fees."""
     filas = {f.month: f for f in (await session.execute(select(PLManualInput).where(
@@ -93,6 +117,7 @@ async def honorarios_por_mes(session, scenario_id: str, ml: dict) -> dict:
         "fee": [round(L(m, "MGMT_FEE_3"), 2) for m in range(1, 13)],
         "roy": [round(L(m, "MGMT_FEE_5_ROYALTIES"), 2) for m in range(1, 13)],
         "revenue": [round(L(m, "TOTAL_REVENUES"), 2) for m in range(1, 13)],
+        "proc": [round(v, 2) for v in await cuentas_por_mes(session, scn_obj)] if scn_obj is not None else [0.0] * 12,
     }
 
 
