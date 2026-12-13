@@ -673,7 +673,9 @@ export default function CashflowBudgetPage() {
       {verPanel && (<>
       {data?.criterios_de && (
         <div style={{ textAlign: "center", marginBottom: 4, fontSize: 11.5, color: "var(--text-secondary)" }}>
-          🔗 {enLoc ? "Cash flow criteria and opening cash taken from" : "Criterios del cash flow y caja inicial tomados de"}{" "}
+          🔗 {String(data.criterios_de.label).toUpperCase().startsWith("BUDGET") && curScn?.type === "FORECAST"
+            ? (enLoc ? "Cash flow criteria taken from" : "Criterios del cash flow tomados de")
+            : (enLoc ? "Cash flow criteria and opening cash taken from" : "Criterios del cash flow y caja inicial tomados de")}{" "}
           <b style={{ color: "var(--brand)" }}>{data.criterios_de.label}</b>
           {enLoc ? " — only this version's P&L amounts change." : " — solo cambian los montos del P&L de esta versión."}
         </div>

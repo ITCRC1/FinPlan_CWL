@@ -52,6 +52,38 @@ async def working_del_anio(session, scenario):
     return None
 
 
+async def _budget_working(session, hotel_id, anio):
+    cands = (await session.execute(select(Scenario).where(
+        Scenario.hotel_id == hotel_id, Scenario.year == anio,
+        Scenario.type == "BUDGET"))).scalars().all()
+    for c in sorted(cands, key=lambda x: str(x.id)):
+        if (c.version or "").strip().lower() == "working":
+            return c
+    return None
+
+
+async def fuente_criterios(session, scenario):
+    """De qué escenario salen los CRITERIOS de capital de trabajo (no la caja inicial).
+
+    · Budget que no es Working → el Working del año (owner, 14-dic-2026).
+    · Forecast (cualquier versión: los CF mensuales de dic-2026 y ene…dic-2027) →
+      el Budget Working del mismo año; si no hay, el del año siguiente. Owner,
+      14-dic-2026: «cuando lleguemos a enero 2027 deben haber versiones de Forecast
+      2027 CF, de enero a diciembre» con los mismos criterios. Antes cada foto
+      mensual nacía con los criterios del forecast del que se copiaba y el
+      Forecast December 2026 salió con la matriz genérica (caja dic 748k vs 287k).
+    None = el escenario usa los suyos."""
+    tipo = (getattr(scenario, "type", "") or "").upper()
+    if tipo == "BUDGET":
+        return await working_del_anio(session, scenario)
+    if tipo == "FORECAST":
+        for anio in (scenario.year, (scenario.year or 0) + 1):
+            w = await _budget_working(session, scenario.hotel_id, anio)
+            if w is not None and w.id != scenario.id:
+                return w
+    return None
+
+
 async def escenario_vecino(session, scenario, delta: int):
     """Escenario del año ±1 del mismo hotel. REGLA ÚNICA para los dos métodos."""
     objetivo = (scenario.year or 0) + delta
@@ -219,7 +251,7 @@ async def cargar_criterios(session, scenario) -> tuple[dict, list[dict]]:
     tapar en el motor: criterios compartidos que quedaron distintos entre las dos
     pantallas, y filas de la matriz de timing que no reparten el 100%.
     """
-    fuente = await working_del_anio(session, scenario) or scenario   # drafts → criterios del Working
+    fuente = await fuente_criterios(session, scenario) or scenario   # drafts y forecasts → criterios del Working
     wc = (await session.execute(select(CashFlowWCParams).where(
         CashFlowWCParams.scenario_id == fuente.id))).scalar_one_or_none()
     wc_params = {k: v for k, v in ((wc.params or {}) if wc else {}).items()
