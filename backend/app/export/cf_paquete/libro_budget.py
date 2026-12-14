@@ -66,18 +66,18 @@ title(S, "Supuestos del modelo de caja 2027 — CWL",
       "Celdas AZULES = datos de entrada (editables). Todo lo demás del libro es fórmula. Fuente: FinPlan · Budget 2027 · Working (12-dic-2026).")
 params = [
     ("Caja inicial 1-ene-2027", OPENING, NUM2, "Cierre dic-2026 de 'Forecast 2026 · November CF' (real ene–oct 2026 + forecast noviembre). Re-anclada el 13-dic-2026, después de aplicar al forecast 2026 los mismos criterios de 2027 (cobros, depósitos, tarjeta, planilla 100% mes siguiente), para que los saldos de dic-26 cuadren con lo que paga/cobra enero 27. Sale del saldo de banco real a oct-26 + forecast nov–dic."),
-    ("Factor bruto del depósito", 1.11, "0.00", "Depósito bruto / revenue neto. Medido en Opera (deposit ledger 2026): el depósito incluye impuestos y servicio."),
-    ("Depósito del mismo mes (% revenue)", 0.11, PCT, "Reservas que pagan en el mismo mes de la estadía (Opera 2026). Tope: el % que la matriz cobra en el mes."),
-    ("Retención de depósitos", 0.0, PCT, "Se retiene y se libera al mes siguiente. 0% desde el estudio de Opera."),
-    ("% del cobro con tarjeta", 0.45, PCT, "Opera 2026: tarjetas (incl. BAC Compra Click) / cobros totales."),
-    ("Retención IVA sobre tarjeta", 0.05, PCT, "Retención de IVA del adquirente; crédito contra el IVA del mes."),
-    ("Retención Renta sobre tarjeta", 0.0, PCT, "0% (criterio del estudio)."),
-    ("Tasa de IVA", 0.13, PCT, "IVA Costa Rica."),
-    ("% proveedores pagado el mismo mes", 0.60, PCT, "El 40% restante se paga el mes siguiente (criterio del modelo 2026 del owner). No aplica a la planilla."),
-    ("Factura de planilla: % pagado el mes siguiente", 1.0, PCT, "Owner 12-dic-2026: la factura de payroll se paga 100% el mes siguiente. Owner 13-dic-2026: la factura mensual NO trae aguinaldo ni vacaciones (se provisionan en el hotel y se cobran cuando se dan)."),
+    ("Factor bruto del depósito", float(P.get("dep_gross_factor", 1.11)), "0.00", "Depósito bruto / revenue neto. Medido en Opera (deposit ledger 2026): el depósito incluye impuestos y servicio."),
+    ("Depósito del mismo mes (% revenue)", float(P.get("dep_same_month", 0.11)), PCT, "Reservas que pagan en el mismo mes de la estadía (Opera 2026). NO mueve la caja: se recibe y se aplica en el mismo mes (auditoría externa 13-dic-2026: 0% y 20% dan la misma caja). Solo cambia el bruto de Deposits Received / Applied."),
+    ("Retención de depósitos", float(P.get("retention", 0.0)), PCT, "Se retiene y se libera al mes siguiente. 0% desde el estudio de Opera."),
+    ("% del cobro con tarjeta", float(P.get("card_pct", 0.45)), PCT, "Opera 2026: tarjetas (incl. BAC Compra Click) / cobros totales."),
+    ("Retención IVA sobre tarjeta", float(P.get("card_iva_ret", 0.05)), PCT, "Retención de IVA del adquirente; crédito contra el IVA del mes."),
+    ("Retención Renta sobre tarjeta", float(P.get("card_renta_ret", 0.0)), PCT, "Auditoría externa 13-dic-2026: 1.67% medido en el mayor (cuenta 1000-0002-020-002-001-01 BAC, ago–oct 2026). Anticipo de renta: sale de caja y reduce la renta a pagar en mar-2028. Pendiente: tasa legal y base con las liquidaciones de BAC (Tesorería)."),
+    ("Tasa de IVA", float(P.get("iva_rate", 0.13)), PCT, "IVA Costa Rica."),
+    ("% proveedores pagado el mismo mes", float(P.get("ap_same_pct", 0.60)), PCT, "El 40% restante se paga el mes siguiente (criterio del modelo 2026 del owner). No aplica a la planilla."),
+    ("Factura de planilla: % pagado el mes siguiente", float(P.get("payroll_next_pct", 1.0)), PCT, "Owner 12-dic-2026: la factura de payroll se paga 100% el mes siguiente. Owner 13-dic-2026: la factura mensual NO trae aguinaldo ni vacaciones (se provisionan en el hotel y se cobran cuando se dan)."),
     ("Management fee + payroll processing: % pagado el mes siguiente", 1.0, PCT, "Owner 13-dic-2026: se pagan 100% el mes siguiente porque hay que cerrar el mes para saber cuánto es. Fee = máx(3% del revenue, 5,000); payroll processing = cuenta 7465 (Administración). Ambos llevan IVA 13%."),
-    ("Servicio 10% (A&B)", 0.10, PCT, "Cargo de servicio de ley; se cobra con A&B y se paga a empleados."),
-    ("Rezago pago del servicio (meses)", 1, "0", "Fijo en 1 mes en este libro (igual que FinPlan)."),
+    ("Servicio 10% (A&B)", float(P.get("service_rate", 0.10)), PCT, "Cargo de servicio de ley; se cobra con A&B y se paga a empleados."),
+    ("Rezago pago del servicio (meses)", int(P.get("service_lag", 1)), "0", "Meses entre el cobro del servicio y su pago a empleados. Ventana fila 43 lee este valor (conectado en la auditoría externa 13-dic-2026; antes era fijo en 1)."),
     ("Mes de pago del aguinaldo", 12, "0", "Diciembre. Paga el período de diciembre del año anterior a noviembre del año (ley CR)."),
     ("Vacaciones: días provisionados por persona por mes", VDIAS, "0.0", "Owner 14-dic-2026: 1 día por persona por mes según su salario total (salario cotizable ÷ 30). Solo balance: NO afecta el P&L (el salario ya incluye las vacaciones). No viene en la factura mensual; se paga cuando se disfruta (columna L, may–oct). 0 = apagado."),
     ("Impuesto de renta pagado en 2027", 0, NUM, "Owner 13-dic-2026: 0. El año 2026 cierra en pérdida (YTD oct −441k) y el balance trae pérdidas fiscales diferidas (3.7M). El impuesto sobre la utilidad 2027 (120,912) se paga en marzo 2028; pendiente confirmar con contabilidad si las pérdidas lo reducen."),
@@ -110,6 +110,7 @@ APS = pref("% proveedores pagado el mismo mes")
 PNX = pref("Factura de planilla: % pagado el mes siguiente")
 FNX = pref("Management fee + payroll processing: % pagado el mes siguiente")
 SR = pref("Servicio 10% (A&B)")
+SLAG = pref("Rezago pago del servicio (meses)")
 PAYM = pref("Mes de pago del aguinaldo")
 VDI = pref("Vacaciones: días provisionados por persona por mes")
 SGC = pref("Seguro: se paga cada N meses (6 = semestral, 3 = trimestral)")
@@ -153,7 +154,7 @@ manual = [
     ("OTH_OTHER", "Otros (solo si el seguro se deja vacío arriba)", [0] * 12, "Se usa únicamente si 'Seguro: se paga cada N meses' está vacío."),
     ("OTH_FX", "Diferencial cambiario", [0] * 12, "En 2026 osciló ±60k/mes con neto casi 0: se presupuesta 0."),
     ("OTH_HOUSE", "House ledger", [0] * 12, ""),
-    ("OTH_ADJUST", "Ajuste manual", [0] * 12, "Vacío: el pago de proveedores de dic-2026 ya lo hace el modelo (ver Ventana, fila Δ Proveedores)."),
+    ("OTH_ADJUST", "Ajuste manual", list(FP.get("OTH_ADJUST") or [0] * 12), "Fila 'Ajuste manual' de FinPlan. Auditoría externa 13-dic-2026: (a) depósitos cobrados hasta el 31-oct-2026 que la matriz volvía a cobrar en 2027, medido por reserva en Opera: neto −12,786; (b) CxP real de oct-26 que el modelo no pagaba: −8,462.95 en enero. Total −21,248.95."),
 ]
 for i, (k, lab, vals, nt) in enumerate(manual):
     r = rm + 1 + i
@@ -390,7 +391,8 @@ for j in range(36):
     put(V, f"{c}38", f"={c}34-{p}36" if p else f"={c}34", fmt=NUM, bold=True)
     put(V, f"{c}40", f"=-{CREN}*{c}32", fmt=NUM, bold=True)
     put(V, f"{c}42", f"={SR}*{c}9", fmt=NUM)
-    put(V, f"{c}43", f"={p}42" if p else 0, fmt=NUM)
+    # Rezago del servicio: lo manda Supuestos (antes fijo en «mes anterior»; con 1 da lo mismo).
+    put(V, f"{c}43", f"=IF({SLAG}<=0,{c}42,IF(COLUMN({c}42)-COLUMN($D$42)+1-{SLAG}<1,0,INDEX($D$42:$AM$42,1,COLUMN({c}42)-COLUMN($D$42)+1-{SLAG})))" if p else 0, fmt=NUM)
     put(V, f"{c}44", f"={c}42-{c}43", fmt=NUM, bold=True)
 V.column_dimensions["A"].width = 58
 V.column_dimensions["B"].width = 2
@@ -712,11 +714,11 @@ crit = [
     ("Agencias", "Pagan 8 días después de la salida (owner, 12-dic-2026): solo lo facturado en los últimos 8 días (28%) pasa al mes siguiente. En 2026 el cobro real fue ~30 días."),
     ("Depósitos aplicados", "Al hospedarse, el anticipo deja el pasivo por el monto bruto depositado."),
     ("Proveedores", "60% en el mes, 40% el mes siguiente, sobre la base de costos SIN planilla (sin volver a sumar IVA)."),
-    ("Factura de planilla", "Owner 12/13-dic-2026: se paga 100% el mes siguiente y trae solo lo que se paga ese mes (salario, comisiones, extras, CCSS, contract labour). El aguinaldo se provisiona en el hotel y se paga en diciembre. La factura de dic-2026 sin aguinaldo (185,825) sale en enero 2027."),
+    ("Factura de planilla", "Owner 12/13-dic-2026: se paga 100% el mes siguiente y trae solo lo que se paga ese mes (salario, comisiones, extras, CCSS, contract labour). El aguinaldo se provisiona en el hotel y se paga en diciembre. La factura de dic-2026 sin aguinaldo (181,403.33) sale en enero 2027."),
     ("Management fee y payroll processing", "Owner 13-dic-2026: 100% el mes siguiente (hay que cerrar para saber cuánto es). Fee = máx(3% del revenue, 5,000) — sin incentive fee; empresa en Costa Rica (sin retención); llevan IVA 13% (crédito)."),
     ("IVA", "Entra con ventas, sale con compras y la retención de tarjeta; se remite el mes siguiente. El crédito fiscal NO entra como caja: se arrastra."),
     ("Aguinaldo", "Provisión mensual según planilla 2027. En diciembre se paga el período dic del año anterior → nov del año (ej.: dic-2025 a nov-2026 se paga en dic-2026). La provisión de diciembre queda como pasivo y se paga el diciembre siguiente."),
-    ("Impuesto de renta", "En marzo se paga la liquidación del año anterior. 2026 con pérdida → 10,000 conservador. Los 120,912 de 2027 van a marzo 2028 (Budget 2028 · Working)."),
+    ("Impuesto de renta", "En marzo se paga la liquidación del año anterior. 2026 cierra con pérdida (EBT −567,353) → 0 (owner 13-dic-2026). Los 120,912 de 2027 van a marzo 2028 (Budget 2028 · Working)."),
     ("Caja inicial", "No se teclea: cierre dic-2026 del forecast con reales ene–oct (hoja Real 2026)."),
     ("Caja mínima", "No se descuenta de la caja (en 2026 la reserva de 140k rompía el saldo). Se reporta la mínima del año en el Resumen."),
     ("Cruce de año", "Depósitos de ene–abr 2027 cobrados en 2026 ya están en la caja inicial; los de 2028 cobrados en oct–dic 2027 sí entran. Por eso la Ventana corre 36 meses."),
