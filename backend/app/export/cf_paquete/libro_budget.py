@@ -124,6 +124,7 @@ RMES = pref("Mes de pago de renta")
 OPEN = pref("Caja inicial 1-ene-2027")
 
 r0 = 4 + len(params) + 3
+MATRIZ_R0 = r0   # fila del encabezado de la matriz de cobro (r0 se reusa más abajo)
 put(S, f"B{r0-2}", "Matriz de cobro: % del revenue de cada MES DE ESTADÍA según cuándo se cobra", bold=True)
 note(S, f"B{r0-1}", "Fuente: estudio de depósitos Opera 2026 + reglas del owner (20–31 dic al 100% dos meses antes; agencias a 8 días: 28% pasa al mes siguiente). Detalle en 'Modelos corridos'.")
 hdr_row(S, r0, ["", "Mes de estadía", "4 meses antes", "3 meses antes", "2 meses antes", "1 mes antes", "Mismo mes",
@@ -629,7 +630,8 @@ runs = [
     ("Renta de marzo 2027 en 0 (2026 en pérdida, pérdidas fiscales diferidas)", "Decisión del owner 13-dic-2026", 1093372),
     ("Aguinaldo de cada año con su planilla + servicio 10% sobre todo A&B; re-anclaje (caja dic-26 274,910)", "Auditoría 13-dic-2026, correcciones 1 y 2", 1095683),
     ("Fee 3% mín. 5,000 + fees y planilla al mes siguiente; caja real oct (incl. moneda local)", "Owner 13/14-dic-2026; balance real oct-26", 1100533),
-    ("Provisión de vacaciones 1 día/persona/mes (solo balance) + forecasts con criterios del Working (caja dic-26 297,526)", "Owner 14-dic-2026", FP["ENDING_CASH"][11]),
+    ("Provisión de vacaciones 1 día/persona/mes (solo balance) + forecasts con criterios del Working (caja dic-26 297,526)", "Owner 14-dic-2026", 1118296),
+    ("Auditoría externa: retención de renta en tarjeta 1.67%, fila Nov de la matriz, ajuste manual de apertura (depósitos −12,786; CxP −8,463) y re-anclaje (caja dic-26 290,549)", "Auditoría externa 13-dic-2026 — ver hoja 'Auditoría externa'", FP["ENDING_CASH"][11]),
 ]
 first = r + 1
 for i, (t, src, v) in enumerate(runs):
@@ -765,6 +767,9 @@ pend = [
     ("Integrity", "Cuando esté completo: cargar balances mensuales para calibrar cada partida con historia y medir el error mes a mes."),
     ("Provisión de vacaciones y balance", "Owner 14-dic-2026: se revisa con contabilidad la cuenta del aguinaldo en el balance de oct-26 (Payroll provisions queda negativo en diciembre), si hay provisión de vacaciones existente y si el IVA a favor va como activo. Por ahora el balance queda como está."),
     ("Rutina mensual", "Al cierre: cargar el mes real al forecast, mover el corte, re-anclar 2027, comparar el Control y ajustar criterios si el error se repite."),
+    ("DECIDIDO · Tipo de cambio", "Owner 14-dic-2026: el Budget se queda en 460. La sensibilidad a ≈445 (−111,947 en la caja de dic-27) se muestra aparte."),
+    ("DECIDIDO · Presentación a los dueños", "Owner 14-dic-2026: después del cierre de noviembre, con la caja inicial re-anclada a banco real y CxP real."),
+    ("Auditoría externa (13-dic-2026)", "Cambios cargados, evidencia, efecto y documentos que faltan: hoja 'Auditoría externa'. El más grande: la CxP del mayor subió ~450k en noviembre."),
 ]
 hdr_row(Pe, 3, ["", "Tema", "Detalle"])
 for i, (a, b) in enumerate(pend):
@@ -791,7 +796,7 @@ preguntas = [
      "Si no se pueden aplicar: salida de 120,912 en marzo 2028 (no afecta la caja 2027)."),
     ("4. Factura del proveedor de planilla: ¿lleva IVA? ¿incluye aguinaldo, vacaciones y cesantía cada mes?",
      "La planilla lleva IVA (entra a la base de IVA crédito) y el aguinaldo se paga aparte en diciembre.",
-     "Sin IVA: ~+53k en el año. Si el aguinaldo viene dentro de la factura mensual: cambia el calendario (hasta ~109k en nov)."),
+     "Auditoría externa 13-dic-2026: el mayor ago–nov confirma que la factura lleva IVA (cerrado). Si el aguinaldo viene dentro de la factura mensual: cambia el calendario (hasta ~109k en nov)."),
 ]
 for i, (q, sup, imp) in enumerate(preguntas):
     r = q0 + 1 + i
@@ -902,6 +907,7 @@ import os as _os
 exec(open(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "tabs_gen.py"), encoding="utf-8").read())
 exec(open(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "balance_tab.py"), encoding="utf-8").read())
 exec(open(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "directo_tab.py"), encoding="utf-8").read())
+exec(open(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "auditoria_tab.py"), encoding="utf-8").read())
 # ── Hoja «Cómo auditar» ──
 from app.export.cf_paquete.formulas import guia as _guia
 _guia(wb, f"Cómo auditar este libro — {LABEL}", [
@@ -914,6 +920,7 @@ _guia(wb, f"Cómo auditar este libro — {LABEL}", [
     ("row", "6. Balance Sheet", "Oct-26 real + cada mes = mes anterior + movimientos del Resumen + P&L (abajo en la misma hoja se ve el bloque de movimientos). Al pie, el balance de FinPlan para comparar."),
     ("row", "7. Pestañas en inglés", "Revenue & collections, Suppliers & payroll, Payroll invoice, Management fees, IVA & income tax, Aguinaldo & service, Capex, Other (insurance), Result: el mismo cálculo explicado paso a paso; cada una cierra con ✓ contra el Resumen."),
     ("row", "8. Cash Flow Directo", "El mismo año por MÉTODO DIRECTO (entradas y salidas de efectivo). Sale de 'Directo · Cobros', 'Directo · Planilla', 'Directo · Proveedores' y 'Directo · Impuestos', que usan las mismas hojas Supuestos, Ventana y P&L. Al pie concilia con el indirecto (debe dar 0)."),
+    ("row", "9. Auditoría externa", "Solo Budget 2027 · Working: los cambios de la revisión externa de 13-dic-2026 (antes, después, evidencia, efecto), el estado de los 11 puntos y lo que falta. Cada cambio tiene además su nota en Supuestos."),
     ("sec", "Línea del Cash Flow Directo", "Origen"),
     ("row", "Cobro a clientes", "'Directo · Cobros': venta (P&L) + IVA (Ventana 28) + depósitos recibidos/aplicados (Ventana 15/17) ± crédito de agencias (Ventana 21) − retenciones de tarjeta (Ventana 33/40)"),
     ("row", "Pago de planilla / aguinaldo / vacaciones", "'Directo · Planilla': factura de planilla (Ventana 46−49−55, % mes siguiente de Supuestos C13); aguinaldo Ventana 50; vacaciones Ventana 56"),
@@ -949,6 +956,8 @@ if KEY != "W":
         order.remove(_n)
 exec(open(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "textos.py"), encoding="utf-8").read())
 order[9:9] = TABS_ORDER
+if AUD_ACTIVA:
+    order.insert(order.index("Supuestos") + 1, "Auditoría externa")
 import os
 if not os.environ.get("NOREORDER"): wb._sheets = [wb[n] for n in order] + [w for w in wb.worksheets if w.title not in order]
 _NEWPW = "P&L 26-28 (cálculo)"
