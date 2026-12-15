@@ -35,6 +35,7 @@ from app.models.tax_params import TaxParams
 from app.engine import recalculate as recalc
 from app.engine import kpis as kpis_engine
 from app.engine import pl_engine
+from app.engine import reparto_villas as RV
 from app.engine.cashflow_budget import (
     compute_cashflow_budget, compute_wc_calibration, wc_actuals_from_balances,
     wc_breakdown, wc_cost_base, overrides_from_version_rows, INPUT_KEYS,
@@ -246,15 +247,12 @@ async def _monthly_results(session, scenario) -> list[dict]:
     return out
 
 
-async def _payroll_series(session, scenario) -> list[float]:
+async def _payroll_series(session, scenario, sin_villas: bool = False) -> list[float]:
     """Planilla total (USD) por mes 1..12 del escenario — para sacarla de la base
     de A/P e IVA del modelo SOLO cuando la planilla no es tercerizada. Vacío (0)
     si el escenario no tiene detalle de planilla (p.ej. Actuals por snapshot)."""
-    out = []
-    for m in range(1, 13):
-        d = await recalc.payroll_by_dept(session, scenario.id, m)
-        out.append(float(sum(d.values())))
-    return out
+    from app.api._cashflow_criterios import payroll_series
+    return await payroll_series(session, scenario, sin_villas)
 
 
 async def _aguinaldo_series(session, scenario) -> list[float]:
@@ -1182,8 +1180,27 @@ async def _real_nonalloc_series(session, scenario) -> list[float] | None:
     return out if hit else None
 
 
-async def _cashflow_budget_payload(session, scenario) -> dict:
+async def _caja_de_villas_al_abrir(session, scenario) -> float:
+    """Cuánto de la caja inicial es de las Villas: lo que el cierre del año anterior
+    pierde si se corre sin ellas (los depósitos de sus huéspedes ya cobrados)."""
+    from app.api._cashflow_criterios import escenario_vecino, se_abre_por_unidad
+    previo = await escenario_vecino(session, scenario, -1)
+    if previo is None or not await se_abre_por_unidad(session, previo):
+        return 0.0
+
+    async def cierre(sin_villas):
+        filas = (await _cashflow_budget_payload(session, previo, sin_villas))["rows"]
+        return next(r["full_year"] for r in filas if r["key"] == "ENDING_CASH")
+    return round(await cierre(False) - await cierre(True), 2)
+
+
+async def _cashflow_budget_payload(session, scenario, sin_villas: bool = False) -> dict:
+    """`sin_villas`: el mismo flujo corrido como si las Villas no estuvieran (solo
+    lectura). Ver `lineas_del_ano` en `_cashflow_criterios`."""
     from app.api._cashflow_criterios import working_del_anio
+    if sin_villas:      # antes de calcular nada: avisa si la versión no se puede abrir
+        from app.api._cashflow_criterios import lineas_del_ano
+        lineas_sin_villas = await lineas_del_ano(session, scenario, True)
     _wk = await working_del_anio(session, scenario)
     from app.api._cashflow_criterios import fuente_criterios
     _fc = await fuente_criterios(session, scenario)
@@ -1193,14 +1210,28 @@ async def _cashflow_budget_payload(session, scenario) -> dict:
         select(CashFlowParams).where(CashFlowParams.scenario_id == (_wk or scenario).id)
     )).scalar_one_or_none()
     opening = float(row.opening_cash) if row else 0.0
+    de_villas = await _caja_de_villas_al_abrir(session, scenario) if sin_villas else 0.0
+    opening -= de_villas
     # De dónde salió esa caja inicial. Viaja en cada carga, no solo al anclar:
     # si no, al recargar la página el monto queda sin explicación.
     anclaje = None
     if row is not None and getattr(row, "anchor_scenario_id", None):
         anclaje = {"scenario_id": row.anchor_scenario_id, "label": row.anchor_label,
                    "anchored_at": row.anchored_at.isoformat() if row.anchored_at else None}
-    monthly = await _monthly_results(session, scenario)
+    if sin_villas:
+        monthly = [{"month": m, "lines": ls} for m, ls in lineas_sin_villas]
+    else:
+        monthly = await _monthly_results(session, scenario)
     ml = {m["month"]: {ln.line_code: float(ln.amount_usd) for ln in m["lines"]} for m in monthly}
+    # Lo que el tablero de allocation le cobra a Villas. El Hotel les paga completo a
+    # sus proveedores (esa es la base de A/P e IVA), así que el cobro va en su renglón.
+    cobrado = None
+    if sin_villas:
+        cobrado = [0.0] * 12
+        for m, d in ml.items():
+            seguro = -d.get(RV.LINEA_SEGURO, 0.0)
+            cobrado[m - 1] = -d.get(RV.LINEA_OPERADOS, 0.0) - d.get(RV.LINEA_SERVICIOS, 0.0) + seguro
+            d["TOTAL_NON_OP"] = d.get("TOTAL_NON_OP", 0.0) + seguro
     # Non Allocated Expenses: el P&L trae el total mal (0) o la fórmula 3% fantasma.
     # Traemos el below-GOP REAL de las cuentas 8xxx → automático, transparente. Sin
     # datos reales (8xxx) → 0 (mata el 3% fantasma; al cargar el real fluye solo).
@@ -1241,14 +1272,14 @@ async def _cashflow_budget_payload(session, scenario) -> dict:
     # cada pantalla (A/P al 60% acá y al 70% allá, retenciones de tarjeta al
     # 2.5% acá y al 0% allá). Ahora hay una sola fuente y las diferencias que
     # queden se reportan en `avisos_criterios` en vez de quedar escondidas.
-    wc_params, avisos_criterios = await cargar_criterios(session, scenario)
+    wc_params, avisos_criterios = await cargar_criterios(session, scenario, sin_villas)
     # _overrides = copia editable de los reales (p.ej. Ene–May de la versión
     # congelada); va aparte, no es un parámetro del modelo de timing.
     wc_overrides = await cargar_overrides_wc(session, scenario.id)
     wc_model = {"enabled": bool(wc_params.get("enabled")), "params": wc_params,
                 "timing_matrix": effective_timing_matrix(wc_params),
                 "timing_offsets": list(WC_TIMING_OFFSETS)}
-    payroll = await _payroll_series(session, scenario)
+    payroll = await _payroll_series(session, scenario, sin_villas)
     # WC REAL para meses cerrados: del balance del Actual vinculado (Δ mensual).
     # Forecast → hasta su corte (actuals_through); Actual → todos sus meses.
     wc_actuals = None
@@ -1289,7 +1320,7 @@ async def _cashflow_budget_payload(session, scenario) -> dict:
     wc_window = None
     integrated = None
     if wc_model["enabled"]:
-        wc_window, integrated = await ventana_wc(session, scenario)
+        wc_window, integrated = await ventana_wc(session, scenario, sin_villas)
         wc_window = wc_window or None
     # Impuesto de renta de la liquidación anual. Solo baja al flujo si el owner
     # lo activó en el tab de Impuestos Y da a pagar: un saldo a favor no es caja
@@ -1302,21 +1333,26 @@ async def _cashflow_budget_payload(session, scenario) -> dict:
     # impuesto adentro. El impuesto no altera la retención, así que dos pasadas
     # alcanzan y no hay que resolver nada en círculo.
     previo = compute_cashflow_budget(*_args, wc_overrides=wc_overrides,
-                                     distributions_annual=_dist)
+                                     distributions_annual=_dist, cobrado_a_villas=cobrado)
     _rt = next((r for r in previo["rows"] if r.get("key") == "WC_RENTTAX"), None)
     creditos = -sum(_rt["values"]) if _rt else 0.0
     renta = renta_liquidacion(ml, wc_params, creditos_tarjeta=creditos)
     cf = compute_cashflow_budget(*_args, wc_overrides=wc_overrides,
-                                 distributions_annual=_dist,
+                                 distributions_annual=_dist, cobrado_a_villas=cobrado,
                                  renta_annual=renta["pasa_al_flujo"],
                                  renta_pay_month=renta["mes_pago"])
     calibration = await _wc_calibration(session, scenario)
     if cf.get("calculo"):
         from app.api._cashflow_criterios import planilla_por_concepto
-        cf["calculo"]["planilla"] = await planilla_por_concepto(session, scenario.id)
+        cf["calculo"]["planilla"] = await planilla_por_concepto(session, scenario.id, sin_villas)
         from app.api._cashflow_criterios import honorarios_por_mes
         cf["calculo"]["honorarios"] = await honorarios_por_mes(session, scenario.id, ml, scenario)
+    if sin_villas:
+        for r in cf["rows"]:
+            r["editable"] = False
+            r.pop("override_months", None)      # la celda pisada se edita con Villas
     return {"scenario_id": scenario.id, "year": scenario.year, "opening_cash": opening,
+            "sin_villas": sin_villas, "caja_de_villas": de_villas,
             "criterios_de": ({"scenario_id": _fc.id, "label": f"{_fc.type.title()} {_fc.version} {_fc.year}"} if _fc else None),
             "renta": renta,
             "opening_anchor": anclaje,
@@ -1325,10 +1361,10 @@ async def _cashflow_budget_payload(session, scenario) -> dict:
 
 
 @router.get("/scenarios/{scenario_id}/cashflow-budget/")
-async def get_cashflow_budget(scenario_id: str):
+async def get_cashflow_budget(scenario_id: str, sin_villas: bool = False):
     async with get_session() as session:
         scenario = await _get_scenario_or_404(session, scenario_id)
-        return await _cashflow_budget_payload(session, scenario)
+        return await _cashflow_budget_payload(session, scenario, sin_villas)
 
 
 @router.get("/scenarios/{scenario_id}/cashflow-paquete.xlsx")

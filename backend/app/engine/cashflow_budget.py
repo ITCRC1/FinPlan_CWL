@@ -1283,13 +1283,16 @@ def compute_cashflow_budget(monthly: dict, inputs: dict, opening_cash: float,
                             wc_overrides: dict | None = None,
                             distributions_annual: float = 0.0,
                             renta_annual: float = 0.0,
-                            renta_pay_month: int = 12) -> dict:
+                            renta_pay_month: int = 12,
+                            cobrado_a_villas: list[float] | None = None) -> dict:
     """`monthly` = {month: {pl_code: amount}}. `inputs` = {row_key: [12 valores]}.
     `drivers` = {row_key: {'mode': 'manual'|'pct_sales', 'pct': float}} → si la
     partida es 'pct_sales', su valor mensual = pct × ventas brutas del mes
     (Revenue del P&L); si no, usa los valores manuales de `inputs`.
     `payroll` = planilla mensual (12); solo se usa para SACARLA de la base del
     modelo cuando la planilla NO es tercerizada (sin IVA, ver payroll_outsourced).
+    `cobrado_a_villas` = solo en el flujo sin Villas: lo que el tablero de allocation
+    les cobra (entrada, el mismo mes). En cero no agrega el renglón.
     Devuelve secciones con filas (values[12] + full_year) listas para render."""
     MONTHS = range(1, 13)
     drivers = drivers or {}
@@ -1424,6 +1427,10 @@ def compute_cashflow_budget(monthly: dict, inputs: dict, opening_cash: float,
             rr["override_months"] = oms
         rows.append(rr)
     total_exp = [op_vals["OPEX"][i] + op_vals["OVERHEAD"][i] + op_vals["NONALLOC"][i] for i in range(12)]
+    if cobrado_a_villas and any(abs(v) > 0.005 for v in cobrado_a_villas):
+        rows.append(row("Operating Performance", "VILLAS_CHARGE", "Charged to Villas (allocation)",
+                        cobrado_a_villas, "auto"))
+        total_exp = [total_exp[i] + cobrado_a_villas[i] for i in range(12)]
     rows.append(row("Operating Performance", "TOTAL_EXPENSES", "Total Expenses", total_exp, "subtotal"))
     noi = [op_vals["REVENUE"][i] + total_exp[i] for i in range(12)]
     rows.append(row("Operating Performance", "NET_OPERATING_INCOME", "Subtotal #1 Net Operating Income", noi, "subtotal_strong"))

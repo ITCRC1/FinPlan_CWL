@@ -5785,6 +5785,13 @@
     "planHorasTotal": "Total hotel · horas del plan"
   },
   "unidad": {
+    "conVillas": "Con Villas",
+    "sinVillas": "Sin Villas",
+    "notaSinVillas": "El mismo flujo como si las Villas no estuvieran: sin su ingreso, su personal, su OPEX ni los depósitos de sus huéspedes. Solo lectura; se edita con Villas.",
+    "cajaInicial": "Caja inicial sin Villas: {sin} = {con} menos {villas} de depósitos de huéspedes de Villas ya cobrados el año anterior.",
+    "cierre": "Caja al cierre",
+    "masBaja": "Caja más baja",
+    "diferencia": "Aporte de Villas",
     "titulo": "Unidad",
     "consolidado": "Consolidado",
     "hotel": "Hotel",

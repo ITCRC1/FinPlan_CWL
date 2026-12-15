@@ -19,6 +19,7 @@ from __future__ import annotations
 from sqlalchemy import select
 
 from app.engine import cashflow_criterios as crit
+from app.engine import unidades as U
 from app.models.cashflow_directo_config import CashFlowDirectoConfig
 from app.models.cashflow_params import CashFlowParams
 from app.models.cashflow_wc_params import CashFlowWCParams
@@ -121,6 +122,42 @@ async def escenario_vecino(session, scenario, delta: int):
     return cands[0]
 
 
+# ── El cash flow SIN Villas (owner, 2026-12-15) ───────────────────────────────
+# «No es que voy a hacer un cash flow para cada uno»: es el mismo flujo, corrido
+# como si las Villas no estuvieran. Por eso se corre el modelo ENTERO con el P&L y
+# la planilla del Hotel y no se resta una parte: el IVA y los depósitos dependen de
+# lo que vende y compra quien queda. Todo lo que sigue recibe `sin_villas`.
+
+async def lineas_del_ano(session, scn, sin_villas: bool = False) -> list[tuple[int, list]]:
+    """[(mes, líneas del P&L)]. Sin Villas = la unidad Hotel del P&L, una vez por pedido."""
+    from app.engine import recalculate as recalc
+    if not sin_villas:
+        return [(m, await recalc.compute_pl_month(session, scn, m)) for m in range(1, 13)]
+    from app.api.unidades_api import pl_de_la_unidad
+    cache = session.info.setdefault("pl_sin_villas", {})
+    if scn.id not in cache:
+        cache[scn.id] = await pl_de_la_unidad(session, scn, U.HOTEL)
+    return [(m["month"], m["lines"]) for m in cache[scn.id]]
+
+
+def es_de_villas(dept_code) -> bool:
+    return (dept_code or "").strip() in U.DEPTOS_VILLAS
+
+
+async def se_abre_por_unidad(session, scn) -> bool:
+    """¿Se puede sacar Villas de este escenario? Un año sin Villas también: no hay qué sacar."""
+    return U.separable(scn) or not await U.hay_villas(session, scn)
+
+
+def con_la_proporcion(vecino, con, sin):
+    """Un año que no se puede abrir (Budget 2028 importado) pierde la MISMA proporción
+    que pierde este año en ese mes. `con`/`sin` = la serie de este año con y sin Villas."""
+    if not vecino:
+        return vecino
+    return [float(v or 0) * (float(s or 0) / float(c) if c else 1.0)
+            for v, c, s in zip(vecino, con or [0.0] * 12, sin or con or [0.0] * 12)]
+
+
 # Cuentas que son honorarios cobrados al cierre y se pagan el MES SIGUIENTE al
 # 100% (owner, 13-dic-2026): el fee del procesador de planilla (Administración).
 CUENTAS_FEE_MES_SIGUIENTE = ("7465",)   # Payroll Processing
@@ -144,19 +181,18 @@ async def cuentas_por_mes(session, scn, cuentas=CUENTAS_FEE_MES_SIGUIENTE) -> li
     return out
 
 
-async def fee_series(session, scn) -> list[float] | None:
+async def fee_series(session, scn, sin_villas: bool = False) -> list[float] | None:
     """Honorarios que se pagan el mes siguiente: management fee + royalties (del
     P&L) + payroll processing (cuenta 7465)."""
-    from app.engine import recalculate as recalc
     out = await cuentas_por_mes(session, scn)
-    for m in range(1, 13):
-        for ln in await recalc.compute_pl_month(session, scn, m):
+    for m, lineas in await lineas_del_ano(session, scn, sin_villas):
+        for ln in lineas:
             if ln.line_code in ("MGMT_FEE_3", "MGMT_FEE_5_ROYALTIES"):
                 out[m - 1] += float(ln.amount_usd or 0)
     return out if any(abs(v) > 0.005 for v in out) else None
 
 
-async def vacaciones_series(session, scn) -> list[float] | None:
+async def vacaciones_series(session, scn, sin_villas: bool = False) -> list[float] | None:
     """Valor de 1 día de vacaciones por mes: salario cotizable (BASE de la
     planilla) ÷ 30, sumado de todas las personas. No toca la planilla ni el P&L."""
     if scn is None:
@@ -166,23 +202,23 @@ async def vacaciones_series(session, scn) -> list[float] | None:
         PayrollConceptEntry.scenario_id == scn.id))).scalars().all()
     out = [0.0] * 12
     for f in filas:
-        if 1 <= (f.month or 0) <= 12:
+        if 1 <= (f.month or 0) <= 12 and not (sin_villas and es_de_villas(f.dept_code)):
             out[f.month - 1] += float(calc_base(f)) / 30.0
     out = [round(v, 2) for v in out]
     return out if any(abs(v) > 0.005 for v in out) else None
 
 
-async def vacaciones_extras(session, scenario) -> dict:
+async def vacaciones_extras(session, scenario, sin_villas: bool = False) -> dict:
     """Claves de vacaciones para el motor: serie del año y de los vecinos."""
     out: dict = {}
-    vs = await vacaciones_series(session, scenario)
+    vs = await vacaciones_series(session, scenario, sin_villas)
     if vs is None:
         return out
     out["vac_series"] = vs
     for k, d in (("vac_prior", -1), ("vac_next", +1)):
         vec = await escenario_vecino(session, scenario, d)
         if vec is not None:
-            out[k] = await vacaciones_series(session, vec) or [0.0] * 12
+            out[k] = await vacaciones_series(session, vec, sin_villas) or [0.0] * 12
     return out
 
 
@@ -204,7 +240,8 @@ async def honorarios_por_mes(session, scenario_id: str, ml: dict, scn_obj=None) 
     }
 
 
-async def planilla_por_concepto(session, scenario_id: str) -> dict[str, list[float]]:
+async def planilla_por_concepto(session, scenario_id: str,
+                                sin_villas: bool = False) -> dict[str, list[float]]:
     """Factura del proveedor de planilla desglosada: cada concepto (6000 salario,
     6001 horas extra, 6010 comisiones, 6020 CCSS…) por mes, sumado de todos los
     departamentos. Es la misma planilla que el modelo usa como factura (su suma)."""
@@ -213,13 +250,13 @@ async def planilla_por_concepto(session, scenario_id: str) -> dict[str, list[flo
         PayrollConceptEntry.scenario_id == scenario_id))).scalars().all()
     out = {c: [0.0] * 12 for c in PAYROLL_ALL_COLS}
     for f in filas:
-        if 1 <= (f.month or 0) <= 12:
+        if 1 <= (f.month or 0) <= 12 and not (sin_villas and es_de_villas(f.dept_code)):
             for c in PAYROLL_ALL_COLS:
                 out[c][f.month - 1] += float(getattr(f, c, 0) or 0)
     return {c: [round(v, 2) for v in vals] for c, vals in out.items() if any(abs(v) > 0.005 for v in vals)}
 
 
-async def _aguinaldo_de_planilla(session, scenario) -> list[float] | None:
+async def _aguinaldo_de_planilla(session, scenario, sin_villas: bool = False) -> list[float] | None:
     """Aguinaldo provisionado por mes según la planilla REAL del escenario.
     None si el escenario no tiene detalle de planilla (p.ej. actuals por
     snapshot) → se usa el monto fijo de los Criterios como respaldo."""
@@ -227,7 +264,7 @@ async def _aguinaldo_de_planilla(session, scenario) -> list[float] | None:
         PayrollConceptEntry.scenario_id == scenario.id))).scalars().all()
     out = [0.0] * 12
     for f in filas:
-        if 1 <= (f.month or 0) <= 12:
+        if 1 <= (f.month or 0) <= 12 and not (sin_villas and es_de_villas(f.dept_code)):
             out[f.month - 1] += float(f.c6021_aguinaldo or 0)
     return out if any(abs(v) > 0.005 for v in out) else None
 
@@ -244,7 +281,7 @@ async def _honorarios_del_pl(session, scenario_id) -> float | None:
                for f in filas) / len(filas)
 
 
-async def cargar_criterios(session, scenario) -> tuple[dict, list[dict]]:
+async def cargar_criterios(session, scenario, sin_villas: bool = False) -> tuple[dict, list[dict]]:
     """Devuelve (criterios efectivos, avisos).
 
     Los avisos son problemas de configuración que hay que ver en pantalla, no
@@ -266,17 +303,21 @@ async def cargar_criterios(session, scenario) -> tuple[dict, list[dict]]:
     directo_params = (cfg.params if cfg else None) or {}
 
     extras: dict = {}
-    ser = await _aguinaldo_de_planilla(session, scenario)
+    ser = await _aguinaldo_de_planilla(session, scenario, sin_villas)
     if ser is not None:
         extras["aguinaldo_series"] = ser
-    fs = await fee_series(session, scenario)
+    fs = await fee_series(session, scenario, sin_villas)
     if fs is not None:
         extras["fee_series"] = fs
         for k, d in (("fee_prior", -1), ("fee_next", +1)):
             vec = await escenario_vecino(session, scenario, d)
             if vec is not None:
-                extras[k] = await fee_series(session, vec) or [0.0] * 12
-    extras.update(await vacaciones_extras(session, scenario))
+                if sin_villas and not await se_abre_por_unidad(session, vec):
+                    extras[k] = con_la_proporcion(await fee_series(session, vec),
+                                                  await fee_series(session, scenario), fs) or [0.0] * 12
+                else:
+                    extras[k] = await fee_series(session, vec, sin_villas) or [0.0] * 12
+    extras.update(await vacaciones_extras(session, scenario, sin_villas))
     hon = await _honorarios_del_pl(session, scenario.id)
     if hon is not None:
         extras["honorarios_pct"] = hon
@@ -289,7 +330,7 @@ async def cargar_criterios(session, scenario) -> tuple[dict, list[dict]]:
     return c, avisos
 
 
-async def series_pl(session, scn) -> tuple[list[float], list[float], list[float], list[float]]:
+async def series_pl(session, scn, sin_villas: bool = False) -> tuple[list[float], list[float], list[float], list[float]]:
     """(revenue, costos operativos, A&B, capex) por mes de un escenario.
 
     Es la MISMA lectura para los dos métodos: `costos` es la base devengada
@@ -298,11 +339,10 @@ async def series_pl(session, scn) -> tuple[list[float], list[float], list[float]
     gastos below-GOP. Antes el flujo directo armaba su propia base sumando líneas
     sueltas y dejaba afuera todo el bloque non-op.
     """
-    from app.engine import recalculate as recalc
     rev, cost, fb, capex = [0.0] * 12, [0.0] * 12, [0.0] * 12, [0.0] * 12
-    for m in range(1, 13):
+    for m, lineas in await lineas_del_ano(session, scn, sin_villas):
         i = m - 1
-        for ln in await recalc.compute_pl_month(session, scn, m):
+        for ln in lineas:
             code, amt = (ln.line_code or ""), float(ln.amount_usd or 0)
             if code == "TOTAL_REVENUES":
                 rev[i] = amt
@@ -315,18 +355,18 @@ async def series_pl(session, scn) -> tuple[list[float], list[float], list[float]
     return rev, cost, fb, capex
 
 
-async def payroll_series(session, scenario) -> list[float]:
+async def payroll_series(session, scenario, sin_villas: bool = False) -> list[float]:
     """Planilla total (USD) por mes. Solo se usa para SACARLA de la base de A/P e
     IVA cuando la planilla NO es tercerizada (`payroll_outsourced=False`)."""
     from app.engine import recalculate as recalc
     out = []
     for m in range(1, 13):
         d = await recalc.payroll_by_dept(session, scenario.id, m)
-        out.append(float(sum(d.values())))
+        out.append(float(sum(v for k, v in d.items() if not (sin_villas and es_de_villas(k)))))
     return out
 
 
-async def ventana_wc(session, scenario) -> tuple[dict, dict]:
+async def ventana_wc(session, scenario, sin_villas: bool = False) -> tuple[dict, dict]:
     """Ventana de años vecinos para el modelo de timing — LA MISMA para los dos.
 
     Devuelve (ventana, integrado). La matriz de cobro alcanza 4 meses antes y 1
@@ -338,15 +378,22 @@ async def ventana_wc(session, scenario) -> tuple[dict, dict]:
     nxt = await escenario_vecino(session, scenario, +1)
     if prev is None and nxt is None:
         return {}, {"prior": None, "next": None}
-    pr = await series_pl(session, prev) if prev is not None else (None, None, None, None)
-    nx = await series_pl(session, nxt) if nxt is not None else (None, None, None, None)
+    async def serie(vec):
+        if vec is None:
+            return (None, None, None, None)
+        if sin_villas and not await se_abre_por_unidad(session, vec):
+            return tuple(con_la_proporcion(*x) for x in zip(
+                await series_pl(session, vec), await series_pl(session, scenario),
+                await series_pl(session, scenario, True)))
+        return await series_pl(session, vec, sin_villas)
+    pr, nx = await serie(prev), await serie(nxt)
     ventana = {"prior_rev": pr[0], "prior_costs": pr[1], "prior_fb": pr[2],
                "next_rev": nx[0], "next_costs": nx[1], "next_fb": nx[2],
-               "prior_payroll": await payroll_series(session, prev) if prev is not None else None,
-               "next_payroll": await payroll_series(session, nxt) if nxt is not None else None,
+               "prior_payroll": await payroll_series(session, prev, sin_villas) if prev is not None else None,
+               "next_payroll": await payroll_series(session, nxt, sin_villas) if nxt is not None else None,
                # aguinaldo de cada vecino, de SU planilla (pago dic = dic ant. → nov)
-               "prior_agu": await _aguinaldo_de_planilla(session, prev) if prev is not None else None,
-               "next_agu": await _aguinaldo_de_planilla(session, nxt) if nxt is not None else None}
+               "prior_agu": await _aguinaldo_de_planilla(session, prev, sin_villas) if prev is not None else None,
+               "next_agu": await _aguinaldo_de_planilla(session, nxt, sin_villas) if nxt is not None else None}
     integrado = {
         "prior": {"id": prev.id, "year": prev.year, "type": prev.type,
                   "version": prev.version} if prev else None,

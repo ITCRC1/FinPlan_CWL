@@ -68,3 +68,40 @@ def test_el_impuesto_de_la_unidad_no_lleva_piso_de_cero():
     """Con piso por unidad, Hotel (en pérdida) + Villas pagaría más que la empresa."""
     from app.api import pl_api
     assert "subido or bool(unidad)" in inspect.getsource(pl_api.get_pl_monthly)
+
+
+# ── El cash flow con o sin Villas (owner, 2026-12-15) ────────────────────────────
+
+def test_el_vecino_que_no_se_abre_pierde_la_misma_proporcion():
+    """Budget 2028 es importado: no dice qué es de Villas. Si se dejara entero, los
+    depósitos de fin de 2027 traerían los de sus huéspedes en el flujo sin ellas."""
+    from app.api._cashflow_criterios import con_la_proporcion
+    con, sin = [100.0] * 6 + [0.0] * 6, [80.0] * 6 + [0.0] * 6
+    assert con_la_proporcion([200.0] * 12, con, sin) == [160.0] * 6 + [200.0] * 6
+    assert con_la_proporcion(None, con, sin) is None
+
+
+def _flujo(**k):
+    from app.engine.cashflow_budget import compute_cashflow_budget
+    mes = {"TOTAL_REVENUES": 100.0, "TOTAL_OPEXP": 30.0, "TOTAL_OVERHEAD": 20.0, "TOTAL_NON_OP": 5.0}
+    cf = compute_cashflow_budget({m: dict(mes) for m in range(1, 13)}, {}, 0.0, **k)
+    return {r["key"]: r["full_year"] for r in cf["rows"]}
+
+
+def test_lo_cobrado_a_villas_entra_a_la_caja_y_en_cero_no_agrega_renglon():
+    antes = _flujo()
+    assert "VILLAS_CHARGE" not in antes
+    assert "VILLAS_CHARGE" not in _flujo(cobrado_a_villas=[0.0] * 12)
+    con = _flujo(cobrado_a_villas=[7.0] * 12)
+    assert con["VILLAS_CHARGE"] == 84.0
+    assert con["OPEX"] == antes["OPEX"], "el proveedor se paga completo"
+    assert con["ENDING_CASH"] == antes["ENDING_CASH"] + 84.0
+
+
+def test_el_flujo_sin_villas_no_se_puede_guardar():
+    """Se vería como el flujo de la versión, y guardarlo se lo escribiría encima."""
+    from pathlib import Path
+    from app.api import pl_api
+    assert 'r["editable"] = False' in inspect.getsource(pl_api._cashflow_budget_payload)
+    pag = (Path(__file__).parents[2] / "frontend/app/reports/cashflow-budget/page.tsx").read_text(encoding="utf-8")
+    assert "if (!scnId || sinVillas || data?.sin_villas) return;" in pag

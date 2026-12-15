@@ -3878,6 +3878,8 @@ export interface OpeningAnchor {
 export interface CashFlowBudget {
   scenario_id: string; year: number; opening_cash: number; rows: CashFlowBudgetRow[];
   opening_anchor?: OpeningAnchor | null;
+  /** El mismo flujo corrido sin las Villas (solo lectura) y cuánto de la caja inicial es de ellas. */
+  sin_villas?: boolean; caja_de_villas?: number;
   criterios_de?: { scenario_id: string; label: string } | null;
   calibration?: Record<string, CashFlowCalib>; wc_model?: WcModel;
   wc_integrated?: { prior?: { id: string; year: number; label: string } | null; next?: { id: string; year: number; label: string } | null } | null;
@@ -3894,8 +3896,8 @@ export interface CashFlowBudget {
     honorarios?: { pct_fee: number[]; pct_roy: number[]; minimo: number[]; fee: number[]; roy: number[]; revenue: number[]; proc?: number[] };
   } | null;
 }
-export async function getCashflowBudget(scenarioId: string): Promise<CashFlowBudget> {
-  return api.get<CashFlowBudget>(`/scenarios/${scenarioId}/cashflow-budget/`);
+export async function getCashflowBudget(scenarioId: string, sinVillas = false): Promise<CashFlowBudget> {
+  return api.get<CashFlowBudget>(`/scenarios/${scenarioId}/cashflow-budget/${sinVillas ? "?sin_villas=true" : ""}`);
 }
 export async function copyCashflowFromVersion(scenarioId: string, versionId: string, months: number[] = [1, 2, 3, 4, 5]): Promise<CashFlowBudget> {
   return api.post<CashFlowBudget>(`/scenarios/${scenarioId}/cashflow-budget/copy-from-version/?version_id=${encodeURIComponent(versionId)}&months=${months.join(",")}`, {});

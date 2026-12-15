@@ -11,6 +11,7 @@ import {
 } from "@/lib/api";
 import { useEscenarioDe } from "@/lib/escenarioPreferido";
 import { HOTEL_ID } from "@/lib/hotel";
+import { useUnidad } from "@/lib/unidad";
 import { bajarCuadros, type FilaCuadro } from "@/lib/exportCuadro";
 import IrA from "@/components/IrA";
 import CashflowCalculo, { CALC_KEYS, CALC_TAB_LIST, TAB_OF, BLOCK_OF, TXT as CALC_TXT, type CalcTab } from "@/components/CashflowCalculo";
@@ -35,9 +36,20 @@ type DMode = "manual" | "pct_sales" | "days" | "lead_lag";
 type Driver = { mode: DMode; pct: number | null; lag: number };
 const DAYS_BASE: Record<string, ["sales" | "costs", number]> = { WC_AR: ["sales", -1], WC_AP: ["costs", 1] };
 
+const resumenDe = (r: CashFlowBudget) => ({
+  id: r.scenario_id, opening: r.opening_cash,
+  cierre: r.rows.find(x => x.key === "ENDING_CASH")?.values ?? Array(12).fill(0),
+});
+
 export default function CashflowBudgetPage() {
   const tc = useTranslations("common");
   const t = useTranslations("cashflow");
+  const tu = useTranslations("unidad");
+  // Con o sin las Villas: es el MISMO cash flow. Sin ellas es solo lectura —guardar
+  // escribiría el flujo recortado encima del presupuesto de la versión—.
+  const sinVillas = useUnidad()[0] === "hotel";
+  // La caja final con Villas, para compararla al lado de la que no las trae.
+  const [conVillas, setConVillas] = useState<{ id: string; cierre: number[]; opening: number } | null>(null);
   // El motor NOMBRA y la pantalla traduce: `app/engine/` no puede enterarse del
   // idioma, asi que manda `label_key` (rotulos fijos) y `label_key`+`label_params`
   // (componentes del drill-down). Sin clave se usa el `label` tal cual, que es el
@@ -114,6 +126,7 @@ export default function CashflowBudgetPage() {
 
   const ingest = useCallback((res: CashFlowBudget) => {
     setData(res);
+    if (!res.sin_villas) setConVillas(resumenDe(res));
     const ins: Record<string, number[]> = {}, drv: Record<string, Driver> = {};
     res.rows.filter(r => r.editable).forEach(r => {
       ins[r.key] = [...r.values];
@@ -139,13 +152,25 @@ export default function CashflowBudgetPage() {
   const ultimoPedido = useRef("");
   const load = useCallback(async (id: string) => {
     if (!id) return;
-    ultimoPedido.current = id;
+    const pedido = `${id}|${sinVillas}`;
+    ultimoPedido.current = pedido;
     setLoading(true); setError(null); setMsg(null);
-    try { const res = await getCashflowBudget(id); if (ultimoPedido.current === id) ingest(res); }
-    catch (e) { if (ultimoPedido.current === id) setError(e instanceof Error ? e.message : "Error"); }
-    finally { if (ultimoPedido.current === id) setLoading(false); }
-  }, [ingest]);
+    try { const res = await getCashflowBudget(id, sinVillas); if (ultimoPedido.current === pedido) ingest(res); }
+    // Sin vaciarla, la pantalla seguiría mostrando el flujo anterior bajo el otro botón.
+    catch (e) { if (ultimoPedido.current === pedido) {
+      setData(null);
+      const err = e as Error & { detail?: unknown };
+      setError(typeof err.detail === "string" ? err.detail : err.message || "Error");
+    } }
+    finally { if (ultimoPedido.current === pedido) setLoading(false); }
+  }, [ingest, sinVillas]);
   useEffect(() => { if (scnId) load(scnId); }, [scnId, load]);
+  useEffect(() => {
+    if (!sinVillas || !scnId || conVillas?.id === scnId) return;
+    let vivo = true;
+    getCashflowBudget(scnId).then(r => { if (vivo) setConVillas(resumenDe(r)); }).catch(() => {});
+    return () => { vivo = false; };
+  }, [sinVillas, scnId, conVillas?.id]);
   useEffect(() => {
     setRecalc(null);
     if (!scnId) return;
@@ -217,7 +242,8 @@ export default function CashflowBudgetPage() {
     const sumKeys = (keys: string[]) => { const a = z(); keys.forEach(k => resolveInput(k).forEach((v, i) => a[i] += v || 0)); return a; };
     const ovr = (key: string, arr: number[]) => { const o = overrides[key]; return o ? arr.map((v, i) => o[String(i + 1)] !== undefined ? o[String(i + 1)] : v) : arr; };  // override pisa la línea auto
     const rev = ovr("REVENUE", meta.auto["REVENUE"] ?? z()), op = ovr("OPEX", meta.auto["OPEX"] ?? z()), ov = ovr("OVERHEAD", meta.auto["OVERHEAD"] ?? z()), na = ovr("NONALLOC", meta.auto["NONALLOC"] ?? z());
-    const totalExp = z().map((_, i) => op[i] + ov[i] + na[i]);
+    const aVillas = meta.auto["VILLAS_CHARGE"] ?? z();   // solo sin Villas, y si el tablero les cobra algo
+    const totalExp = z().map((_, i) => op[i] + ov[i] + na[i] + aVillas[i]);
     const noi = z().map((_, i) => rev[i] + totalExp[i]);
     const capex = sumKeys(meta.capex), wc = sumKeys(meta.wc), other = sumKeys(meta.other);
     // CapEx/Projects es SALIDA de caja → se RESTA (gasto positivo rebaja el efectivo).
@@ -289,9 +315,10 @@ export default function CashflowBudgetPage() {
     const val = (k: string, sign = 1) => { const r = rows.find(x => x.key === k); return (r ? valuesFor(r)[mi] : 0) * sign; };
     const lbl = (k: string) => { const r = rows.find(x => x.key === k); return r ? rotuloFila(r) : k; };
     const keys = (ks: string[], sign = 1) => ks.map(k => ({ label: lbl(k), amount: val(k, sign) }));
+    const aVillas = meta.auto["VILLAS_CHARGE"] ? ["VILLAS_CHARGE"] : [];
     switch (rowKey) {
-      case "TOTAL_EXPENSES": return keys(["OPEX", "OVERHEAD", "NONALLOC"]);
-      case "NET_OPERATING_INCOME": return keys(["REVENUE", "OPEX", "OVERHEAD", "NONALLOC"]);
+      case "TOTAL_EXPENSES": return keys(["OPEX", "OVERHEAD", "NONALLOC", ...aVillas]);
+      case "NET_OPERATING_INCOME": return keys(["REVENUE", "OPEX", "OVERHEAD", "NONALLOC", ...aVillas]);
       case "SUBTOTAL_CAPEX": return keys(meta.capex);
       case "SUBTOTAL_WC": return keys(meta.wc);
       case "NET_CHANGE": return [
@@ -409,7 +436,7 @@ export default function CashflowBudgetPage() {
   }
 
   async function save(recalc = false) {
-    if (!scnId) return;
+    if (!scnId || sinVillas || data?.sin_villas) return;
     setSaving(true); setMsg(null); setError(null);
     try {
       const inRows = Object.entries(inputs).map(([row_key, values]) => ({ row_key, values }));
@@ -462,7 +489,7 @@ export default function CashflowBudgetPage() {
   useEffect(() => { setAnchorSrc(anchorSources[0]?.id ?? ""); }, [anchorSources]);
 
   async function anchorBase() {
-    if (!scnId || !anchorSrc) return;
+    if (!scnId || !anchorSrc || sinVillas) return;
     setSaving(true); setMsg(null); setError(null);
     try {
       const res = await anchorOpeningCash(scnId, anchorSrc);
@@ -564,8 +591,8 @@ export default function CashflowBudgetPage() {
     }
     const scn = scenarios.find(s => s.id === scnId);
     try {
-      await bajarCuadros(`Cash_Flow_Budget_${data?.year ?? ""}`, [{
-        titulo: `Full Year Cash Flow Budget ${data?.year ?? ""}`,
+      await bajarCuadros(`Cash_Flow_Budget_${data?.year ?? ""}${sinVillas ? "_sin_Villas" : ""}`, [{
+        titulo: `Full Year Cash Flow Budget ${data?.year ?? ""}${sinVillas ? ` · ${tu("sinVillas")}` : ""}`,
         subtitulo: t("cfbExcelSubtitulo", { scn: scn ? scnLabel(scn) : "", modelo: wcEnabled ? t("modeloActivo") : t("modeloApagado") }),
         hoja: "Cash Flow Budget",
         columnas: [
@@ -585,7 +612,7 @@ export default function CashflowBudgetPage() {
       <IrA esc={scnId} />
       <div style={{ textAlign: "center", marginBottom: 6 }}>
         <h1 style={{ fontSize: 32, fontWeight: 800, margin: 0, letterSpacing: -0.5 }}>
-          <span style={{ color: "var(--text-primary)" }}>Full Year </span><span style={{ color: "var(--brand)" }}>Cash Flow Budget</span>
+          <span style={{ color: "var(--text-primary)" }}>Full Year </span><span style={{ color: "var(--brand)" }}>Cash Flow Budget</span>{sinVillas && <span style={{ color: GOLD }}> · {tu("sinVillas")}</span>}
         </h1>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 10, marginTop: 6 }}>
           <span style={{ height: 2, width: 60, background: "var(--border-medium)" }} />
@@ -596,8 +623,8 @@ export default function CashflowBudgetPage() {
 
       <div className="no-print" style={{ display: "flex", gap: 10, justifyContent: "center", alignItems: "flex-end", margin: "16px 0 18px", flexWrap: "wrap" }}>
         <div style={{ display: "flex", flexDirection: "column", gap: 4 }}><span style={{ fontSize: 10, fontWeight: 700, color: "var(--text-secondary)", textTransform: "uppercase" }}>{tc("scenario")}</span><select value={scnId} onChange={e => setScnId(e.target.value)} style={sel}>{scenarios.map(s => <option key={s.id} value={s.id} style={{ background: "var(--bg-input)" }}>{scnLabel(s)}</option>)}</select></div>
-        <div style={{ display: "flex", flexDirection: "column", gap: 4 }}><span style={{ fontSize: 10, fontWeight: 700, color: "var(--text-secondary)", textTransform: "uppercase" }}>{t("beginningCashEne")}</span><input className="mono" value={opening} onChange={e => setOpening(num(e.target.value))} style={{ ...sel, textAlign: "right", width: 130 }} /></div>
-        {anchorSources.length > 0 && (
+        <div style={{ display: "flex", flexDirection: "column", gap: 4 }}><span style={{ fontSize: 10, fontWeight: 700, color: "var(--text-secondary)", textTransform: "uppercase" }}>{t("beginningCashEne")}</span><input className="mono" value={sinVillas ? m0(opening) : opening} readOnly={sinVillas} onChange={e => setOpening(num(e.target.value))} style={{ ...sel, textAlign: "right", width: 130 }} /></div>
+        {!sinVillas && anchorSources.length > 0 && (
           <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
             <span style={{ fontSize: 10, fontWeight: 700, color: "var(--text-secondary)", textTransform: "uppercase" }}>{t("anchorTo")}</span>
             <div style={{ display: "flex", gap: 6 }}>
@@ -611,8 +638,8 @@ export default function CashflowBudgetPage() {
           </div>
         )}
         <Link href="/reports/cashflow-criteria" style={{ padding: "7px 14px", fontSize: 12, fontWeight: 700, borderRadius: 6, cursor: "pointer", background: wcEnabled ? "var(--brand)" : "var(--bg-input)", color: wcEnabled ? "#fff" : "var(--text-primary)", border: "1px solid var(--border-medium)", textDecoration: "none" }}>{t("criteriosBtn")} {wcEnabled ? t("modeloOn") : t("modeloOff")}</Link>
-        <button onClick={() => save(false)} disabled={saving || !scnId} style={{ padding: "7px 16px", fontSize: 12, fontWeight: 700, borderRadius: 6, cursor: saving ? "default" : "pointer", background: "var(--brand)", color: "#fff", border: "1px solid var(--brand)", opacity: saving ? 0.6 : 1 }}>{saving ? tc("saving") : `💾 ${tc("save")}`}</button>
-        <button onClick={() => save(true)} disabled={saving || !scnId} title={t("persistHint")} style={{ padding: "7px 14px", fontSize: 12, fontWeight: 700, borderRadius: 6, cursor: saving ? "default" : "pointer", background: "var(--bg-elevated)", color: "var(--brand)", border: "1px solid var(--brand)", opacity: saving ? 0.6 : 1 }}>{t("cfbRecalcularBtn")}</button>
+        {!sinVillas && <button onClick={() => save(false)} disabled={saving || !scnId} style={{ padding: "7px 16px", fontSize: 12, fontWeight: 700, borderRadius: 6, cursor: saving ? "default" : "pointer", background: "var(--brand)", color: "#fff", border: "1px solid var(--brand)", opacity: saving ? 0.6 : 1 }}>{saving ? tc("saving") : `💾 ${tc("save")}`}</button>}
+        {!sinVillas && <button onClick={() => save(true)} disabled={saving || !scnId} title={t("persistHint")} style={{ padding: "7px 14px", fontSize: 12, fontWeight: 700, borderRadius: 6, cursor: saving ? "default" : "pointer", background: "var(--bg-elevated)", color: "var(--brand)", border: "1px solid var(--brand)", opacity: saving ? 0.6 : 1 }}>{t("cfbRecalcularBtn")}</button>}
         {collapsible.size > 0 && <button onClick={toggleAll} title={t("collapseHint")} style={{ padding: "7px 14px", fontSize: 12, fontWeight: 700, borderRadius: 6, cursor: "pointer", background: "var(--bg-input)", color: "var(--text-primary)", border: "1px solid var(--border-medium)" }}>{allCollapsed ? t("cfbVerDetalle") : t("cfbSoloTotales")}</button>}
         <button onClick={() => window.print()} style={{ padding: "7px 14px", fontSize: 12, fontWeight: 700, borderRadius: 6, cursor: "pointer", background: "var(--bg-input)", color: "var(--text-primary)", border: "1px solid var(--border-medium)" }}>{tc("print")}</button>
         <button onClick={togglePanel} className="no-print"
@@ -623,11 +650,11 @@ export default function CashflowBudgetPage() {
         </button>
         <button onClick={bajarExcel} disabled={!rows.length} title={t("cfbExcelBtnTitle")}
           style={{ padding: "7px 14px", fontSize: 12, fontWeight: 700, borderRadius: 6, cursor: rows.length ? "pointer" : "default", background: "transparent", color: "var(--positive)", border: "1px solid var(--positive)", opacity: rows.length ? 1 : 0.5 }}>⬇ Excel</button>
-        <button onClick={bajarPaquete} disabled={!scnId || bajandoPaq} title={t("cfbPaqueteTitle")}
-          style={{ padding: "7px 14px", fontSize: 12, fontWeight: 700, borderRadius: 6, cursor: scnId && !bajandoPaq ? "pointer" : "default", background: "var(--positive)", color: "#fff", border: "1px solid var(--positive)", opacity: scnId && !bajandoPaq ? 1 : 0.6 }}>{bajandoPaq ? t("cfbPaqueteBajando") : "⬇ " + t("cfbPaqueteBtn")}</button>
+        {!sinVillas && <button onClick={bajarPaquete} disabled={!scnId || bajandoPaq} title={t("cfbPaqueteTitle")}
+          style={{ padding: "7px 14px", fontSize: 12, fontWeight: 700, borderRadius: 6, cursor: scnId && !bajandoPaq ? "pointer" : "default", background: "var(--positive)", color: "#fff", border: "1px solid var(--positive)", opacity: scnId && !bajandoPaq ? 1 : 0.6 }}>{bajandoPaq ? t("cfbPaqueteBajando") : "⬇ " + t("cfbPaqueteBtn")}</button>}
       </div>
 
-      {verPanel && versions.length > 0 && (
+      {verPanel && !sinVillas && versions.length > 0 && (
         <div className="no-print" style={{ display: "flex", gap: 8, justifyContent: "center", alignItems: "center", margin: "0 0 16px", flexWrap: "wrap" }}>
           <span style={{ fontSize: 11.5, fontWeight: 700, color: GOLD }}>{t("pullActuals")}</span>
           <select value={srcVersion} onChange={e => setSrcVersion(e.target.value)} style={{ ...sel, fontSize: 12, padding: "5px 8px" }}>
@@ -725,6 +752,28 @@ export default function CashflowBudgetPage() {
         </div>
       )}
       </>)}
+
+      {!loading && data?.sin_villas && conVillas?.id === data.scenario_id && comp.ENDING_CASH && (
+        <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 6, marginBottom: 14, fontSize: 12.5, color: "var(--text-secondary)" }}>
+          <table style={{ borderCollapse: "collapse" }}>
+            <thead><tr>{["", tu("conVillas"), tu("sinVillas"), tu("diferencia")].map((h, i) => <th key={i} style={th}>{h}</th>)}</tr></thead>
+            <tbody>
+              {([[tu("cierre"), conVillas.cierre[11], comp.ENDING_CASH[11], ""],
+                 [tu("masBaja"), Math.min(...conVillas.cierre), Math.min(...comp.ENDING_CASH), "mes"]] as [string, number, number, string][]).map(([que, con, sin, mes]) => (
+                <tr key={que} style={{ borderTop: "1px solid var(--border-subtle)" }}>
+                  <td style={{ padding: "6px 12px", fontWeight: 700, color: "var(--text-primary)" }}>{que}</td>
+                  <td className="mono" style={numC(con)}>{m0(con)}{mes && ` · ${MONTHS[conVillas.cierre.indexOf(con)]}`}</td>
+                  <td className="mono" style={numC(sin, true)}>{m0(sin)}{mes && ` · ${MONTHS[comp.ENDING_CASH.indexOf(sin)]}`}</td>
+                  <td className="mono" style={numC(con - sin)}>{m0(con - sin)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {Math.abs(data.caja_de_villas ?? 0) > 0.005 && (
+            <span>{tu("cajaInicial", { sin: m0(opening), con: m0(conVillas.opening), villas: m0(data.caja_de_villas ?? 0) })}</span>
+          )}
+        </div>
+      )}
 
       {msg &&<div style={{ color: "var(--positive)", fontSize: 13, marginBottom: 8, textAlign: "center" }}>{msg}</div>}
       {error && <div style={{ color: "var(--negative)", fontSize: 13, marginBottom: 8, textAlign: "center" }}>{error}</div>}
@@ -868,15 +917,17 @@ export default function CashflowBudgetPage() {
                           </td>
                         );
                       }
-                      const isPlLine = r.kind === "auto" && PL_BREAKDOWN_LINES[r.key] !== undefined;  // Revenue/OpEx/Overhead/NonAlloc
+                      // Los desgloses salen del consolidado: sin Villas explicarían otra cifra.
+                      const isPlLine = !sinVillas && r.kind === "auto" && PL_BREAKDOWN_LINES[r.key] !== undefined;  // Revenue/OpEx/Overhead/NonAlloc
                       const isComp = COMP_KEYS.has(r.key);                                              // subtotales/totales
-                      const auditable = isModelRow || isPlLine || isComp;
+                      const conDesglose = isModelRow && !sinVillas;
+                      const auditable = conDesglose || isPlLine || isComp;
                       const onAudit = isPlLine ? () => openPlBreakdown(r.key, rotuloFila(r), mi)
-                        : isModelRow ? () => openBreakdown(r.key, rotuloFila(r), mi)
+                        : conDesglose ? () => openBreakdown(r.key, rotuloFila(r), mi)
                         : isComp ? () => openCompBreakdown(r.key, rotuloFila(r), mi) : undefined;
                       return (
                         <td key={mi} className="mono"
-                          onClick={isModelRow ? () => openBreakdown(r.key, rotuloFila(r), mi) : undefined}
+                          onClick={conDesglose ? () => openBreakdown(r.key, rotuloFila(r), mi) : undefined}
                           onDoubleClick={onAudit}
                           title={auditable ? t("auditTitle") : undefined}
                           style={{ ...numC(v, labelBold || strong), fontStyle: isComputed ? "italic" : "normal", color: strong ? (v < 0 ? "#ffb3b3" : "#fff") : isComputed ? (v < 0 ? "var(--negative)" : "var(--text-secondary)") : numC(v, labelBold || strong).color, ...(strong ? { fontWeight: 800, textShadow: "0 1px 1px rgba(0,0,0,0.35)" } : {}), cursor: auditable ? "pointer" : "default", ...(auditable ? { textDecoration: "underline dotted var(--border-medium)", textUnderlineOffset: 3 } : {}) }}>{m0(v)}</td>

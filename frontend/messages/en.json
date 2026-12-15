@@ -5785,6 +5785,13 @@
     "planHorasTotal": "Hotel total · planned hours"
   },
   "unidad": {
+    "conVillas": "With Villas",
+    "sinVillas": "Without Villas",
+    "notaSinVillas": "The same cash flow as if the Villas did not exist: without their revenue, staff, OPEX or guest deposits. Read only; edit it with Villas.",
+    "cajaInicial": "Opening cash without Villas: {sin} = {con} less {villas} of Villas guest deposits collected the prior year.",
+    "cierre": "Ending cash",
+    "masBaja": "Lowest cash",
+    "diferencia": "Added by Villas",
     "titulo": "Unit",
     "consolidado": "Consolidated",
     "hotel": "Hotel",
