@@ -58,6 +58,7 @@ from app.models.cafeteria_allocation_config import CafeteriaAllocationConfig
 from app.models.laundry_allocation_config import LaundryAllocationConfig
 from app.models.salary_allocation_config import SalaryAllocationConfig
 from app.models.rooms_allocation_config import RoomsAllocationConfig
+from app.models.villas_allocation_config import VillasAllocationConfig
 from app.models.laundry_params import LaundryParams
 from app.models.allocation_entry import AllocationEntry
 from app.models.benefit_allocation_config import BenefitAllocationConfig
@@ -235,7 +236,9 @@ COPY_DATASETS: dict[str, list] = {
     # Rooms y la apertura por set aparece vacía sin decir por qué.
     "allocations": [CafeteriaAllocationConfig, LaundryAllocationConfig,
                     SalaryAllocationConfig, RoomsAllocationConfig, LaundryParams,
-                    AllocationEntry, BenefitAllocationConfig],
+                    AllocationEntry, BenefitAllocationConfig,
+                    # El tablero de lo que Villas le paga al Hotel.
+                    VillasAllocationConfig],
     # CashFlowDirectoConfig incluido: es modelo de planning. Sin el, una copia
     # perderia la configuracion del metodo directo y el cash flow saldria distinto.
     "cashflow": [CashFlowParams, CashFlowWCParams, CashFlowBudgetDriver,

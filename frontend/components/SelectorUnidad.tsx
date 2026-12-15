@@ -7,6 +7,7 @@
  * todas». En las demás, si hay una unidad elegida, se avisa que esa pantalla muestra
  * el consolidado: es la confusión que más cara sale.
  */
+import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
 
@@ -20,7 +21,8 @@ const OBEDECEN = [
 ];
 
 /** Pantallas donde hablar de unidades no viene al caso. */
-const CALLADAS = ["/login", "/invitacion", "/scenarios", "/admin", "/board", "/notes", "/libros"];
+const CALLADAS = ["/login", "/invitacion", "/scenarios", "/admin", "/board", "/notes", "/libros",
+                  "/allocations/villas"];
 
 export default function SelectorUnidad() {
   const t = useTranslations("unidad");
@@ -65,7 +67,10 @@ export default function SelectorUnidad() {
       </div>
       {unidad && (
         <span style={{ fontSize: 12, color: "var(--text-secondary)", flex: 1, minWidth: 260 }}>
-          {t(unidad === "villas" ? "notaVillas" : "notaHotel")}
+          {t(unidad === "villas" ? "notaVillas" : "notaHotel")}{" "}
+          <Link href="/allocations/villas" className="no-print" style={{ color: "var(--brand)", whiteSpace: "nowrap" }}>
+            {t("verTablero")} ›
+          </Link>
         </span>
       )}
     </div>

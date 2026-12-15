@@ -430,6 +430,40 @@ export async function getUnidad(scenarioId: string, unidad: string) {
   return api.get<DetalleUnidad>(`/unidades/${scenarioId}/${unidad}/`);
 }
 
+/** Tablero de servicios compartidos que Villas le paga al Hotel. */
+export type BaseReparto = "OCC" | "AVAIL" | "PCT" | "MONTO" | "MARGEN";
+export interface CuentaReparto {
+  /** "subdepartamento|cuenta" */
+  clave: string; dept_code: string; dept_name: string; account_code: string; account_name: string;
+  aplica: boolean; meses: number[];
+}
+export interface FilaRepartoVillas {
+  concepto: string; bajo_gop: boolean; tiene_pote: boolean;
+  base: BaseReparto; base_propuesta: BaseReparto;
+  pct: number; monto_anual: number; active: boolean;
+  bruto: number[];
+  /** De qué cuentas está hecha la línea. Vacío en las que no se abren (seguro). */
+  cuentas: CuentaReparto[];
+  /** Solo comida, tours y transporte, por mes: [ingreso, utilidad] del departamento y
+   *  el ingreso de Villas. */
+  margen: { todo: [number, number][]; villas: number[] } | null;
+}
+export interface TableroVillas {
+  pct_noches: { OCC: number[]; AVAIL: number[] };
+  gop_consolidado: number; gop_villas_antes: number;
+  filas: FilaRepartoVillas[];
+}
+export async function getVillasAllocation(scenarioId: string) {
+  return api.get<TableroVillas>(`/villas-allocation/${scenarioId}/`);
+}
+export async function saveVillasAllocation(scenarioId: string, filas: FilaRepartoVillas[]) {
+  return api.put<TableroVillas>(`/villas-allocation/${scenarioId}/`, filas.map(
+    ({ concepto, base, pct, monto_anual, active, cuentas }) => ({
+      concepto, base, pct, monto_anual, active,
+      excluidas: cuentas.filter(c => !c.aplica).map(c => c.clave),
+    })));
+}
+
 export async function getScenarios(
   hotelId: string,
   // ⚠️ Los espejos del Pre-Cierre NO salen por defecto. Un espejo es un ACTUAL

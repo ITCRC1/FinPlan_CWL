@@ -18,16 +18,15 @@ siendo una el residuo de la otra no hay nada que cuadrar ni plata que se pierda.
   · **Ingreso**: lo que el hotel deja de vender si sus categorías tienen 0 noches.
     Sale del MISMO motor corrido con y sin ellas, así que trae también lo que
     consumen sus huéspedes: comida, bebida, tours, traslado, sustainability.
-  · **Costo de ventas con driver**: la parte que sigue a ese ingreso, a esos
-    huéspedes o a esas noches. Un costo MANUAL no dice de quién es: es del Hotel.
-  · **Planilla y OPEX**: los de su departamento (0115), con lo que ese departamento
-    recibió por reparto (comida de su personal, lavandería).
+  · **Costo de ventas, planilla y OPEX**: los de su departamento (0115), con lo que
+    ese departamento recibió por reparto (comida de su personal, lavandería).
   · **Management fee y reserva de capital**: el mismo % sobre su ingreso. El mínimo
     del fee es del Hotel.
-  · **Renta, seguro, intereses, depreciación y overhead**: del Hotel.
-
-⚠️ O sea que Villas es una CONTRIBUCIÓN: no carga cocina, administración,
-mantenimiento ni energía. La pantalla lo dice.
+  · **Renta, intereses, depreciación y overhead**: del Hotel.
+  · **Lo demás que usa del Hotel** —comida, tours, transporte, servicios compartidos,
+    seguro—: lo que diga el tablero (`engine/reparto_villas.py`), que nace apagado.
+    Pasa en líneas totales después de un GOP «antes» y no toca lo de arriba. Apagado,
+    Villas es una CONTRIBUCIÓN: su ingreso entero menos lo suyo.
 
 ## El impuesto
 
@@ -43,10 +42,11 @@ from decimal import Decimal, ROUND_HALF_UP
 from sqlalchemy import select
 
 from app.engine import pl_engine
-from app.engine.cost_calculator import calculate_cost_amount
+from app.engine import reparto_villas as RV
 from app.models.cost_entry import CostEntry
 from app.models.department_catalog import DepartmentCatalog
 from app.models.room_type_config import RoomTypeConfig, aplica_en
+from app.models.villas_allocation_config import VillasAllocationConfig
 
 ZERO = Decimal("0")
 HOTEL = "hotel"
@@ -56,10 +56,6 @@ UNIDADES = (HOTEL, VILLAS)
 #: Los sets de producto que forman la unidad Villas. Residencias (0116) todavía no
 #: opera; el día que abra se decide si es parte de esta o una tercera.
 DEPTOS_VILLAS = frozenset({"0115"})
-
-#: Drivers que siguen al huésped o a su ingreso. KILOS y FTE no: lo que se mueve con
-#: la gente del hotel le llega a Villas por reparto, no por acá.
-_DRIVERS_DEL_HUESPED = {"REVENUE_LINE", "OCC_ROOMS", "GUESTS", "AVAIL_ROOMS"}
 
 LINEAS = ("rooms", "food", "beverage", "activities", "transport", "sustainability",
           "spa", "wellness", "retail", "fnb_misc", "innoceana", "laundry",
@@ -109,49 +105,79 @@ def ingreso_de_villas(todo, sin) -> dict[str, Decimal]:
             for c in LINEAS}
 
 
-def costo_de_villas(e: CostEntry, month: int, todo, sin) -> Decimal:
-    """La parte de Villas en un costo de ventas.
-
-    Se prorratea lo GUARDADO, no se recalcula: si el costo quedó de un recálculo
-    anterior, las dos unidades tienen que seguir sumando lo que muestra el P&L.
-    """
-    monto = e.get_month(month) or ZERO
-    if not monto or e.calc_mode != "DRIVER" or (e.driver_type or "").upper() not in _DRIVERS_DEL_HUESPED:
-        return ZERO
-
-    def calc(r):
-        return calculate_cost_amount(e, month, r, rooms_occupied=r.rooms_occupied,
-                                     guests=r.guests, rooms_available=r.rooms_available)
-    con = calc(todo)
-    if not con:
-        return ZERO
-    return (monto * (con - calc(sin)) / con).quantize(Decimal("0.0001"), ROUND_HALF_UP)
+async def reglas_de_reparto(session, scenario_id: str):
+    return RV.reglas((await session.execute(select(VillasAllocationConfig).where(
+        VillasAllocationConfig.scenario_id == scenario_id))).scalars().all())
 
 
-async def pl_del_ano(session, scenario, unidad: str) -> list[dict]:
-    """Los doce meses de una unidad: [{month, lines, kpis}], misma forma que el P&L."""
+def bruto(lineas, concepto: RV.Concepto) -> Decimal:
+    """El pote del mes: lo que el consolidado muestra en esas líneas."""
+    return sum((pl_engine.get_line(lineas, c) for c in concepto.lineas), ZERO)
+
+
+def ingreso_y_utilidad(lineas, concepto: RV.Concepto) -> tuple[Decimal, Decimal]:
+    """Lo que el departamento vendió y lo que le quedó en el mes."""
+    return (sum((pl_engine.get_line(lineas, c) or ZERO for c in concepto.ingreso), ZERO),
+            pl_engine.get_line(lineas, concepto.utilidad) or ZERO)
+
+
+def clave_de_cuenta(dept: str, cuenta: str) -> str:
+    return f"{dept}|{cuenta}"
+
+
+async def cuentas_por_concepto(session, scenario) -> dict[str, dict[str, list[Decimal]]]:
+    """{concepto: {"0182|6000": [doce montos]}} — de qué está hecha cada línea.
+
+    Son las MISMAS filas y el mismo mapeo que arman el P&L, pero con el departamento
+    de origen y no el padre: Seguridad y Contabilidad caen las dos en Administración,
+    y lo que se quiere es poder sacar una y dejar la otra."""
     from app.engine import recalculate as R
-    from app.engine import kpis as kpis_engine
+    de_linea = {ln: c.codigo for c in RV.CONCEPTOS for ln in c.lineas}
+    deptos = frozenset((await session.execute(
+        select(DepartmentCatalog.dept_code))).scalars().all())
+    resolver = pl_engine.construir_resolvedor(await R.load_active_account_mappings(session))
+    out: dict[str, dict[str, list[Decimal]]] = {}
+    for m in range(1, 13):
+        for f in await R.checkbook_account_rows_for_month(
+                session, scenario.id, m, respetar=deptos):
+            regla, _ = resolver(pl_engine.consolidate_dept(f["dept_code"]), f["account_code"])
+            concepto = de_linea.get((regla or {}).get("report_line_code") or "")
+            if not concepto:
+                continue
+            serie = out.setdefault(concepto, {}).setdefault(
+                clave_de_cuenta(f["dept_code"], f["account_code"]), [ZERO] * 12)
+            signo = -1 if regla.get("rollup_operator") == "SUBTRACT" else 1
+            serie[m - 1] += signo * (f["amount"] or ZERO)
+    return out
+
+
+async def _partes(session, scenario):
+    """(todo, sin, consolidado, villas, repartido) de los doce meses.
+
+    `repartido[m]` = (operados, servicios, seguro) que Villas le paga al Hotel."""
+    from app.engine import recalculate as R
 
     todo, sin = await ingresos(session, scenario)
     consolidado = {m: await R.compute_pl_month(session, scenario, m, todo)
                    for m in range(1, 13)}
     mapeos = await R.load_active_account_mappings(session)
     reporte = await R.load_report_line_config(session)
-    costos = (await session.execute(select(CostEntry).where(
-        CostEntry.scenario_id == scenario.id))).scalars().all()
+
+    reglas = await reglas_de_reparto(session, scenario.id)
+    repartido: dict[int, tuple[Decimal, Decimal, Decimal]] = {}
+    # Abrir por cuenta cuesta otra vuelta a la base: solo si alguien sacó alguna.
+    cuentas = (await cuentas_por_concepto(session, scenario)
+               if any(r.activo and r.excluidas for r in reglas) else {})
+
+    def pote(r: RV.Regla, m: int) -> Decimal:
+        abiertas = cuentas.get(r.concepto.codigo, {})
+        return bruto(consolidado[m], r.concepto) - sum(
+            (abiertas[k][m - 1] for k in r.excluidas if k in abiertas), ZERO)
 
     villas: dict[int, list] = {}
     for m in range(1, 13):
         filas = await R.checkbook_account_rows_for_month(
             session, scenario.id, m, solo=DEPTOS_VILLAS)
-        for e in costos:
-            if (e.dept_code or "").strip() in DEPTOS_VILLAS:
-                continue                       # ya vino entero arriba
-            monto = costo_de_villas(e, m, todo[m], sin[m])
-            if monto:
-                filas.append({"account_code": e.account_code, "amount": monto,
-                              "dept_code": pl_engine.consolidate_dept(e.dept_code)})
         man = await R.manual_for(session, scenario.id, m)
         propio = pl_engine.ManualInputs(
             mgmt_fee_pct_3=man.mgmt_fee_pct_3, mgmt_fee_pct_5=man.mgmt_fee_pct_5,
@@ -159,6 +185,16 @@ async def pl_del_ano(session, scenario, unidad: str) -> list[dict]:
         lineas = pl_engine.calculate_budget_pl_from_mapping(
             filas, mapeos, reporte, revenue_by_line=ingreso_de_villas(todo[m], sin[m]),
             manual=propio, income_tax=ZERO)
+        cargos = [ZERO, ZERO, ZERO]
+        for r in reglas:
+            c = r.concepto
+            if c.por_margen:
+                cargos[0] += RV.cargo_por_margen(
+                    r, *ingreso_y_utilidad(consolidado[m], c), ingreso_y_utilidad(lineas, c)[0])
+            else:
+                cargos[2 if c.bajo_gop else 1] += RV.cargo(r, pote(r, m), todo[m], sin[m])
+        repartido[m] = tuple(cargos)
+        RV.aplicar(lineas, *repartido[m])
         renta = pl_engine.get_line(consolidado[m], "INCOME_TAXES")
         ebt = pl_engine.get_line(consolidado[m], "EBT")
         if renta and ebt:
@@ -168,6 +204,15 @@ async def pl_del_ano(session, scenario, unidad: str) -> list[dict]:
                            .quantize(Decimal("0.0001"), ROUND_HALF_UP))
         villas[m] = pl_engine.canonicalize_pl_lines(pl_engine.add_pl_aliases(lineas))
 
+    return todo, sin, consolidado, villas, repartido
+
+
+async def pl_del_ano(session, scenario, unidad: str) -> list[dict]:
+    """Los doce meses de una unidad: [{month, lines, kpis}], misma forma que el P&L."""
+    from app.engine import kpis as kpis_engine
+
+    todo, sin, consolidado, villas, repartido = await _partes(session, scenario)
+    signo = 1 if unidad == VILLAS else -1
     meses = []
     for m in range(1, 13):
         de_villas = {ln.line_code: ln.amount_usd for ln in villas[m]}
@@ -178,6 +223,7 @@ async def pl_del_ano(session, scenario, unidad: str) -> list[dict]:
             lineas = [replace(ln, amount_usd=(ln.amount_usd or ZERO)
                               - de_villas.get(ln.line_code, ZERO))
                       for ln in consolidado[m]]
+        lineas = RV.con_lineas(lineas, *(signo * x for x in repartido[m]))
         meses.append({"month": m, "lines": lineas, "kpis": kpis_engine.kpis_de_habitaciones(
             **noches(todo[m], sin[m], unidad),
             ingreso_total=float(pl_engine.get_line(lineas, "TOTAL_REVENUES")),
@@ -216,11 +262,9 @@ async def detalle(session, scenario, unidad: str) -> dict:
             CostEntry.scenario_id == scenario.id)
             .order_by(CostEntry.dept_code, CostEntry.account_code))).scalars():
         propio = (e.dept_code or "").strip() in DEPTOS_VILLAS
-        meses = []
-        for m in range(1, 13):
-            monto = e.get_month(m) or ZERO
-            v = monto if propio else costo_de_villas(e, m, todo[m], sin[m])
-            meses.append(float(monto - v if hotel else v))
+        if propio == hotel:
+            continue
+        meses = [float(e.get_month(m) or ZERO) for m in range(1, 13)]
         if any(abs(x) > 0.004 for x in meses):
             costos.append({"dept_code": e.dept_code, "dept_name": nombres.get(e.dept_code, ""),
                            "account_code": e.account_code, "account_name": e.account_name,
@@ -228,3 +272,38 @@ async def detalle(session, scenario, unidad: str) -> dict:
     return {"noches": [{k: float(x) for k, x in noches(todo[m], sin[m], unidad).items()}
                        for m in range(1, 13)],
             "ingreso": lineas, "costos": costos}
+
+
+async def tablero(session, scenario) -> dict:
+    """Todo lo que el tablero necesita para recalcular en pantalla mientras se edita:
+    el pote de cada concepto y los dos % de noches, mes a mes."""
+    todo, sin, consolidado, villas, repartido = await _partes(session, scenario)
+    reglas = await reglas_de_reparto(session, scenario.id)
+    cuentas = await cuentas_por_concepto(session, scenario)
+    MM = range(1, 13)
+    gop = lambda d, m: pl_engine.get_line(d[m], "TOTAL_GOP")
+    return {
+        "pct_noches": {b: [float(RV.porcentaje(b, todo[m], sin[m])) for m in MM]
+                       for b in (RV.OCC, RV.AVAIL)},
+        "gop_consolidado": float(sum((gop(consolidado, m) for m in MM), ZERO)),
+        #: El de ANTES del reparto: el guardado ya está restado en las líneas.
+        "gop_villas_antes": float(sum((gop(villas, m) + repartido[m][0] + repartido[m][1]
+                                        for m in MM), ZERO)),
+        "filas": [{
+            "concepto": r.concepto.codigo, "bajo_gop": r.concepto.bajo_gop,
+            "tiene_pote": bool(r.concepto.lineas),
+            "base": r.base, "base_propuesta": r.concepto.base,
+            "pct": float(r.pct), "monto_anual": float(r.monto_anual), "active": r.activo,
+            "bruto": [float(bruto(consolidado[m], r.concepto)) for m in MM],
+            # Los operados: [ingreso, utilidad] del hotel entero y el ingreso de Villas.
+            "margen": {
+                "todo": [[float(x) for x in ingreso_y_utilidad(consolidado[m], r.concepto)] for m in MM],
+                "villas": [float(ingreso_y_utilidad(villas[m], r.concepto)[0]) for m in MM],
+            } if r.concepto.por_margen else None,
+            "cuentas": [{
+                "clave": k, "dept_code": k.split("|")[0], "account_code": k.split("|")[1],
+                "aplica": k not in r.excluidas, "meses": [float(x) for x in meses],
+            } for k, meses in sorted(cuentas.get(r.concepto.codigo, {}).items())
+                if any(abs(x) > Decimal("0.004") for x in meses)],
+        } for r in reglas],
+    }

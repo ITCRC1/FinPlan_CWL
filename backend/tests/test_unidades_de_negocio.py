@@ -11,7 +11,6 @@ from types import SimpleNamespace
 from app.engine import recalculate as R
 from app.engine import unidades as U
 from app.engine.revenue_calculator import RevenueResult
-from app.models.cost_entry import CostEntry
 
 D = Decimal
 
@@ -25,40 +24,6 @@ def _mes(noches, huespedes, comida, disponibles=990):
 
 TODO = _mes(100, 200, "10000")
 SIN = _mes(90, 180, "9000", disponibles=900)      # el hotel sin Villas
-
-
-def _costo(modo, driver="", tasa="0", ene="0", linea=""):
-    e = CostEntry(dept_code="0120", account_code="5101", calc_mode=modo, driver_type=driver,
-                  driver_pct_or_rate=D(tasa), revenue_line_ref=linea)
-    e.set_month(1, D(ene))
-    return e
-
-
-def test_el_costo_de_comida_sigue_a_los_huespedes_de_villas():
-    e = _costo("DRIVER", "REVENUE_LINE", "0.30", "3000", "FOOD")
-    assert U.costo_de_villas(e, 1, TODO, SIN) == D("300")
-
-
-def test_el_costo_por_huesped_tambien():
-    assert U.costo_de_villas(_costo("DRIVER", "GUESTS", "5", "1000"), 1, TODO, SIN) == D("100")
-
-
-def test_se_prorratea_lo_guardado_y_no_lo_recalculado():
-    """Guardado 2.400 con un % que hoy daría 3.000: Villas lleva la décima parte de
-    lo que MUESTRA el P&L. Si se recalculara, las dos unidades no sumarían."""
-    e = _costo("DRIVER", "REVENUE_LINE", "0.30", "2400", "FOOD")
-    assert U.costo_de_villas(e, 1, TODO, SIN) == D("240")
-
-
-def test_un_costo_manual_o_por_personal_es_del_hotel():
-    assert U.costo_de_villas(_costo("MANUAL", ene="500"), 1, TODO, SIN) == 0
-    assert U.costo_de_villas(_costo("DRIVER", "FTE", "10", "500"), 1, TODO, SIN) == 0
-
-
-def test_mes_cerrado_no_divide_por_cero():
-    cero = _mes(0, 0, "0", disponibles=0)
-    e = _costo("DRIVER", "REVENUE_LINE", "0.30", "0", "FOOD")
-    assert U.costo_de_villas(e, 1, cero, cero) == 0
 
 
 def test_el_ingreso_de_villas_es_la_diferencia():

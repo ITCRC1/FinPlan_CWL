@@ -37,6 +37,7 @@ from app.models.cafeteria_allocation_config import CafeteriaAllocationConfig, RE
 from app.models.laundry_allocation_config import LaundryAllocationConfig
 from app.models.salary_allocation_config import SalaryAllocationConfig
 from app.models.rooms_allocation_config import RoomsAllocationConfig
+from app.models.villas_allocation_config import VillasAllocationConfig
 from app.models.dept_enablement import DeptEnablement, DIMENSIONES, SCOPE_KINDS
 from app.models.laundry_params import LaundryParams
 from app.models.allocation_entry import AllocationEntry

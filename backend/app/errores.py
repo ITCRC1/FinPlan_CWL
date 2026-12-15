@@ -68,6 +68,9 @@ MENSAJES: dict[str, dict[str, str]] = {
     "unidad.desconocida": {
         "es": "No existe la unidad «{unidad}». Las unidades son hotel y villas.",
         "en": "There is no unit “{unidad}”. The units are hotel and villas."},
+    "unidad.reparto_invalido": {
+        "es": "El tablero de Villas no acepta «{concepto}» con la base «{base}».",
+        "en": "The Villas allocation board does not accept “{concepto}” with the “{base}” basis."},
     "unidad.no_separable": {
         "es": "{version} no se puede separar en Hotel y Villas: sus números vienen de un archivo o de un ingreso digitado en un solo monto.",
         "en": "{version} cannot be split into Hotel and Villas: its numbers come from a file or from revenue typed in as a single amount."},

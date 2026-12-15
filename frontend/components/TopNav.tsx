@@ -121,6 +121,7 @@ export const NAV: NavGroup[] = [
       { key: "villasNetRate", href: "/revenue/net-rate?set=0115" },
       // El cierre del círculo: acá se ve lo que las villas CUESTAN, ya
       // consolidado dentro de la línea de Rooms.
+      { key: "villasAllocation", href: "/allocations/villas" },
       { key: "villasSets", href: "/master-data/room-sets" },
       { key: "villasReport", href: "/reports/rooms-sets" },
       { key: "payroll", header: true },
