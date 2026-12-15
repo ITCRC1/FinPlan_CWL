@@ -14,6 +14,7 @@ import { HOTEL_ID } from "@/lib/hotel";
 import { useUnidad } from "@/lib/unidad";
 import { bajarCuadros, type FilaCuadro } from "@/lib/exportCuadro";
 import IrA from "@/components/IrA";
+import ComparaVillas from "@/components/ComparaVillas";
 import CashflowCalculo, { CALC_KEYS, CALC_TAB_LIST, TAB_OF, BLOCK_OF, TXT as CALC_TXT, type CalcTab } from "@/components/CashflowCalculo";
 import { useLocale } from "next-intl";
 
@@ -37,7 +38,7 @@ type Driver = { mode: DMode; pct: number | null; lag: number };
 const DAYS_BASE: Record<string, ["sales" | "costs", number]> = { WC_AR: ["sales", -1], WC_AP: ["costs", 1] };
 
 const resumenDe = (r: CashFlowBudget) => ({
-  id: r.scenario_id, opening: r.opening_cash,
+  id: r.scenario_id,
   cierre: r.rows.find(x => x.key === "ENDING_CASH")?.values ?? Array(12).fill(0),
 });
 
@@ -49,7 +50,7 @@ export default function CashflowBudgetPage() {
   // escribiría el flujo recortado encima del presupuesto de la versión—.
   const sinVillas = useUnidad()[0] === "hotel";
   // La caja final con Villas, para compararla al lado de la que no las trae.
-  const [conVillas, setConVillas] = useState<{ id: string; cierre: number[]; opening: number } | null>(null);
+  const [conVillas, setConVillas] = useState<{ id: string; cierre: number[] } | null>(null);
   // El motor NOMBRA y la pantalla traduce: `app/engine/` no puede enterarse del
   // idioma, asi que manda `label_key` (rotulos fijos) y `label_key`+`label_params`
   // (componentes del drill-down). Sin clave se usa el `label` tal cual, que es el
@@ -117,10 +118,13 @@ export default function CashflowBudgetPage() {
       try {
         // La eleccion del escenario la hace `useEscenarioDe` cuando llega la
         // lista: aca solo se carga.
-        setScenarios(await getScenarios(HOTEL_ID));
+        const lista = await getScenarios(HOTEL_ID);
+        setScenarios(lista);
+        // Si hay escenarios, el «cargando» lo apaga `load`: apagarlo acá dejaba la
+        // pantalla en blanco, sin aviso, mientras el flujo todavía se calculaba.
+        if (!lista.length) setLoading(false);
         try { setVersions(await getCashflowVersions(HOTEL_ID)); } catch { /* opcional */ }
-      } catch (e) { setError(e instanceof Error ? e.message : "Error"); }
-      finally { setLoading(false); }
+      } catch (e) { setError(e instanceof Error ? e.message : "Error"); setLoading(false); }
     })();
   }, []);
 
@@ -165,12 +169,15 @@ export default function CashflowBudgetPage() {
     finally { if (ultimoPedido.current === pedido) setLoading(false); }
   }, [ingest, sinVillas]);
   useEffect(() => { if (scnId) load(scnId); }, [scnId, load]);
+  // El otro lado de la comparación, recién cuando el flujo pedido ya está en pantalla:
+  // son dos corridas completas y pedirlas juntas atrasaba la que se está esperando.
+  const faltaCon = sinVillas && !!data?.sin_villas && data.scenario_id === scnId && conVillas?.id !== scnId;
   useEffect(() => {
-    if (!sinVillas || !scnId || conVillas?.id === scnId) return;
+    if (!faltaCon) return;
     let vivo = true;
     getCashflowBudget(scnId).then(r => { if (vivo) setConVillas(resumenDe(r)); }).catch(() => {});
     return () => { vivo = false; };
-  }, [sinVillas, scnId, conVillas?.id]);
+  }, [faltaCon, scnId]);
   useEffect(() => {
     setRecalc(null);
     if (!scnId) return;
@@ -754,25 +761,7 @@ export default function CashflowBudgetPage() {
       </>)}
 
       {!loading && data?.sin_villas && conVillas?.id === data.scenario_id && comp.ENDING_CASH && (
-        <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 6, marginBottom: 14, fontSize: 12.5, color: "var(--text-secondary)" }}>
-          <table style={{ borderCollapse: "collapse" }}>
-            <thead><tr>{["", tu("conVillas"), tu("sinVillas"), tu("diferencia")].map((h, i) => <th key={i} style={th}>{h}</th>)}</tr></thead>
-            <tbody>
-              {([[tu("cierre"), conVillas.cierre[11], comp.ENDING_CASH[11], ""],
-                 [tu("masBaja"), Math.min(...conVillas.cierre), Math.min(...comp.ENDING_CASH), "mes"]] as [string, number, number, string][]).map(([que, con, sin, mes]) => (
-                <tr key={que} style={{ borderTop: "1px solid var(--border-subtle)" }}>
-                  <td style={{ padding: "6px 12px", fontWeight: 700, color: "var(--text-primary)" }}>{que}</td>
-                  <td className="mono" style={numC(con)}>{m0(con)}{mes && ` · ${MONTHS[conVillas.cierre.indexOf(con)]}`}</td>
-                  <td className="mono" style={numC(sin, true)}>{m0(sin)}{mes && ` · ${MONTHS[comp.ENDING_CASH.indexOf(sin)]}`}</td>
-                  <td className="mono" style={numC(con - sin)}>{m0(con - sin)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          {Math.abs(data.caja_de_villas ?? 0) > 0.005 && (
-            <span>{tu("cajaInicial", { sin: m0(opening), con: m0(conVillas.opening), villas: m0(data.caja_de_villas ?? 0) })}</span>
-          )}
-        </div>
+        <ComparaVillas con={conVillas.cierre} sin={comp.ENDING_CASH} />
       )}
 
       {msg &&<div style={{ color: "var(--positive)", fontSize: 13, marginBottom: 8, textAlign: "center" }}>{msg}</div>}

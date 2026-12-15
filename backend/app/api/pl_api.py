@@ -1180,24 +1180,13 @@ async def _real_nonalloc_series(session, scenario) -> list[float] | None:
     return out if hit else None
 
 
-async def _caja_de_villas_al_abrir(session, scenario) -> float:
-    """Cuánto de la caja inicial es de las Villas: lo que el cierre del año anterior
-    pierde si se corre sin ellas (los depósitos de sus huéspedes ya cobrados)."""
-    from app.api._cashflow_criterios import escenario_vecino, se_abre_por_unidad
-    previo = await escenario_vecino(session, scenario, -1)
-    if previo is None or not await se_abre_por_unidad(session, previo):
-        return 0.0
-
-    async def cierre(sin_villas):
-        filas = (await _cashflow_budget_payload(session, previo, sin_villas))["rows"]
-        return next(r["full_year"] for r in filas if r["key"] == "ENDING_CASH")
-    return round(await cierre(False) - await cierre(True), 2)
-
-
 async def _cashflow_budget_payload(session, scenario, sin_villas: bool = False) -> dict:
     """`sin_villas`: el mismo flujo corrido como si las Villas no estuvieran (solo
-    lectura). Ver `lineas_del_ano` en `_cashflow_criterios`."""
-    from app.api._cashflow_criterios import working_del_anio
+    lectura). Ver `lineas_del_ano` en `_cashflow_criterios`. La caja inicial es la misma
+    en las dos vistas: las Villas abren en 2027 (owner, 2026-12-15)."""
+    from app.api._cashflow_criterios import hay_que_sacar_villas, working_del_anio
+    pedido_sin = sin_villas
+    sin_villas = await hay_que_sacar_villas(session, scenario, sin_villas)
     if sin_villas:      # antes de calcular nada: avisa si la versión no se puede abrir
         from app.api._cashflow_criterios import lineas_del_ano
         lineas_sin_villas = await lineas_del_ano(session, scenario, True)
@@ -1210,8 +1199,6 @@ async def _cashflow_budget_payload(session, scenario, sin_villas: bool = False) 
         select(CashFlowParams).where(CashFlowParams.scenario_id == (_wk or scenario).id)
     )).scalar_one_or_none()
     opening = float(row.opening_cash) if row else 0.0
-    de_villas = await _caja_de_villas_al_abrir(session, scenario) if sin_villas else 0.0
-    opening -= de_villas
     # De dónde salió esa caja inicial. Viaja en cada carga, no solo al anclar:
     # si no, al recargar la página el monto queda sin explicación.
     anclaje = None
@@ -1347,12 +1334,12 @@ async def _cashflow_budget_payload(session, scenario, sin_villas: bool = False) 
         cf["calculo"]["planilla"] = await planilla_por_concepto(session, scenario.id, sin_villas)
         from app.api._cashflow_criterios import honorarios_por_mes
         cf["calculo"]["honorarios"] = await honorarios_por_mes(session, scenario.id, ml, scenario)
-    if sin_villas:
+    if pedido_sin:
         for r in cf["rows"]:
             r["editable"] = False
             r.pop("override_months", None)      # la celda pisada se edita con Villas
     return {"scenario_id": scenario.id, "year": scenario.year, "opening_cash": opening,
-            "sin_villas": sin_villas, "caja_de_villas": de_villas,
+            "sin_villas": pedido_sin,
             "criterios_de": ({"scenario_id": _fc.id, "label": f"{_fc.type.title()} {_fc.version} {_fc.year}"} if _fc else None),
             "renta": renta,
             "opening_anchor": anclaje,

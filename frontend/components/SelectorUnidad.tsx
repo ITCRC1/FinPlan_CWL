@@ -21,7 +21,7 @@ const OBEDECEN = [
 ];
 
 /** Acá no hay un reporte por unidad sino el mismo, con o sin las Villas. */
-const CON_O_SIN = ["/reports/cashflow-budget"];
+const CON_O_SIN = ["/reports/cashflow-budget", "/reports/cashflow-directo"];
 
 /** Pantallas donde hablar de unidades no viene al caso. */
 const CALLADAS = ["/login", "/invitacion", "/scenarios", "/admin", "/board", "/notes", "/libros",

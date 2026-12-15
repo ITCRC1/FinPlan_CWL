@@ -105,3 +105,26 @@ def test_el_flujo_sin_villas_no_se_puede_guardar():
     assert 'r["editable"] = False' in inspect.getsource(pl_api._cashflow_budget_payload)
     pag = (Path(__file__).parents[2] / "frontend/app/reports/cashflow-budget/page.tsx").read_text(encoding="utf-8")
     assert "if (!scnId || sinVillas || data?.sin_villas) return;" in pag
+
+
+def test_la_caja_inicial_es_la_misma_con_y_sin_villas():
+    """Owner, 2026-12-15: las Villas abren en 2027, así que no le bajan la caja inicial."""
+    from pathlib import Path
+    raiz = Path(__file__).resolve().parents[1] / "app" / "api"
+    fuente = (raiz / "pl_api.py").read_text(encoding="utf-8")
+    assert "opening -=" not in fuente
+    for archivo in ("pl_api.py", "cashflow_directo_api.py"):
+        assert "hay_que_sacar_villas" in (raiz / archivo).read_text(encoding="utf-8")
+
+
+def test_lo_cobrado_a_villas_llega_tambien_al_metodo_directo():
+    from app.api.cashflow_directo_api import _movimientos_del_indirecto
+    filas = [{"key": "VILLAS_CHARGE", "section": "Operating Performance", "values": [5.0] * 12}]
+    assert _movimientos_del_indirecto({"rows": filas})["otros"] == [5.0] * 12
+    assert _movimientos_del_indirecto({"rows": []})["otros"] == [0.0] * 12
+
+
+def test_los_dos_metodos_abren_con_la_misma_caja():
+    from pathlib import Path
+    fuente = (Path(__file__).resolve().parents[1] / "app" / "api" / "cashflow_directo_api.py").read_text(encoding="utf-8")
+    assert 'opening = indirecto["opening_cash"]' in fuente

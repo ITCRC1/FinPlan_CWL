@@ -19,11 +19,11 @@ from app.errores import ErrorApi
 from app.i18n import DEFAULT_LOCALE
 from app.textos import Idioma, t
 from app.api._candado import candado
-from app.api._cashflow_criterios import cargar_criterios, payroll_series, ventana_wc
+from app.api._cashflow_criterios import (cargar_criterios, es_de_villas, hay_que_sacar_villas,
+                                         lineas_del_ano, payroll_series, ventana_wc)
 from app.db import get_session
 from app.models.scenario import Scenario
 from app.models.cashflow_directo_config import CashFlowDirectoConfig
-from app.models.cashflow_params import CashFlowParams
 from app.models.payroll_concept_entry import PayrollConceptEntry
 from app.models.payroll_position import PayrollPosition
 from app.models.exchange_rate import ExchangeRate, get_tc_for_month
@@ -32,8 +32,8 @@ from app.engine import cashflow_criterios as crit
 from app.engine import renta_salario as renta
 from app.engine.cashflow_budget import effective_timing_matrix
 from app.engine.cashflow_directo import compute_cashflow_directo, DIRECT_DEFAULTS
-from app.engine import recalculate as recalc
 from app.engine import pl_engine
+from app.engine import reparto_villas as RV
 from app.engine.payroll_calculator import calc_base, total_entry
 from app.importers.gl_detail_importer import ALLOC_EXCL_PAYROLL
 
@@ -84,7 +84,7 @@ def codigos_canonicos(tabla: dict) -> dict:
     return {canon.get(k, k): v for k, v in tabla.items()}
 
 
-async def _lines_from_pl(session, scenario: Scenario):
+async def _lines_from_pl(session, scenario: Scenario, sin_villas: bool = False):
     """Alimenta el motor directo con los datos REALES del escenario.
 
     Devuelve (revenue_lines, opex_lines, payroll_lines, prop, totales). Las tres
@@ -94,6 +94,7 @@ async def _lines_from_pl(session, scenario: Scenario):
     """
     # `pl_api` en diferido: importarlo arriba cierra un ciclo de imports.
     from app.api.pl_api import _pl_component
+    lineas = dict(await lineas_del_ano(session, scenario, sin_villas))
 
     # Se acumula por CÓDIGO, no por nombre.
     #
@@ -148,13 +149,17 @@ async def _lines_from_pl(session, scenario: Scenario):
         # Se queda el monto de mayor valor absoluto, que es el criterio de
         # `add_pl_aliases`: cuando un vocabulario trae la linea en 0, manda el
         # otro.
-        del_mes = una_por_codigo_canonico(
-            await recalc.compute_pl_month(session, scenario, m))
+        del_mes = una_por_codigo_canonico(lineas.get(m) or [])
 
         for code, ln in del_mes.items():
             amt = float(ln.amount_usd or 0)
             if code in _TOTALES:
-                tot[_TOTALES[code]][i] = amt
+                tot[_TOTALES[code]][i] += amt
+                continue
+            if code == RV.LINEA_SEGURO:
+                # El Hotel paga el seguro completo; lo que le cobra a Villas entra
+                # aparte, igual que en el flujo indirecto.
+                tot["nonop"][i] -= amt
                 continue
             if "TOTAL" in code:
                 continue
@@ -268,6 +273,8 @@ async def _lines_from_pl(session, scenario: Scenario):
     for e in entries:
         if e.dept_code in ALLOC_EXCL_PAYROLL or not (1 <= (e.month or 0) <= 12):
             continue    # Employee Dining / Laundry interna: allocation, fuera
+        if sin_villas and es_de_villas(e.dept_code):
+            continue
         i = e.month - 1
         g = pl_engine.group_for_dept(e.dept_code)
         label = group_label.get(g) or pl_engine.GROUP_NAMES.get(g, g)
@@ -302,8 +309,9 @@ def _movimientos_del_indirecto(payload: dict) -> dict:
                 otros[i] += float(x or 0)
     mov = {k: vals(k) for k in ("WC_DEP_RECV", "WC_DEP_APPL", "WC_AR", "WC_AP",
                                 "WC_TAX", "WC_PROV", "WC_RENTTAX", "WC_SERVICE")}
-    renta_row = vals("OTH_RENTA")
-    otros = [otros[i] - renta_row[i] for i in range(12)]   # sale por su propia línea
+    renta_row, cobrado = vals("OTH_RENTA"), vals("VILLAS_CHARGE")
+    # La renta sale por su propia línea; lo cobrado a Villas (solo sin ellas) entra acá.
+    otros = [otros[i] - renta_row[i] + cobrado[i] for i in range(12)]
     mov.update({"rev": vals("REVENUE"), "gasto": gasto,
                 "capex": vals("SUBTOTAL_CAPEX"), "otros": otros,
                 "renta": renta_row})
@@ -311,15 +319,14 @@ def _movimientos_del_indirecto(payload: dict) -> dict:
 
 
 @router.get("/scenarios/{scenario_id}/cashflow-directo/")
-async def get_cashflow_directo(scenario_id: str, idioma: str = Idioma):
+async def get_cashflow_directo(scenario_id: str, idioma: str = Idioma, sin_villas: bool = False):
+    """`sin_villas`: el mismo flujo como si las Villas no estuvieran (solo lectura)."""
     async with get_session() as session:
         scenario = await _get_scenario_or_404(session, scenario_id)
+        sin = await hay_que_sacar_villas(session, scenario, sin_villas)
         cfg = await session.get(CashFlowDirectoConfig, scenario_id)
         manual = (cfg.manual if cfg else {}) or {}
-        revenue_lines, opex_lines, payroll_lines, prop, tot = await _lines_from_pl(session, scenario)
-        cfp = (await session.execute(select(CashFlowParams).where(
-            CashFlowParams.scenario_id == scenario_id))).scalar_one_or_none()
-        opening = float(cfp.opening_cash) if cfp else 0.0
+        revenue_lines, opex_lines, payroll_lines, prop, tot = await _lines_from_pl(session, scenario, sin)
 
         # ── Criterios: UNA sola fuente para los dos métodos ──────────────────
         # Antes esta pantalla heredaba a mano cinco parámetros del indirecto,
@@ -329,19 +336,19 @@ async def get_cashflow_directo(scenario_id: str, idioma: str = Idioma):
         # nunca cruzaban, y bastaba con apretar «Guardar» una vez en esta
         # pantalla —que persiste la matriz heredada— para que la condición no se
         # cumpliera nunca más y los criterios quedaran congelados en silencio.
-        criterios, avisos = await cargar_criterios(session, scenario)
+        criterios, avisos = await cargar_criterios(session, scenario, sin)
         params = crit.vista_directo(criterios)
 
         # El interruptor «Modelo de timing ACTIVO» ahora manda en LOS DOS. Antes
         # esta pantalla ni lo miraba: con el modelo apagado el indirecto volvía a
         # las partidas manuales y el directo seguía cobrando con la matriz, así
         # que los dos métodos quedaban en universos distintos sin decirlo.
-        tot["payroll"] = await payroll_series(session, scenario)
+        tot["payroll"] = await payroll_series(session, scenario, sin)
         # La retención de renta del tab de Planilla es la MISMA que calcula el tab
         # de Retenciones, tramo por tramo y persona por persona. Antes salía de un
         # porcentaje plano que estaba en 0%, así que la planilla neta mostraba al
         # empleado llevándose plata que en realidad se le retiene y va a Hacienda.
-        _ret = await _calcular_retenciones(session, scenario, criterios, idioma)
+        _ret = await _calcular_retenciones(session, scenario, criterios, idioma, sin)
         tot.setdefault("conceptos", {})["renta"] = _ret["total_mes"]
         ventana: dict = {}
         avisos_timing: list[dict] = []
@@ -351,7 +358,7 @@ async def get_cashflow_directo(scenario_id: str, idioma: str = Idioma):
             # siguiente aporta los depósitos que entran a fin de año, y el
             # anterior el saldo a crédito que se cobra en enero y —esto faltaba—
             # la cola de la factura de proveedores de diciembre.
-            ventana, integrado = await ventana_wc(session, scenario)
+            ventana, integrado = await ventana_wc(session, scenario, sin)
             params = {**params, "timing_matrix": tm,
                       "timing_matrix_prev": criterios.get("timing_matrix_prev"),
                       "timing_matrix_next": criterios.get("timing_matrix_next")}
@@ -370,14 +377,18 @@ async def get_cashflow_directo(scenario_id: str, idioma: str = Idioma):
         # de un driver, de una celda pisada a mano o del Balance Sheet real de un
         # mes cerrado. Es lo que hace que los dos métodos coincidan en todos los
         # escenarios y no solo en un presupuesto limpio.
-        from app.api.pl_api import _cashflow_budget_payload
-        indirecto = await _cashflow_budget_payload(session, scenario)
-        from app.api.pl_api import _monthly_results
+        from app.api.pl_api import _cashflow_budget_payload, _monthly_results
+        indirecto = await _cashflow_budget_payload(session, scenario, sin)
+        # La caja inicial también sale de ahí: los drafts abren con la del Working.
+        # Leída de la fila propia, Draft3 abría en 250,000 acá y en 290,549 allá.
+        opening = indirecto["opening_cash"]
         pl_lines: dict = {}
         try:
-            for m in await _monthly_results(session, scenario):
-                for ln in m["lines"]:
-                    pl_lines.setdefault(ln.line_code, [0.0] * 12)[m["month"] - 1] = float(ln.amount_usd or 0)
+            meses = (await lineas_del_ano(session, scenario, True) if sin else
+                     [(m["month"], m["lines"]) for m in await _monthly_results(session, scenario)])
+            for mes, del_mes in meses:
+                for ln in del_mes:
+                    pl_lines.setdefault(ln.line_code, [0.0] * 12)[mes - 1] = float(ln.amount_usd or 0)
         except Exception:
             pl_lines = {}
 
@@ -387,7 +398,10 @@ async def get_cashflow_directo(scenario_id: str, idioma: str = Idioma):
         totales=tot, ventana=ventana, movimientos=movimientos)
     from app.api.cfd_dueno import tabs_dueno
     extra = tabs_dueno(result, indirecto, pl_lines, params, opening, idioma, scenario.year)
-    return {**result, **extra, "defaults": DIRECT_DEFAULTS, "params": params, "manual": manual,
+    if sin_villas:
+        for r in result["resumen"]:
+            r["editable"] = False       # se edita con Villas
+    return {**result, **extra, "sin_villas": sin_villas, "defaults": DIRECT_DEFAULTS, "params": params, "manual": manual,
             "avisos_timing": avisos_timing, "avisos": avisos,
             "criterios_enabled": bool(criterios.get("enabled")),
             "renta": indirecto.get("renta")}
@@ -433,7 +447,8 @@ async def save_cashflow_directo(scenario_id: str, payload: DirectoConfigPayload)
 
 
 async def _calcular_retenciones(session, scenario, criterios: dict,
-                                idioma: str = DEFAULT_LOCALE) -> dict:
+                                idioma: str = DEFAULT_LOCALE,
+                                sin_villas: bool = False) -> dict:
     """Retención de renta al salario, persona por persona y mes por mes.
 
     No se puede sacar con un porcentaje plano sobre la masa salarial: el impuesto
@@ -477,6 +492,8 @@ async def _calcular_retenciones(session, scenario, criterios: dict,
     for e in entries:
         m = e.month or 0
         if not (1 <= m <= 12) or e.dept_code in ALLOC_EXCL_PAYROLL:
+            continue
+        if sin_villas and es_de_villas(e.dept_code):
             continue
         pos = posiciones.get(e.position_id)
         base_usd = float(calc_base(e))
@@ -526,11 +543,11 @@ async def _calcular_retenciones(session, scenario, criterios: dict,
 
 
 @router.get("/scenarios/{scenario_id}/retenciones/")
-async def get_retenciones(scenario_id: str, idioma: str = Idioma):
+async def get_retenciones(scenario_id: str, idioma: str = Idioma, sin_villas: bool = False):
     async with get_session() as session:
         scenario = await _get_scenario_or_404(session, scenario_id)
         criterios, _ = await cargar_criterios(session, scenario)
-        return await _calcular_retenciones(session, scenario, criterios, idioma)
+        return await _calcular_retenciones(session, scenario, criterios, idioma, sin_villas)
 
 
 class TramosPayload(BaseModel):

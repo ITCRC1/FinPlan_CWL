@@ -3879,7 +3879,7 @@ export interface CashFlowBudget {
   scenario_id: string; year: number; opening_cash: number; rows: CashFlowBudgetRow[];
   opening_anchor?: OpeningAnchor | null;
   /** El mismo flujo corrido sin las Villas (solo lectura) y cuánto de la caja inicial es de ellas. */
-  sin_villas?: boolean; caja_de_villas?: number;
+  sin_villas?: boolean;
   criterios_de?: { scenario_id: string; label: string } | null;
   calibration?: Record<string, CashFlowCalib>; wc_model?: WcModel;
   wc_integrated?: { prior?: { id: string; year: number; label: string } | null; next?: { id: string; year: number; label: string } | null } | null;
@@ -3985,6 +3985,7 @@ export interface CfDirectoRow {
 }
 export interface CashFlowDirecto {
   renta?: RentaAnual;
+  sin_villas?: boolean;
   opening_cash: number;
   params: Record<string, number | number[]>;
   manual: Record<string, number[]>;
@@ -4002,8 +4003,8 @@ export interface CashFlowDirecto {
   capex_fin?: CfDirectoRow[];
 }
 export interface CfdSupuesto { grupo: string; label: string; valor: number | string; tipo: "pct" | "int" | "usd" | "x" | "txt"; fuente: string; }
-export async function getCashflowDirecto(scenarioId: string): Promise<CashFlowDirecto> {
-  return api.get<CashFlowDirecto>(`/scenarios/${scenarioId}/cashflow-directo/`);
+export async function getCashflowDirecto(scenarioId: string, sinVillas = false): Promise<CashFlowDirecto> {
+  return api.get<CashFlowDirecto>(`/scenarios/${scenarioId}/cashflow-directo/${sinVillas ? "?sin_villas=true" : ""}`);
 }
 
 // ── Retención de renta al salario (impuesto por tramos, por persona) ─────────
@@ -4023,8 +4024,8 @@ export interface Retenciones {
   total_anual: number; base_anual: number;
   empleados_afectos: number; empleados_total: number;
 }
-export async function getRetenciones(scenarioId: string): Promise<Retenciones> {
-  return api.get<Retenciones>(`/scenarios/${scenarioId}/retenciones/`);
+export async function getRetenciones(scenarioId: string, sinVillas = false): Promise<Retenciones> {
+  return api.get<Retenciones>(`/scenarios/${scenarioId}/retenciones/${sinVillas ? "?sin_villas=true" : ""}`);
 }
 export interface RentaAnual {
   tasa: number; ebt: number; impuesto_bruto: number; creditos_tarjeta: number;

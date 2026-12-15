@@ -149,6 +149,13 @@ async def se_abre_por_unidad(session, scn) -> bool:
     return U.separable(scn) or not await U.hay_villas(session, scn)
 
 
+async def hay_que_sacar_villas(session, scn, pedido: bool) -> bool:
+    """En un año sin Villas el botón no mueve nada, ni siquiera los depósitos que el
+    modelo adelanta de las estadías del año siguiente: si no, 2026 cerraría con una
+    caja y 2027 abriría con otra."""
+    return bool(pedido) and await U.hay_villas(session, scn)
+
+
 def con_la_proporcion(vecino, con, sin):
     """Un año que no se puede abrir (Budget 2028 importado) pierde la MISMA proporción
     que pierde este año en ese mes. `con`/`sin` = la serie de este año con y sin Villas."""

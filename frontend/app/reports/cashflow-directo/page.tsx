@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useCallback, useEffect, useState, CSSProperties } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState, CSSProperties } from "react";
 import { useTranslations } from "next-intl";
 import {
   getScenarios, getCashflowDirecto, saveCashflowDirecto,
@@ -11,7 +11,9 @@ import {
 import { bajarCuadros, type Cuadro, type FilaCuadro } from "@/lib/exportCuadro";
 import { useEscenarioDe } from "@/lib/escenarioPreferido";
 import { HOTEL_ID } from "@/lib/hotel";
+import { useUnidad } from "@/lib/unidad";
 import IrA from "@/components/IrA";
+import ComparaVillas from "@/components/ComparaVillas";
 
 // Los meses salen de `months.short` del catálogo; esto queda de respaldo.
 const MESES_FALLBACK = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
@@ -80,12 +82,19 @@ function sinCeros(rows: CfDirectoRow[]): CfDirectoRow[] {
     return (r.values ?? []).some(v => Math.abs(v || 0) >= 0.5) || Math.abs(r.full_year || 0) >= 0.5;
   });
 }
+const cajaFinal = (d: CashFlowDirecto) =>
+  d.resumen.find(r => r.label_key === "saldo_final_de_caja")?.values ?? Array(12).fill(0);
 function isTotalKind(k: string) { return k === "total" || k === "total_strong"; }
 
 export default function CashflowDirectoPage() {
   const tc = useTranslations("common");
   const t = useTranslations("cfDirect");
   const tm = useTranslations("months");
+  const tu = useTranslations("unidad");
+  // El mismo flujo, con o sin las Villas. Sin ellas es de solo lectura.
+  const sinVillas = useUnidad()[0] === "hotel";
+  const [conVillas, setConVillas] = useState<{ id: string; cierre: number[] } | null>(null);
+  const ultimoPedido = useRef("");
   const MONTHS = (tm.raw("short") as string[]) ?? MESES_FALLBACK;
   const [scenarios, setScenarios] = useState<Scenario[]>([]);
   // El selector se acuerda de lo ultimo elegido EN ESTA pantalla, y si nunca se
@@ -131,20 +140,38 @@ export default function CashflowDirectoPage() {
 
   const load = useCallback(async (id: string) => {
     if (!id) return;
+    const pedido = `${id}|${sinVillas}`;
+    ultimoPedido.current = pedido;
     setLoading(true); setError(""); setMsg("");
     try {
-      const d = await getCashflowDirecto(id);
+      const [d, r] = await Promise.all([getCashflowDirecto(id, sinVillas), getRetenciones(id, sinVillas)]);
+      if (ultimoPedido.current !== pedido) return;
+      if (!sinVillas) setConVillas({ id, cierre: cajaFinal(d) });
       setData(d); setParams({ ...d.defaults, ...d.params }); setManual({ ...d.manual });
-      const r = await getRetenciones(id);
       setRet(r); setTramos(r.tramos); setDeduceCcss(r.deduce_ccss);
       if (d.renta) { setRentaTasa(d.renta.tasa); setRentaPago(d.renta.pago_manual); setRentaMes(d.renta.mes_pago); }
-    } catch (e) { setError(e instanceof Error ? t("loadFailed", { msg: e.message }) : "Error"); }
-    finally { setLoading(false); }
-  }, []);
+    } catch (e) {
+      if (ultimoPedido.current !== pedido) return;
+      // Sin vaciarla, la pantalla seguiría mostrando el flujo anterior bajo el otro botón.
+      setData(null); setRet(null);
+      const err = e as Error & { detail?: unknown };
+      setError(sinVillas && typeof err.detail === "string" ? err.detail : t("loadFailed", { msg: err.message ?? "" }));
+    }
+    finally { if (ultimoPedido.current === pedido) setLoading(false); }
+  }, [sinVillas]);
 
   useEffect(() => { if (scnId) load(scnId); }, [scnId, load]);
 
+  // Entrar directo en «Sin Villas»: falta el otro lado de la comparación.
+  useEffect(() => {
+    if (!sinVillas || !data?.sin_villas || conVillas?.id === scnId) return;
+    let vivo = true;
+    getCashflowDirecto(scnId).then(d => { if (vivo) setConVillas({ id: scnId, cierre: cajaFinal(d) }); }).catch(() => {});
+    return () => { vivo = false; };
+  }, [sinVillas, data?.sin_villas, scnId, conVillas?.id]);
+
   async function save() {
+    if (sinVillas || data?.sin_villas) return;
     setSaving(true); setMsg(""); setError("");
     try {
       await saveCashflowDirecto(scnId, params, manual);
@@ -154,6 +181,7 @@ export default function CashflowDirectoPage() {
   }
 
   async function guardarTramos() {
+    if (sinVillas || data?.sin_villas) return;
     setSaving(true); setMsg(""); setError("");
     try {
       await saveTramosRenta(scnId, tramos, deduceCcss,
@@ -202,7 +230,7 @@ export default function CashflowDirectoPage() {
     setExporting(true); setError(""); setMsg("");
     try {
       const scn = scenarios.find(s => s.id === scnId);
-      const sub = scn ? scnLabel(scn) : "";
+      const sub = (scn ? scnLabel(scn) : "") + (data.sin_villas ? ` · ${tu("sinVillas")}` : "");
       const anio = scn?.year ?? new Date().getFullYear();
       const colsMes = [
         { label: tc("concept"), ancho: 46, formato: "texto" as const },
@@ -356,7 +384,7 @@ export default function CashflowDirectoPage() {
         })),
       });
 
-      await bajarCuadros("Cash_Flow_Directo", cuadros);
+      await bajarCuadros(data.sin_villas ? "Cash_Flow_Directo_Sin_Villas" : "Cash_Flow_Directo", cuadros);
     } catch (e) {
       setError(e instanceof Error ? e.message : t("excelFailed"));
     } finally {
@@ -375,6 +403,7 @@ export default function CashflowDirectoPage() {
       <div style={{ textAlign: "center", marginBottom: 10 }}>
         <h1 style={{ fontSize: 30, fontWeight: 800, margin: 0, letterSpacing: -0.5 }}>
           <span style={{ color: "var(--text-primary)" }}>Cash Flow </span><span style={{ color: "var(--brand)" }}>{t("title")}</span>
+          {sinVillas && <span style={{ color: GOLD }}> · {tu("sinVillas")}</span>}
         </h1>
         <div style={{ fontSize: 13, color: "var(--text-secondary)", fontWeight: 600, marginTop: 4 }}>
           {t.rich("subtitle", { s: (c: React.ReactNode) => <span style={{ color: GOLD }}>{c}</span> })}
@@ -390,9 +419,9 @@ export default function CashflowDirectoPage() {
         <button onClick={() => setShowDrivers(s => !s)} style={{ padding: "6px 14px", fontSize: 12, fontWeight: 700, borderRadius: 6, cursor: "pointer", background: "var(--bg-input)", color: "var(--text-primary)", border: "1px solid var(--border-medium)" }}>
           ⚙ {t("criteriaShort")} {showDrivers ? "▲" : "▼"}
         </button>
-        <button onClick={save} disabled={saving || !scnId} style={{ padding: "6px 16px", fontSize: 12, fontWeight: 700, borderRadius: 6, cursor: "pointer", background: "var(--brand)", color: "#fff", border: "1px solid var(--brand)", opacity: saving ? 0.6 : 1 }}>
+        {!sinVillas && <button onClick={save} disabled={saving || !scnId} style={{ padding: "6px 16px", fontSize: 12, fontWeight: 700, borderRadius: 6, cursor: "pointer", background: "var(--brand)", color: "#fff", border: "1px solid var(--brand)", opacity: saving ? 0.6 : 1 }}>
           {saving ? tc("saving") : t("saveBtn")}
-        </button>
+        </button>}
         <button onClick={() => load(scnId)} style={{ padding: "6px 14px", fontSize: 12, fontWeight: 700, borderRadius: 6, cursor: "pointer", background: "var(--bg-elevated)", color: "var(--brand)", border: "1px solid var(--brand)" }}>{t("recalcBtn")}</button>
         <button onClick={bajarExcel} disabled={exporting || !data}
           title={t("excelTitle")}
@@ -402,6 +431,10 @@ export default function CashflowDirectoPage() {
         {msg && <span style={{ color: "var(--positive)", fontSize: 12, alignSelf: "center" }}>{msg}</span>}
         {error && <span style={{ color: "var(--negative)", fontSize: 12, alignSelf: "center" }}>{error}</span>}
       </div>
+
+      {!loading && data?.sin_villas && conVillas?.id === scnId && (
+        <ComparaVillas con={conVillas.cierre} sin={cajaFinal(data)} />
+      )}
 
       {/* Criterios efectivos — solo lectura */}
       {showDrivers && (
@@ -464,7 +497,7 @@ export default function CashflowDirectoPage() {
               ret={ret} subTab={subTab} setSubTab={setSubTab}
               tramos={tramos} setTramo={setTramo}
               deduceCcss={deduceCcss} setDeduceCcss={setDeduceCcss}
-              guardar={guardarTramos} saving={saving} />
+              guardar={sinVillas ? undefined : guardarTramos} saving={saving} />
           )}
 
           {impTab === "renta" && (
@@ -474,7 +507,7 @@ export default function CashflowDirectoPage() {
               tasa={rentaTasa} setTasa={setRentaTasa}
               pago={rentaPago} setPago={setRentaPago}
               mes={rentaMes} setMes={setRentaMes}
-              guardar={guardarTramos} saving={saving} />
+              guardar={sinVillas ? undefined : guardarTramos} saving={saving} />
           )}
         </>
       )}
@@ -575,7 +608,7 @@ function RetencionesTab({ ret, subTab, setSubTab, tramos, setTramo, deduceCcss, 
   setTramo: (i: number, campo: "desde" | "hasta" | "tasa", v: number | null) => void;
   deduceCcss: boolean;
   setDeduceCcss: (b: boolean) => void;
-  guardar: () => void;
+  guardar?: () => void;
   saving: boolean;
 }) {
   const tc = useTranslations("common");
@@ -640,12 +673,12 @@ function RetencionesTab({ ret, subTab, setSubTab, tramos, setTramo, deduceCcss, 
                 {tramos.map((tr, i) => (
                   <tr key={i}>
                     <td style={{ ...td, textAlign: "left" }}>{i + 1}</td>
-                    <td style={td}><input type="number" className="fin-input" style={{ width: 110 }} value={tr.desde}
+                    <td style={td}><input type="number" className="fin-input" style={{ width: 110 }} value={tr.desde} disabled={!guardar}
                       onChange={e => setTramo(i, "desde", parseFloat(e.target.value) || 0)} /></td>
                     <td style={td}><input type="number" className="fin-input" style={{ width: 110 }}
-                      value={tr.hasta ?? ""} placeholder={t("noCeiling")}
+                      value={tr.hasta ?? ""} placeholder={t("noCeiling")} disabled={!guardar}
                       onChange={e => setTramo(i, "hasta", e.target.value === "" ? null : parseFloat(e.target.value))} /></td>
-                    <td style={td}><input type="number" step="0.01" className="fin-input" style={{ width: 80 }} value={tr.tasa * 100}
+                    <td style={td}><input type="number" step="0.01" className="fin-input" style={{ width: 80 }} value={tr.tasa * 100} disabled={!guardar}
                       onChange={e => setTramo(i, "tasa", (parseFloat(e.target.value) || 0) / 100)} /></td>
                   </tr>
                 ))}
@@ -653,15 +686,15 @@ function RetencionesTab({ ret, subTab, setSubTab, tramos, setTramo, deduceCcss, 
             </table>
           </div>
           <label style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 12, fontSize: 12.5 }}>
-            <input type="checkbox" checked={deduceCcss} onChange={e => setDeduceCcss(e.target.checked)} />
+            <input type="checkbox" checked={deduceCcss} disabled={!guardar} onChange={e => setDeduceCcss(e.target.checked)} />
             <span>{t("deductCcss", { pct: (ret.ccss_obrera_rate * 100).toFixed(2) })}</span>
           </label>
           <p style={{ fontSize: 11, color: "var(--text-secondary)" }}>
             {t("deductCcssHelp")}
           </p>
-          <button onClick={guardar} disabled={saving} style={{ marginTop: 8, padding: "6px 16px", fontSize: 12, fontWeight: 700, borderRadius: 6, cursor: "pointer", background: "var(--brand)", color: "#fff", border: "1px solid var(--brand)", opacity: saving ? 0.6 : 1 }}>
+          {guardar && <button onClick={guardar} disabled={saving} style={{ marginTop: 8, padding: "6px 16px", fontSize: 12, fontWeight: 700, borderRadius: 6, cursor: "pointer", background: "var(--brand)", color: "#fff", border: "1px solid var(--brand)", opacity: saving ? 0.6 : 1 }}>
             {saving ? tc("saving") : t("saveBrackets")}
-          </button>
+          </button>}
         </div>
       )}
 
@@ -813,7 +846,7 @@ function RentaAnualPanel({ renta, anio, tasa, setTasa, pago, setPago, mes, setMe
   tasa: number; setTasa: (v: number) => void;
   pago: number; setPago: (v: number) => void;
   mes: number; setMes: (m: number) => void;
-  guardar: () => void; saving: boolean;
+  guardar?: () => void; saving: boolean;
 }) {
   const t = useTranslations("cfDirect");
   const tc = useTranslations("common");
@@ -842,7 +875,7 @@ function RentaAnualPanel({ renta, anio, tasa, setTasa, pago, setPago, mes, setMe
                 {t("incomeTax")}
                 <input type="number" step="0.01" className="fin-input" style={{ width: 66, marginLeft: 8 }}
                   value={(tasa * 100).toFixed(2)}
-                  onChange={e => setTasa((parseFloat(e.target.value) || 0) / 100)} />
+                  disabled={!guardar} onChange={e => setTasa((parseFloat(e.target.value) || 0) / 100)} />
                 <span style={{ marginLeft: 4, color: "var(--text-secondary)" }}>%</span>
               </td>
               <td style={td}><span className="mono">{usd(renta.impuesto_bruto)}</span></td>
@@ -877,18 +910,18 @@ function RentaAnualPanel({ renta, anio, tasa, setTasa, pago, setPago, mes, setMe
         <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12.5 }}>
           <span style={{ color: "var(--text-secondary)", minWidth: 96 }}>{t("amountDue")}</span>
           <input type="number" className="fin-input" style={{ width: 130 }} value={pago || ""}
-            placeholder="0" onChange={e => setPago(Math.max(0, parseFloat(e.target.value) || 0))} />
+            placeholder="0" disabled={!guardar} onChange={e => setPago(Math.max(0, parseFloat(e.target.value) || 0))} />
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 10, fontSize: 12.5 }}>
           <span style={{ color: "var(--text-secondary)", minWidth: 96 }}>{t("paymentMonth")}</span>
-          <select value={mes} onChange={e => setMes(parseInt(e.target.value))}
+          <select value={mes} disabled={!guardar} onChange={e => setMes(parseInt(e.target.value))}
             style={{ padding: "4px 10px", fontSize: 12, borderRadius: 6, background: "var(--bg-input)", color: "var(--text-primary)", border: "1px solid var(--border-medium)" }}>
             {MONTHS.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}
           </select>
         </div>
-        <button onClick={guardar} disabled={saving} style={{ marginTop: 14, padding: "6px 16px", fontSize: 12, fontWeight: 700, borderRadius: 6, cursor: "pointer", background: "var(--brand)", color: "#fff", border: "1px solid var(--brand)", opacity: saving ? 0.6 : 1 }}>
+        {guardar && <button onClick={guardar} disabled={saving} style={{ marginTop: 14, padding: "6px 16px", fontSize: 12, fontWeight: 700, borderRadius: 6, cursor: "pointer", background: "var(--brand)", color: "#fff", border: "1px solid var(--brand)", opacity: saving ? 0.6 : 1 }}>
           {saving ? tc("saving") : t("saveApply")}
-        </button>
+        </button>}
         {renta.pasa_al_flujo > 0
           ? <p style={{ fontSize: 11.5, color: GOLD, marginTop: 10, fontWeight: 600 }}>
               {t("activeFlow", { monto: usd(renta.pasa_al_flujo), mes: MONTHS[renta.mes_pago - 1] })}
