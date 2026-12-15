@@ -8,6 +8,8 @@ import TopNav from "@/components/TopNav";
 import GuillermoHeader from "@/components/GuillermoHeader";
 import AuthGate from "@/components/AuthGate";
 import Transicion from "@/components/Transicion";
+import { Suspense } from "react";
+import SelectorUnidad from "@/components/SelectorUnidad";
 import { HOTEL_ID, HOTEL_NAME } from "@/lib/hotel";
 import { TEMA_COOKIE, TEMA_POR_DEFECTO, normalizeTema } from "@/lib/tema";
 
@@ -44,6 +46,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
               remonta lo de adentro en cada navegación, y remontar la barra
               desharía el panel que se acaba de arreglar. */}
           <main style={{ padding: "24px 24px 48px", minHeight: "calc(100vh - 44px)" }}>
+            <Suspense fallback={null}><SelectorUnidad /></Suspense>
             <AuthGate><Transicion>{children}</Transicion></AuthGate>
           </main>
           {/* ⚠️ Guillermo va AFUERA del `main` y afuera de `Transicion`: es

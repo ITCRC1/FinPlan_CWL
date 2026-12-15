@@ -523,10 +523,16 @@ async def meses_cerrados_sin_dato(session, scenario) -> list[int]:
 
 
 @router.get("/pl/{scenario_id}/monthly/")
-async def get_pl_monthly(scenario_id: str):
+async def get_pl_monthly(scenario_id: str, unidad: str | None = None):
+    """`unidad` = `hotel` | `villas`: el mismo P&L con solo lo de esa unidad de
+    negocio. Sin `unidad`, el consolidado de siempre. Ver `engine/unidades.py`."""
     async with get_session() as session:
         scenario = await _get_scenario_or_404(session, scenario_id)
-        monthly = await _monthly_results(session, scenario)
+        if unidad:
+            from app.api.unidades_api import pl_de_la_unidad
+            monthly = await pl_de_la_unidad(session, scenario, unidad)
+        else:
+            monthly = await _monthly_results(session, scenario)
         subido = await _lo_subido_manda(session, scenario)
 
         months = [{
@@ -535,10 +541,13 @@ async def get_pl_monthly(scenario_id: str):
             "lines": [_line_to_dict(ln, m["kpis"]) for ln in m["lines"]],
         } for m in monthly]
 
-        full = _aggregate(monthly, 12, lo_subido_manda=subido)
+        # En una unidad el impuesto ya viene repartido. La corrección anual le pondría
+        # piso de cero a la que pierde y Hotel + Villas dejaría de dar el consolidado.
+        full = _aggregate(monthly, 12, lo_subido_manda=subido or bool(unidad))
         annual = {ln["line_code"]: ln["amount_usd"] for ln in full["lines"]}
         return {
             "scenario_id": scenario_id,
+            "unidad": unidad or "",
             "year": scenario.year,
             #: Meses dados por cerrados que el ACTUAL no tiene: salen en CERO y
             #: pisan la proyeccion del forecast. Ver `meses_cerrados_sin_dato`.

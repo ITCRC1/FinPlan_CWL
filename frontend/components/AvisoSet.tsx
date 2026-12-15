@@ -30,9 +30,10 @@ export default function AvisoSet(
 ) {
   const t = useTranslations("roomSetView");
   const pathname = usePathname();
-  const { esc } = useContexto();
+  const { esc, set: deLaUrl } = useContexto();
 
-  if (!set) return null;
+  // Si viene de la unidad elegida arriba, el selector ya lo está diciendo.
+  if (!set || (!deLaUrl && !vacio)) return null;
 
   const nombre = NOMBRE[set] ?? set;
   const todas = esc ? `${pathname}?esc=${encodeURIComponent(esc)}` : pathname;

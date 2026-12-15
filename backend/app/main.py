@@ -29,6 +29,7 @@ from app.api.auth_api import router as auth_router
 from app.api.collab_api import router as collab_router
 from app.api.cashflow_directo_api import router as cashflow_directo_router
 from app.api.rooms_sets_api import router as rooms_sets_router
+from app.api.unidades_api import router as unidades_router
 from app.api.consolidado_api import router as consolidado_router
 from app.api.consolidado_rooms_api import router as consolidado_rooms_router
 from app.api.consolidado_planilla_api import router as consolidado_planilla_router
@@ -178,6 +179,8 @@ app.include_router(audit_router, prefix="/api", dependencies=_guard)
 app.include_router(collab_router, prefix="/api", dependencies=_guard)
 app.include_router(cashflow_directo_router, prefix="/api", dependencies=_guard)
 app.include_router(rooms_sets_router, prefix="/api", dependencies=_guard)
+# Hotel y Villas como unidades de negocio de la misma versión.
+app.include_router(unidades_router, prefix="/api", dependencies=_guard)
 # El consolidado NO lleva `_guard`: trae su propia puerta, que acepta la sesión
 # normal O la llave de solo lectura (`CONSOLIDADO_API_KEY`). Con `_guard` encima,
 # la llave nunca llegaría a usarse — el guard global exige JWT y corta antes.

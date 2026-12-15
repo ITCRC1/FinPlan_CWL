@@ -6,7 +6,7 @@ import { useTranslations } from "next-intl";
 import AvisoMoneda from "@/components/AvisoMoneda";
 import AvisoLineasObligatorias from "@/components/AvisoLineasObligatorias";
 import RecalcButton from "@/components/RecalcButton";
-import { useEffect, useState, useCallback, useRef } from "react";
+import { useEffect, useState, useCallback, useRef, useMemo } from "react";
 import {
   getScenarios, getOpexDepts, getOpexDeptCheckbook, updateOpexEntry,
   getTipoCambio,
@@ -17,6 +17,7 @@ import {
 import { mergeDepts, deptName, cargarDepartamentos, type CwlDept } from "@/lib/cwl-depts";
 import { money2 } from "@/lib/fmt";
 import { HOTEL_ID } from "@/lib/hotel";
+import { deptosDeLaUnidad, useUnidad } from "@/lib/unidad";
 import IrA from "@/components/IrA";
 
 const MONTHS_FALLBACK = ["Ene","Feb","Mar","Abr","May","Jun","Jul","Ago","Sep","Oct","Nov","Dic"];
@@ -251,6 +252,15 @@ export default function OpexCheckbookPage() {
   const [scenarios, setScenarios]         = useState<Scenario[]>([]);
   const [depts, setDepts]                 = useState<CwlDept[]>([]);
   const [selectedDept, setSelected]       = useState<string | null>(null);
+  // Hotel o Villas: solo los departamentos de esa unidad. `deptsVista` es lo que se
+  // ve y se elige; `depts` sigue siendo la lista completa de la versión.
+  const [unidad] = useUnidad();
+  const deptsVista = useMemo(() => deptosDeLaUnidad(depts, unidad), [depts, unidad]);
+  useEffect(() => {
+    if (!depts.length) return;
+    setSelected(prev => (prev && deptsVista.some(d => d.dept_code === prev))
+      ? prev : (deptsVista[0]?.dept_code ?? null));
+  }, [depts, deptsVista]);
   // TC del escenario: al pasar una linea a colones se siembran los colones con el
   // dolar actual x este TC, para no perder lo que ya estaba cargado.
   const [tcPromedio, setTcPromedio]       = useState(0);
@@ -297,15 +307,23 @@ export default function OpexCheckbookPage() {
       await cargarDepartamentos();   // nombres del catálogo, no de una lista a mano
       const d = mergeDepts(dbDepts.map(x => x.dept_code), "OPEX");
       setDepts(d);
-      setSelected(prev => (prev && d.some(x => x.dept_code === prev)) ? prev : (d[0]?.dept_code ?? null));
+      // Qué departamento se abre lo decide el efecto de `deptsVista`, que sabe de
+      // qué unidad se trata.
     }).catch(() => { /* sin depts para este escenario */ });
   }, [scenarioId]);
 
+  // El último departamento PEDIDO. Al cambiar rápido (o al entrar con una unidad
+  // elegida) quedan dos pedidos en el aire y ganaba el que llegara último: la pantalla
+  // decía «0115 Villas» con los renglones de Rooms.
+  const pedido = useRef("");
   const loadDept = useCallback(async (deptCode: string) => {
     if (!scenarioId) return;
+    const este = `${scenarioId}/${deptCode}`;
+    pedido.current = este;
     setDeptLoading(true);
     try {
       const cb = await getOpexDeptCheckbook(scenarioId, deptCode);
+      if (pedido.current !== este) return;   // ya se pidió otro
       setCheckbook(cb);
       // Auto-expand accounts that have non-zero annual total
       const nonZero = new Set(
@@ -313,7 +331,7 @@ export default function OpexCheckbookPage() {
       );
       setExpanded(nonZero);
     } finally {
-      setDeptLoading(false);
+      if (pedido.current === este) setDeptLoading(false);
     }
   }, [scenarioId]);
 
@@ -490,9 +508,9 @@ export default function OpexCheckbookPage() {
             padding: "5px 10px", fontSize: 13, cursor: "pointer",
           }}
         >
-          {depts.length === 0
+          {deptsVista.length === 0
             ? <option value="">{tc("noData")}</option>
-            : depts.map(d => (
+            : deptsVista.map(d => (
                 <option key={d.dept_code} value={d.dept_code}>
                   {d.dept_code} — {d.dept_name}
                 </option>

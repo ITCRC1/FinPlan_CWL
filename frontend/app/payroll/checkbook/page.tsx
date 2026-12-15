@@ -3,7 +3,7 @@ import { usePlanningScenario, usePlanningScenarioConUrl, sharedScenarioOr } from
 import { elegir } from "@/lib/escenarioPreferido";
 import { useTranslations } from "next-intl";
 import RecalcButton from "@/components/RecalcButton";
-import { useEffect, useState, useCallback, useRef } from "react";
+import { useEffect, useState, useCallback, useRef, useMemo } from "react";
 import {
   getScenarios, getPayrollDepts, getDeptCheckbook, getDeptSummary,
   addPositions, getNextPositionCode, duplicatePosition, deletePosition,
@@ -13,6 +13,7 @@ import {
 } from "@/lib/api";
 import { departamentos, cargarDepartamentos, estaApagado } from "@/lib/cwl-depts";
 import { HOTEL_ID, hotelSlug } from "@/lib/hotel";
+import { deptosDeLaUnidad, useUnidad } from "@/lib/unidad";
 import IrA from "@/components/IrA";
 
 const MONTHS_FALLBACK = ["Ene","Feb","Mar","Abr","May","Jun","Jul","Ago","Sep","Oct","Nov","Dic"];
@@ -96,6 +97,15 @@ export default function PayrollCheckbookPage() {
   const [scenarios, setScenarios]     = useState<Scenario[]>([]);
   const [depts, setDepts]             = useState<Dept[]>([]);
   const [selectedDept, setSelected]   = useState<string | null>(null);
+  // Hotel o Villas: solo los departamentos de esa unidad. `deptsVista` es lo que se
+  // ve y se elige; `depts` sigue siendo la lista completa de la versión.
+  const [unidad] = useUnidad();
+  const deptsVista = useMemo(() => deptosDeLaUnidad(depts, unidad), [depts, unidad]);
+  useEffect(() => {
+    if (!depts.length) return;
+    setSelected(prev => (prev && deptsVista.some(d => d.dept_code === prev))
+      ? prev : (deptsVista[0]?.dept_code ?? null));
+  }, [depts, deptsVista]);
   const [positions, setPositions]     = useState<Position[]>([]);
   const [summary, setSummary]         = useState<DeptSummaryMonth[]>([]);
   const [view, setView]               = useState<ViewMode>("summary");
@@ -131,22 +141,30 @@ export default function PayrollCheckbookPage() {
       await cargarDepartamentos();   // los nombres y qué está escondido
       const d = withExtraDepts(raw);
       setDepts(d);
-      setSelected(prev => (prev && d.some(x => x.dept_code === prev)) ? prev : (d[0]?.dept_code ?? null));
+      // Qué departamento se abre lo decide el efecto de `deptsVista`, que sabe de
+      // qué unidad se trata.
     }).catch(() => { /* sin depts para este escenario */ });
   }, [scenarioId]);
 
+  // El último departamento PEDIDO. Al cambiar rápido (o al entrar con una unidad
+  // elegida) quedan dos pedidos en el aire y ganaba el que llegara último: la pantalla
+  // decía «0115 Villas» con los renglones de Rooms.
+  const pedido = useRef("");
   const loadDept = useCallback(async (deptCode: string) => {
     if (!scenarioId) return;
+    const este = `${scenarioId}/${deptCode}`;
+    pedido.current = este;
     setDeptLoading(true);
     try {
       const [cb, sum] = await Promise.all([
         getDeptCheckbook(scenarioId, deptCode),
         getDeptSummary(scenarioId, deptCode),
       ]);
+      if (pedido.current !== este) return;   // ya se pidió otro
       setPositions(cb.positions);
       setSummary(sum);
     } finally {
-      setDeptLoading(false);
+      if (pedido.current === este) setDeptLoading(false);
     }
   }, [scenarioId]);
 
@@ -376,7 +394,7 @@ export default function PayrollCheckbookPage() {
             padding: "5px 10px", fontSize: 13, cursor: "pointer",
           }}
         >
-          {depts.map(d => (
+          {deptsVista.map(d => (
             <option key={d.dept_code} value={d.dept_code}>
               {d.dept_code} — {d.dept_name}
             </option>
@@ -468,7 +486,7 @@ export default function PayrollCheckbookPage() {
       {editPos && (
         <EditPositionModal
           pos={editPos}
-          depts={depts}
+          depts={deptsVista}
           busy={busy === "edit"}
           onClose={() => setEditPos(null)}
           onSave={fields => handleSaveEdit(editPos, fields)}
@@ -477,7 +495,7 @@ export default function PayrollCheckbookPage() {
 
       {addModal && (
         <AddPositionsModal
-          depts={depts}
+          depts={deptsVista}
           defaultDept={selectedDept ?? (depts[0]?.dept_code ?? "")}
           scenarioId={scenarioId}
           busy={busy === "add"}

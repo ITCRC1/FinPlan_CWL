@@ -5782,5 +5782,40 @@
     "planFte": "FTE del plan (horas ÷ horas de 1 FTE)",
     "planFteReal": "FTE · Integrity (9980 ÷ horas de 1 FTE)",
     "planHorasTotal": "Total hotel · horas del plan"
+  },
+  "unidad": {
+    "titulo": "Unidad",
+    "consolidado": "Consolidado",
+    "hotel": "Hotel",
+    "villas": "Villas",
+    "notaVillas": "Villas carga solo lo propio: su personal, su OPEX, su lavandería y lo que consumen sus huéspedes. Cocina, administración, mantenimiento y energía quedan en Hotel.",
+    "notaHotel": "Hotel es el consolidado menos Villas. Aquí quedan completos los gastos compartidos: cocina, administración, mantenimiento y energía.",
+    "soloConsolidado": "Está trabajando en la unidad {unidad}, pero esta pantalla muestra el consolidado (Hotel + Villas).",
+    "ayudaIngreso": "Solo lectura. Sale de las tarifas, la ocupación y los huéspedes de esta unidad; se cambian en sus pestañas.",
+    "ayudaCostos": "Solo lectura. Es la parte del costo de ventas que corresponde a esta unidad, según su ingreso, sus huéspedes y sus noches. El % o la tarifa se cambia en Consolidado.",
+    "disponibles": "Noches disponibles",
+    "ocupadas": "Noches ocupadas",
+    "huespedes": "Huéspedes",
+    "ocupacion": "Ocupación",
+    "totalIngreso": "TOTAL INGRESO",
+    "totalCosto": "TOTAL COSTO DE VENTAS",
+    "lineas": {
+      "rooms": "Habitaciones",
+      "food": "Comida",
+      "beverage": "Bebida",
+      "activities": "Tours",
+      "transport": "Traslado",
+      "sustainability": "Sustainability",
+      "spa": "Spa",
+      "wellness": "Wellness",
+      "retail": "Retail",
+      "fnb_misc": "A&B misceláneo",
+      "innoceana": "Innoceana",
+      "laundry": "Lavandería",
+      "club": "Club",
+      "club_actividad": "Club – actividades",
+      "club_visitantes": "Club – visitantes"
+    },
+    "calculando": "Calculando la unidad…"
   }
 }

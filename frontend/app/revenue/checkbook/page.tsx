@@ -20,6 +20,8 @@ import { useTranslations } from "next-intl";
 import { money2 } from "@/lib/fmt";
 import { Fragment, useEffect, useRef, useState, useCallback } from "react";
 import { HOTEL_ID } from "@/lib/hotel";
+import { useUnidad } from "@/lib/unidad";
+import CuadroUnidad from "@/components/CuadroUnidad";
 import { bajarCuadros, type Cuadro, type ColumnaCuadro, type FilaCuadro } from "@/lib/exportCuadro";
 import {
   getScenarios, getRevenueCheckbook, saveRevenueCheckbook, setRevenueSource,
@@ -167,6 +169,7 @@ export default function RevenueCheckbookPage() {
   const [stats, setStats] = useState<RoomStats | null>(null);
   const [source, setSource] = useState<RevenueSource>("drivers");
   const [pestana, setPestana] = useState<string>("checkbook");
+  const [unidad] = useUnidad();
   const PESTANAS: [string, string][] = [
     ["checkbook", t("tabCheckbook")], ["supuestos", t("tabSupuestos")],
     ["ocupacion", t("tabOcupacion")], ["rack", t("tabRack")],
@@ -748,7 +751,10 @@ export default function RevenueCheckbookPage() {
 
       {/* El checkbook queda montado (y con lo que se esté escribiendo) aunque se
           mire otra pestaña. */}
-      <div style={{ display: source === "drivers" && pestana !== "checkbook" ? "none" : undefined }}>
+      {unidad && scenarioId && pestana === "checkbook" && (
+        <CuadroUnidad scenarioId={scenarioId} unidad={unidad} cual="ingreso" />
+      )}
+      <div style={{ display: unidad || (source === "drivers" && pestana !== "checkbook") ? "none" : undefined }}>
 
       {/* Owner, 2026-12-10: «acá hay que quitar botones que no aplican». En una
           versión por drivers el texto de cómo escribir el checkbook, el

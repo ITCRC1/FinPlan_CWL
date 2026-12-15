@@ -419,6 +419,17 @@ export async function recalculateScenario(scenarioId: string) {
   }>(`/pl/${scenarioId}/recalculate/`);
 }
 
+/** Ingreso y costo de ventas de una unidad de negocio, mes a mes. */
+export interface DetalleUnidad {
+  noches: { rooms_available: number; rooms_occupied: number; guests: number; ingreso_habitaciones: number }[];
+  ingreso: { linea: string; meses: number[] }[];
+  costos: { dept_code: string; dept_name: string; account_code: string; account_name: string;
+            modo: string; meses: number[] }[];
+}
+export async function getUnidad(scenarioId: string, unidad: string) {
+  return api.get<DetalleUnidad>(`/unidades/${scenarioId}/${unidad}/`);
+}
+
 export async function getScenarios(
   hotelId: string,
   // ⚠️ Los espejos del Pre-Cierre NO salen por defecto. Un espejo es un ACTUAL
@@ -3543,8 +3554,8 @@ export async function getPLMonth(scenarioId: string, month: number) {
   );
 }
 
-export async function getPLMonthly(scenarioId: string): Promise<PLMonthly> {
-  return api.get<PLMonthly>(`/pl/${scenarioId}/monthly/`);
+export async function getPLMonthly(scenarioId: string, unidad?: "" | "hotel" | "villas"): Promise<PLMonthly> {
+  return api.get<PLMonthly>(`/pl/${scenarioId}/monthly/${unidad ? `?unidad=${unidad}` : ""}`);
 }
 
 // ── Budget Big Picture ────────────────────────────────────────────────────────

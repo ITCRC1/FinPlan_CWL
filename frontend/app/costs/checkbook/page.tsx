@@ -19,6 +19,8 @@ import {
 import { mergeDepts, deptName, cargarDepartamentos, type CwlDept } from "@/lib/cwl-depts";
 import { money2 } from "@/lib/fmt";
 import { HOTEL_ID } from "@/lib/hotel";
+import { useUnidad } from "@/lib/unidad";
+import CuadroUnidad from "@/components/CuadroUnidad";
 import IrA from "@/components/IrA";
 
 const MONTHS_FALLBACK = ["Ene","Feb","Mar","Abr","May","Jun","Jul","Ago","Sep","Oct","Nov","Dic"];
@@ -137,6 +139,7 @@ export default function CostsCheckbookPage() {
   const [depts, setDepts]                 = useState<CwlDept[]>([]);
   const [selectedDept, setSelected]       = useState<string | null>(null);
   const [checkbook, setCheckbook]         = useState<CostDeptCheckbook | null>(null);
+  const [unidad] = useUnidad();
   const [summary, setSummary]             = useState<CostMonthlySummary[]>([]);
   const [loading, setLoading]             = useState(true);
   const [deptLoading, setDeptLoading]     = useState(false);
@@ -430,8 +433,9 @@ export default function CostsCheckbookPage() {
           ))}
         </select>
 
-        {/* Dept selector */}
-        <select
+        {/* Dept selector. Con una unidad elegida se ven todos sus departamentos en un
+            solo cuadro de lectura: ni se elige uno ni hay qué cargar. */}
+        {!unidad && <select
           value={selectedDept ?? ""}
           onChange={e => setSelected(e.target.value)}
           style={{
@@ -446,11 +450,12 @@ export default function CostsCheckbookPage() {
               {d.dept_code} — {d.dept_name}
             </option>
           ))}
-        </select>
+        </select>}
 
         {/* Action buttons */}
         <div style={{ marginLeft: "auto", display: "flex", gap: 8, alignItems: "center" }}>
           <RecalcButton scenarioId={scenarioId} />
+          {!unidad && <>
           <button
             onClick={() => setAddModal(true)}
             disabled={!scenarioId}
@@ -502,6 +507,7 @@ export default function CostsCheckbookPage() {
               border: "1px solid #2962FF", cursor: xlsxUp ? "default" : "pointer",
             }}
           >{xlsxUp ? t("uploading") : t("uploadExcel")}</button>
+          </>}
         </div>
       </div>
       {xlsxMsg && (
@@ -565,7 +571,11 @@ export default function CostsCheckbookPage() {
         <p style={{ color: "var(--text-secondary)", fontSize: 12 }}>{t("loadingDept")}</p>
       )}
 
-      {!loading && !error && !deptLoading && checkbook && (
+      {!loading && !error && unidad && scenarioId && (
+        <CuadroUnidad scenarioId={scenarioId} unidad={unidad} cual="costos" />
+      )}
+
+      {!loading && !error && !unidad && !deptLoading && checkbook && (
         <div className="fin-sticky" style={{ overflowX: "auto" }}>
           <table className="fin-table" style={{ minWidth: 1400, fontSize: 12 }}>
             <thead>

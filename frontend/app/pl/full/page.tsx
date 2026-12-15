@@ -12,6 +12,7 @@ import {
 import { recalcularYContar } from "@/lib/recalcular";
 import { useEscenarioDe } from "@/lib/escenarioPreferido";
 import IrA from "@/components/IrA";
+import { useUnidad } from "@/lib/unidad";
 
 const MONTHS_FALLBACK = ["Ene","Feb","Mar","Abr","May","Jun","Jul","Ago","Sep","Oct","Nov","Dic"];
 
@@ -202,7 +203,12 @@ export default function PLFullPage() {
   const tm = useTranslations("months");
   const MONTHS = (tm.raw("short") as string[]) ?? MONTHS_FALLBACK;
   const [scenarios, setScenarios] = useState<Scenario[]>([]);
-  const [plById, setPlById] = useState<Record<string, PLMonthly>>({});
+  const [plTodo, setPlById] = useState<Record<string, PLMonthly>>({});
+  // Hotel o Villas: el P&L de esa unidad, pedido solo para las columnas que se ven.
+  const [unidad] = useUnidad();
+  const tu = useTranslations("unidad");
+  const [plUnidad, setPlUnidad] = useState<Record<string, PLMonthly>>({});
+  const [noSepara, setNoSepara] = useState<string[]>([]);
   // Col 1 = el real de referencia, Col 2 = el presupuesto, Col 3 = el forecast.
   // Una llave por columna: con una sola compartida, elegir en una le cambiaria
   // el escenario a las otras dos. Mientras nadie las mueva abren con los
@@ -218,6 +224,29 @@ export default function PLFullPage() {
   const [newFcSaving, setNewFcSaving] = useState(false);
   const [closingMonth, setClosingMonth] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);  // 'mode' | 'recalc' feedback
+
+  // Con una unidad elegida NUNCA se cae al consolidado: la columna queda vacía y se
+  // dice por qué. Un consolidado con el título «Villas» es peor que un vacío.
+  const plById = unidad ? plUnidad : plTodo;
+  useEffect(() => {
+    setPlUnidad({}); setNoSepara([]);
+    // Mientras la pantalla baja el P&L de todos los escenarios no se pide nada: quedaba
+    // en la cola detrás de ellos y se descartaba al llegar, para volver a pedirlo.
+    if (!unidad || loading) return;
+    let vivo = true;
+    const ids = [...new Set([col1Id, col2Id, col3Id].filter(Boolean))];
+    Promise.allSettled(ids.map(id => getPLMonthly(id, unidad))).then(rs => {
+      if (!vivo) return;
+      const ok: Record<string, PLMonthly> = {}; const mal: string[] = [];
+      rs.forEach((r, i) => {
+        if (r.status === "fulfilled") ok[ids[i]] = r.value;
+        else mal.push(r.reason instanceof Error ? r.reason.message : String(r.reason));
+      });
+      setPlUnidad(ok); setNoSepara(mal);
+    });
+    return () => { vivo = false; };
+    // `plTodo` está a propósito: tras recalcular, la unidad también se vuelve a pedir.
+  }, [unidad, col1Id, col2Id, col3Id, plTodo, loading]);
 
   useEffect(() => {
     (async () => {
@@ -431,9 +460,11 @@ export default function PLFullPage() {
     }
 
     try {
-      await bajarCuadros(`PL_${viewLbl.replace(/\s/g, "_")}`, [{
-        titulo: `P&L — ${hotel.corto}`,
-        subtitulo: t("colsCompareSub", { vista: viewLbl }),
+      const deQuien = unidad ? ` — ${tu(unidad)}` : "";
+      await bajarCuadros(`PL_${unidad ? `${unidad}_` : ""}${viewLbl.replace(/\s/g, "_")}`, [{
+        titulo: `P&L — ${hotel.corto}${deQuien}`,
+        subtitulo: t("colsCompareSub", { vista: viewLbl })
+          + (unidad ? ` · ${tu(unidad === "villas" ? "notaVillas" : "notaHotel")}` : ""),
         hoja: `PL ${viewLbl}`,
         columnas, filas,
       }]);
@@ -442,7 +473,7 @@ export default function PLFullPage() {
       // descarga fallida basta con avisar sin perder el P&L.
       alert(e instanceof Error ? e.message : t("excelFallo"));
     }
-  }, [scenarios, col1Id, col2Id, col3Id, month, ytd, maps, kpiMaps, grouped, hotel, t, tc]);
+  }, [scenarios, col1Id, col2Id, col3Id, month, ytd, maps, kpiMaps, grouped, hotel, t, tc, tu, unidad]);
 
   if (loading) return <div style={{ padding: 32, color: "var(--text-dim)" }}>{t("loadingScenarios")}</div>;
   if (error)   return <div style={{ padding: 32, color: "var(--negative)" }}>{error}</div>;
@@ -471,10 +502,13 @@ export default function PLFullPage() {
       {/* ── Header ── */}
       <div style={{ marginBottom: 24, display: "flex", alignItems: "flex-start", justifyContent: "space-between" }}>
         <div>
-          <h1 style={{ fontSize: 22, fontWeight: 700, marginBottom: 4 }}>{t("fullTitle", { hotel: hotel.corto })}</h1>
+          <h1 style={{ fontSize: 22, fontWeight: 700, marginBottom: 4 }}>{t("fullTitle", { hotel: hotel.corto })}{unidad ? ` — ${tu(unidad)}` : ""}</h1>
           <p style={{ fontSize: 12, color: "var(--text-dim)" }}>
             {t("colsCompareSub", { vista: viewLabel })}
           </p>
+          {noSepara.map(m => (
+            <p key={m} style={{ fontSize: 12, color: "var(--negative)", marginTop: 4 }}>{m}</p>
+          ))}
         </div>
         <div className="no-print" style={{ display: "flex", gap: 8, marginTop: 4 }}>
           <button onClick={exportExcel} style={{
@@ -658,6 +692,15 @@ export default function PLFullPage() {
 
       {/* ── P&L Table ── */}
       <div id="pl-print-area">
+      {/* Va DENTRO del área que se imprime: una hoja de Villas sin decirlo circula
+          como si fuera el hotel entero. */}
+      {unidad && (
+        <p style={{ fontSize: 12.5, color: "var(--text-secondary)", margin: "0 0 12px" }}>
+          <b>{hotel.corto} — {tu(unidad)}.</b>{" "}
+          {tu(unidad === "villas" ? "notaVillas" : "notaHotel")}
+          {!Object.keys(plUnidad).length && !noSepara.length && <> <i>{tu("calculando")}</i></>}
+        </p>
+      )}
 
       {/* ── KPI Stats Header ── */}
       {(kpiMaps.c1 || kpiMaps.c2 || kpiMaps.c3) && (

@@ -65,6 +65,12 @@ MENSAJES: dict[str, dict[str, str]] = {
     "escenario.no_encontrado": {
         "es": "Escenario no encontrado",
         "en": "Scenario not found"},
+    "unidad.desconocida": {
+        "es": "No existe la unidad «{unidad}». Las unidades son hotel y villas.",
+        "en": "There is no unit “{unidad}”. The units are hotel and villas."},
+    "unidad.no_separable": {
+        "es": "{version} no se puede separar en Hotel y Villas: sus números vienen de un archivo o de un ingreso digitado en un solo monto.",
+        "en": "{version} cannot be split into Hotel and Villas: its numbers come from a file or from revenue typed in as a single amount."},
     "horizonte.invalido": {
         "es": "El ámbito tiene que ser month, ytd o full",
         "en": "Scope must be month, ytd or full"},

@@ -27,16 +27,22 @@
 import { useMemo } from "react";
 
 import { useContexto } from "./contexto";
+import { useUnidad } from "./unidad";
 import type { RoomType } from "./api";
 
 /** Los sets que hoy existen colgando de Rooms. */
 export const SET_VILLAS = "0115";
 export const SET_RESIDENCIAS = "0116";
+/** Todo menos Villas: la unidad Hotel (`lib/unidad.ts`). No es un departamento. */
+export const SET_HOTEL = "HOTEL";
 
 /** El set que pide la dirección, o `""` si no pide ninguno. */
 export function useRoomSet(): string {
   const { set } = useContexto();
-  return (set ?? "").trim();
+  const [unidad] = useUnidad();
+  const deLaUrl = (set ?? "").trim();
+  if (deLaUrl) return deLaUrl;
+  return unidad === "villas" ? SET_VILLAS : unidad === "hotel" ? SET_HOTEL : "";
 }
 
 /**
@@ -50,6 +56,7 @@ export function useRoomSet(): string {
  */
 export function tiposDelSet(tipos: RoomType[], set: string): RoomType[] {
   if (!set) return tipos;
+  if (set === SET_HOTEL) return tipos.filter(t => (t.dept_code || "").trim() !== SET_VILLAS);
   return tipos.filter(t => (t.dept_code || "").trim() === set);
 }
 

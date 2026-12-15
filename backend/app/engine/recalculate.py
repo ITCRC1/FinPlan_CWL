@@ -124,12 +124,17 @@ async def revenue_results_from_checkbook(
 
 async def load_revenue_results(session, scenario: Scenario,
                                supuestos: dict | None = None,
-                               factor_sust=None) -> dict[int, RevenueResult]:
+                               factor_sust=None,
+                               sin_tipos: set[str] | None = None) -> dict[int, RevenueResult]:
     """Compute RevenueResult for all 12 months (mirrors revenue_api).
 
     En modo drivers aplica los supuestos de la versión (% que no consume,
     Retail/Innoceana % de Rooms…), ver `app/engine/supuestos_ingreso.py`.
-    `supuestos` y `factor_sust` son solo para SIMULAR sin guardar."""
+    `supuestos` y `factor_sust` son solo para SIMULAR sin guardar.
+
+    `sin_tipos`: el mismo ingreso sin esas categorías (ver `engine/unidades.py`).
+    Se les quitan unidades y noches pero NO la tarifa: el factor neto de la versión
+    sale de las tarifas, y sacarlas le cambiaría el precio del paquete al resto."""
     if getattr(scenario, "revenue_source", "drivers") == "checkbook":
         return await revenue_results_from_checkbook(session, scenario)
     sid = scenario.id
@@ -154,6 +159,8 @@ async def load_revenue_results(session, scenario: Scenario,
         .order_by(RoomTypeConfig.sort_order)
     )).scalars().all()
     room_type_units = {rt.id: rt.units for rt in room_types}
+    if sin_tipos:
+        occupancies = [o for o in occupancies if o.room_type_id not in sin_tipos]
     # Override de unidades por escenario (master data por año), si existe.
     from app.models.scenario_master import ScenarioMaster
     sm = (await session.execute(
@@ -167,6 +174,10 @@ async def load_revenue_results(session, scenario: Scenario,
                     room_type_units[rtid] = int(u)
         except (ValueError, TypeError):
             pass
+
+    for rtid in sin_tipos or ():
+        if rtid in room_type_units:
+            room_type_units[rtid] = 0
 
     # Los meses que el hotel NO opera. Sin esto el modelo devolvía las noches
     # del calendario y el recálculo las escribía de vuelta en `scenario_stats`:
@@ -428,7 +439,8 @@ async def actual_pl_lines_for_month(session, scenario_id: str, month: int) -> di
 
 # ─── Checkbook → account-level rows (budget/forecast built from scratch) ──────
 async def checkbook_account_rows_for_month(
-    session, scenario_id: str, month: int, *, respetar: frozenset[str] = frozenset()
+    session, scenario_id: str, month: int, *, respetar: frozenset[str] = frozenset(),
+    solo: frozenset[str] | None = None,
 ) -> list[dict]:
     """
     Roll the in-app checkbooks up to account-level rows
@@ -471,12 +483,17 @@ async def checkbook_account_rows_for_month(
         d = (dept or "").strip()
         return d if d in respetar else pl_engine.consolidate_dept(d)
 
+    # `solo`: únicamente lo de esos departamentos, mirando el SUYO y no el padre
+    # (Villas cuelga de Rooms). Lo usa el P&L por unidad de negocio.
+    def entra(dept: str) -> bool:
+        return solo is None or (dept or "").strip() in solo
+
     opex = (await session.execute(
         select(OpexEntry).where(OpexEntry.scenario_id == scenario_id)
     )).scalars().all()
     for e in opex:
         amt = e.get_month(month) or ZERO
-        if amt:
+        if amt and entra(e.dept_code):
             rows.append({"account_code": e.account_code, "dept_code": cd(e.dept_code),
                          "amount": amt})
 
@@ -485,7 +502,7 @@ async def checkbook_account_rows_for_month(
     )).scalars().all()
     for e in costs:
         amt = e.get_month(month) or ZERO
-        if amt:
+        if amt and entra(e.dept_code):
             rows.append({"account_code": e.account_code, "dept_code": cd(e.dept_code),
                          "amount": amt})
 
@@ -496,6 +513,8 @@ async def checkbook_account_rows_for_month(
         )
     )).scalars().all()
     for e in payroll:
+        if not entra(e.dept_code):
+            continue
         for col in PAYROLL_ALL_COLS:
             amt = getattr(e, col) or ZERO
             if amt:
@@ -514,7 +533,7 @@ async def checkbook_account_rows_for_month(
     )).scalars().all()
     for e in repartos:
         amt = e.amount_usd or ZERO
-        if amt:
+        if amt and entra(e.target_dept):
             rows.append({"account_code": e.account, "dept_code": cd(e.target_dept),
                          "amount": amt})
 
