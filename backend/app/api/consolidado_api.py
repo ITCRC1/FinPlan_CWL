@@ -54,9 +54,15 @@ async def consolidado_propia(
     year: int = Query(..., ge=2000, le=2100),
     tipo: str = Query("BUDGET", description="BUDGET · FORECAST · ACTUAL"),
     version: str | None = Query(None, description="Versión exacta; por defecto, la más reciente"),
+    unidad: str | None = Query(None, description="hotel · villas; sin ella, el consolidado"),
     quien: str = Depends(lector_del_consolidado),
 ):
-    """El P&L de esta propiedad, listo para consolidar."""
+    """El P&L de esta propiedad, listo para consolidar.
+
+    `unidad` (Hotel Consolidation, 2026-12-15): el mismo P&L con solo lo de esa
+    unidad de negocio, tal como lo muestra la pantalla (`engine/unidades.py`).
+    La respuesta la repite en `unidad`: quien la pide comprueba que vino, y no
+    confunde el consolidado de una propiedad sin unidades con una de ellas."""
     tipo = tipo.upper()
     if tipo not in TIPOS:
         raise ErrorApi(422, "consolidado.tipo_invalido", tipos=", ".join(TIPOS))
@@ -85,8 +91,13 @@ async def consolidado_propia(
             raise ErrorApi(404, "consolidado.sin_escenario",
                            propiedad=HOTEL_NAME, tipo=tipo, anio=year)
 
-        mensual = await pl_api._monthly_results(session, escenario)
-        anual = pl_api._aggregate(mensual, 12)
+        if unidad:
+            from app.api.unidades_api import pl_de_la_unidad
+            mensual = await pl_de_la_unidad(session, escenario, unidad)
+        else:
+            mensual = await pl_api._monthly_results(session, escenario)
+        # En una unidad el impuesto ya viene repartido: ver `get_pl_monthly`.
+        anual = pl_api._aggregate(mensual, 12, lo_subido_manda=bool(unidad))
 
         # Se arma por CÓDIGO de línea, no por posición: dos propiedades pueden
         # tener líneas distintas (una sin Spa, otra sin Club) y la suma del que
@@ -111,6 +122,7 @@ async def consolidado_propia(
             "hotel_name": HOTEL_NAME,
             "year": year,
             "tipo": tipo,
+            "unidad": unidad or "",
             "escenario": {
                 "id": escenario.id,
                 "version": escenario.version,
