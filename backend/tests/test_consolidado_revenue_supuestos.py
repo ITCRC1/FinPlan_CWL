@@ -93,3 +93,67 @@ def test_la_ruta_es_de_solo_lectura_y_usa_la_llave():
     assert "lector_del_consolidado" in cuerpo
     for escribe in ("db.add(", ".commit(", ".delete(", "flush("):
         assert escribe not in cuerpo
+
+
+# ── Lo que el motor usa cada mes (owner, 2026-12-15) ─────────────────────────
+MOTOR = {"food": 126.0, "tours": 114.0, "transport": 50.0, "sust_rate": 27.873, "bev": 34.0}
+CTX = {"np_anual": 10, "racks": {"food": 126, "tours": 342, "transport": 150, "sust_rate": 30.97}}
+
+
+def _por_mes(**sup):
+    from app.engine import supuestos_ingreso as SI
+    return SI.perillas_por_mes(SI.validar(sup), MOTOR, CTX, 3)
+
+
+def test_sin_supuestos_mensuales_cada_mes_es_el_anual():
+    d = _por_mes(no_consume_pct=5)
+    assert d["food"] == [126.0] * 12 and d["bev_ratio"] == [34.0] * 12
+    assert d["tours"] == [342.0] * 12 and d["transport"] == [150.0] * 12   # por estadía
+    assert d["no_consume_pct"] == [5.0] * 12 and d["sust_non_pay"] == [10.0] * 12
+    assert all(abs(v - 30.97) < 1e-9 for v in d["sust_rate"])              # sin el 10 % ya descontado
+
+
+def test_el_mes_escrito_manda_y_el_vacio_hereda():
+    d = _por_mes(mensual={"bev_pct": [29] + [None] * 11, "no_consume_pct": [None, 15] + [None] * 10,
+                          "food_rate": [None] * 11 + [140]})
+    assert d["bev_ratio"][:2] == [29.0, 34.0]
+    assert d["no_consume_pct"][:3] == [0.0, 15.0, 0.0]
+    assert d["food"][0] == 126.0 and abs(d["food"][11] - 140) < 1e-9
+
+
+def test_perillas_por_mes_reproduce_el_motor():
+    """Con esas perillas, la cuenta del libro da lo mismo que `aplicar`."""
+    from decimal import Decimal as D
+    from app.engine import supuestos_ingreso as SI
+    from app.engine.revenue_calculator import RevenueResult
+    sup = SI.validar({"no_consume_pct": 5, "mensual": {
+        "bev_pct": [29] + [None] * 11, "no_consume_pct": [15] + [None] * 11,
+        "tours_rate": [300] + [None] * 11, "sust_no_paga_pct": [20] + [None] * 11}})
+    pax, nf = 1000, 0.8
+    r = {m: RevenueResult(month=m, year=2027, food=D("100800"), beverage=D("34272"), activities=D("91200"),
+                          transport=D("40000"), sustainability=D("27873")) for m in (1, 2)}
+    SI.aplicar(r, sup, ctx=CTX)
+    p = SI.perillas_por_mes(sup, MOTOR, CTX, 3)
+    for m in (1, 2):
+        i, k = m - 1, 1 - p["no_consume_pct"][m - 1] / 100
+        food = pax * p["food"][i] * nf * k
+        esperado = {"food": food, "beverage": food * p["bev_ratio"][i] / 100,
+                    "activities": pax / 3 * p["tours"][i] * nf * k,
+                    "transport": pax / 3 * p["transport"][i] * nf * k,
+                    "sustainability": pax * p["sust_rate"][i] * (1 - p["sust_non_pay"][i] / 100)}
+        for linea, v in esperado.items():
+            assert abs(float(getattr(r[m], linea)) - v) < 0.011, (m, linea)
+
+
+def test_las_efectivas_bajan_por_mes_y_solo_si_vienen():
+    assert not [k for k in _filas() if k.startswith("EFECT|")]
+    d = _filas(efectivas={"bev_ratio": [29.0] + [34.0] * 11})
+    assert d["EFECT|bev_ratio|1"]["valor"] == 29.0 and d["EFECT|bev_ratio|12"]["valor"] == 34.0
+
+
+def test_la_ocupacion_reproduce_las_noches_guardadas():
+    from app.api.consolidado_rooms_api import ocupacion_exacta
+    v = ocupacion_exacta(0.151757, 36.4216, 8, 30)
+    assert round(v * 240, 4) == 36.4216 and round(v, 6) == 0.151757
+    assert ocupacion_exacta(0.5, 10, 8, 30) == 0.5      # no dicen lo mismo: manda el %
+    assert ocupacion_exacta(0.5, None, 8, 30) == 0.5 and ocupacion_exacta(None, 0, 0, 30) == 0

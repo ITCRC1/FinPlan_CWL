@@ -266,6 +266,52 @@ def aplicar(resultados: dict, sup: dict, factor_sust: Decimal | None = None,
                 setattr(r, linea, _q(r.rooms * pct / Decimal("100")))
 
 
+def perillas_por_mes(sup: dict, motor: dict, ctx: dict, noches: float) -> dict[str, list[float]]:
+    """Lo que el motor usa en CADA mes, con los nombres de las perillas del checkbook.
+
+    Owner, 2026-12-15, sobre el Master File: el libro reconstruye el ingreso con
+    fórmulas y solo recibía las perillas anuales de la calculadora del checkbook. En una
+    versión por drivers esas no son las que corren: desde que los supuestos van por mes,
+    las hojas R1–R8 dejaron de cuadrar. Esto entrega los de verdad, mes a mes.
+
+    `motor`: {"food", "tours", "transport", "sust_rate"} por pax-noche y "bev" (% de
+    Food), tal como están en `package_configs`. `noches`: noches por estadía, para
+    devolver Tours y Transporte por estadía, que es como los muestra el libro.
+    """
+    mens, racks = sup.get("mensual") or {}, (ctx or {}).get("racks") or {}
+    np_a = float((ctx or {}).get("np_anual") or 0)
+
+    def mes(k: str, i: int):
+        vals = mens.get(k)
+        return None if not vals or vals[i] is None else float(vals[i])
+
+    def tarifa(k: str, i: int) -> float:
+        clave = TARIFAS_MES[k][0]
+        v, base = mes(k, i), racks.get(clave)
+        return float(motor.get(clave) or 0) * (v / float(base) if v is not None and base else 1)
+
+    def pct(k: str, i: int, anual) -> float:
+        v = mes(k, i)
+        return float(anual or 0) if v is None else v
+
+    # La tarifa del fee en el motor ya trae descontado el % que no paga del año.
+    cobrado = 1 - np_a / 100
+    out: dict[str, list[float]] = {k: [] for k in (
+        "food", "tours", "transport", "bev_ratio", "no_consume_pct", "sust_rate",
+        "sust_non_pay", "retail_pct", "innoceana_pct")}
+    for i in range(12):
+        out["food"].append(tarifa("food_rate", i))
+        out["tours"].append(tarifa("tours_rate", i) * noches)
+        out["transport"].append(tarifa("transport_rate", i) * noches)
+        out["bev_ratio"].append(pct("bev_pct", i, motor.get("bev")))
+        out["no_consume_pct"].append(pct("no_consume_pct", i, sup.get("no_consume_pct")))
+        out["sust_rate"].append(tarifa("sust_rate", i) / cobrado if cobrado else 0.0)
+        out["sust_non_pay"].append(pct("sust_no_paga_pct", i, np_a))
+        out["retail_pct"].append(pct("retail_pct", i, sup.get("retail_pct")))
+        out["innoceana_pct"].append(pct("innoceana_pct", i, sup.get("innoceana_pct")))
+    return out
+
+
 def lineas_calculadas(sup: dict) -> set[str]:
     """Las líneas «manuales» que con estos supuestos pasan a calcularse."""
     return {ln.upper() for ln in ("retail", "innoceana") if sup.get(f"{ln}_modo") == "pct_rooms"}

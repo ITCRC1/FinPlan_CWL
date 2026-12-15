@@ -258,6 +258,9 @@ async def channel_mix(year: int = Query(..., ge=2000, le=2100), metric: str = Qu
 #     PERILLA|<nombre>|0            food, tours, transport, nights_per_stay…
 #     CB|<LÍNEA>|<m>                lo guardado en el Revenue Checkbook
 #     OTRO|<LÍNEA>|<m>              montos de `revenue_other`
+#     EFECT|<perilla>|<m>           solo en versiones por drivers: lo que el motor
+#                                   usa ESE mes (2026-12-15). Manda sobre PERILLA.
+#     INFO|retail_modo|0 · INFO|innoceana_modo|0   manual / pct_rooms
 #
 # ⚠️ Las perillas siguen el MISMO orden que la pantalla del checkbook: semilla
 # del hotel, luego paquete del escenario, luego lo guardado a mano. Si el libro
@@ -270,9 +273,24 @@ def nombre_del_set(dept_code: str | None) -> str:
     return {"0115": "Villas", "0116": "Residences"}.get(dc, "Standard")
 
 
+def ocupacion_exacta(pct, noches, unidades: int, dias: int) -> float:
+    """El % de ocupación que reproduce las noches guardadas, que son las que usa el motor.
+
+    `occupancy_pct` se guarda a 6 decimales y en las categorías con muchas noches eso
+    movía centavos del año (Draft2 y Draft3, setiembre, 2026-12-15). Si las dos cosas no
+    dicen lo mismo, manda el %: es lo que se digitó.
+    """
+    p, disp = float(pct or 0), unidades * dias
+    if not disp or noches is None:
+        return p
+    exacta = float(noches) / disp
+    return exacta if abs(exacta - p) < 0.000002 else p
+
+
 def filas_supuestos(info: dict, tipos: list[dict], por_tipo_mes: dict, dias: list[int],
                     abiertos: list[int], canales: list[dict], factor_neto: list[float],
-                    perillas: dict, checkbook: dict, otros: dict) -> list[dict]:
+                    perillas: dict, checkbook: dict, otros: dict,
+                    efectivas: dict | None = None) -> list[dict]:
     """La tabla larga. Puro, sin base, para poder probarlo solo.
 
     `tipos`: [{codigo, nombre, depto, unidades}] en el orden de la pantalla.
@@ -295,7 +313,8 @@ def filas_supuestos(info: dict, tipos: list[dict], por_tipo_mes: dict, dias: lis
         add(f"SET|{c}|0", None, nombre_del_set(t.get("depto")))
         for m in range(1, 13):
             d = por_tipo_mes.get((c, m)) or {}
-            add(f"OCC|{c}|{m}", d.get("occ") or 0)
+            add(f"OCC|{c}|{m}", ocupacion_exacta(d.get("occ"), d.get("noches"),
+                                                 t["unidades"], dias[m - 1]))
             add(f"RACK|{c}|{m}", d.get("rack") or 0)
             add(f"PAX|{c}|{m}", d.get("pax") or 0)
             if d.get("manual"):
@@ -317,6 +336,9 @@ def filas_supuestos(info: dict, tipos: list[dict], por_tipo_mes: dict, dias: lis
     for linea, meses in otros.items():
         for m in range(1, 13):
             add(f"OTRO|{linea}|{m}", meses[m - 1])
+    for nombre, meses in (efectivas or {}).items():
+        for m in range(1, 13):
+            add(f"EFECT|{nombre}|{m}", meses[m - 1])
     return filas
 
 
@@ -361,6 +383,7 @@ async def revenue_supuestos(
         c = codigo_de.get(ob.room_type_id)
         if c:
             por_tipo_mes.setdefault((c, ob.month), {})["occ"] = ob.occupancy_pct
+            por_tipo_mes[(c, ob.month)]["noches"] = ob.rooms_occupied
 
     cerrados = set(rt["closed_months"] or [])
     dias = [calendar.monthrange(esc.year, m)[1] for m in range(1, 13)]
@@ -400,8 +423,26 @@ async def revenue_supuestos(
             "fuente": getattr(esc, "revenue_source", "drivers") or "drivers",
             "categorias": len(tipos),
             "leido": _dt.datetime.now().strftime("%Y-%m-%d %H:%M")}
+
+    # En una versión por drivers las perillas de arriba son la calculadora del
+    # checkbook, no lo que corre: el motor usa el paquete y los supuestos por mes.
+    efectivas = None
+    if info["fuente"] != "checkbook":
+        from app.engine import supuestos_ingreso as SI
+        from app.engine.recalculate import contexto_supuestos
+        from app.models.package_config import PackageConfig
+        pk = {p.component: p for p in (await db.execute(select(PackageConfig).where(
+            PackageConfig.scenario_id == esc.id))).scalars()}
+        motor = {k: float(pk[c].rate_per_pax_night or 0) if c in pk else 0.0 for k, c in (
+            ("food", "FOOD"), ("tours", "ACTIVITIES"), ("transport", "TRANSPORT"),
+            ("sust_rate", "SUSTAINABILITY"))}
+        motor["bev"] = float(pk["BEVERAGE"].bev_food_ratio or 0) * 100 if "BEVERAGE" in pk else 0.0
+        sup = SI.leer(sm)
+        info["retail_modo"], info["innoceana_modo"] = sup["retail_modo"], sup["innoceana_modo"]
+        efectivas = SI.perillas_por_mes(sup, motor, await contexto_supuestos(db, esc.id, sup),
+                                        perillas.get("nights_per_stay") or 1)
     return {"contrato": CONTRATO, "hotel_id": HOTEL_ID, "hotel_name": HOTEL_NAME,
             "escenario": {"id": esc.id, "year": esc.year, "type": esc.type, "version": esc.version},
             "filas": filas_supuestos(info, tipos, por_tipo_mes, dias, abiertos, canales,
-                                     factor_neto, perillas, checkbook, otros),
+                                     factor_neto, perillas, checkbook, otros, efectivas),
             "leido_por": quien}
