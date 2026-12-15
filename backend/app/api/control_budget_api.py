@@ -555,6 +555,32 @@ async def _ultimo_precierre(db: AsyncSession, anio: int) -> dict | None:
             "subido": pc.creado_en.isoformat() if pc.creado_en else None}
 
 
+async def _precierre_por_mes(db: AsyncSession, anio: int) -> dict:
+    """Por cada mes con Pre-Cierre vigente: cuándo se subió y el tipo de cambio que trae.
+
+    Owner, 2026-12-15: en CWL OPS el Checkbook suma «contabilidad + pedidos». Los pedidos
+    de Proveeduría están en colones y solo cuentan los que la contabilidad todavía no
+    tiene: lo recibido después de subir el Pre-Cierre. Por eso hacen falta la hora de
+    la carga y el colón del mes. El tipo de cambio sale del propio Pre-Cierre (colones ÷
+    dólares de sus filas), que es el que usó la contabilidad.
+    """
+    from sqlalchemy import func
+    from app.models.precierre import Precierre, PrecierreFila
+    vigentes = (await db.execute(select(Precierre).where(
+        Precierre.hotel_id == HOTEL_ID, Precierre.anio == anio, Precierre.estado == "borrador")
+        .order_by(Precierre.mes, Precierre.creado_en.desc()))).scalars().all()
+    out: dict[int, dict] = {}
+    for pc in vigentes:
+        if pc.mes in out:
+            continue
+        crc, usd = (await db.execute(select(
+            func.sum(func.abs(PrecierreFila.mes_crc)), func.sum(func.abs(PrecierreFila.mes_usd)))
+            .where(PrecierreFila.precierre_id == pc.id, PrecierreFila.mes_crc.is_not(None)))).one()
+        tc = round(float(crc) / float(usd), 2) if crc and usd and float(usd) > 0 else None
+        out[pc.mes] = {"subido": pc.creado_en.isoformat() if pc.creado_en else None, "tipo_cambio": tc}
+    return out
+
+
 async def _armar_resumen(db: AsyncSession, anio: int, vis: set[str] | None, es_admin: bool) -> dict:
     ctx = await _contexto(db, anio)
     resp = await _responsables(db)
@@ -593,6 +619,7 @@ async def _armar_resumen(db: AsyncSession, anio: int, vis: set[str] | None, es_a
         "presupuesto": _etiqueta(ctx["presupuesto"]), "actual": _etiqueta(ctx["actual"]),
         "precierre": _etiqueta(ctx["espejo"]),
         "ultimo_precierre": await _ultimo_precierre(db, anio),
+        "precierre_por_mes": {str(m): v for m, v in (await _precierre_por_mes(db, anio)).items()},
         "meses_reales": sorted(ctx["meses_reales"]), "umbral": ctx["umbral"],
         "meses_forecast": sorted(ctx["meses_forecast"]), "forecast": _etiqueta(ctx["forecast"]),
         "mes_en_precierre": ctx["mes_en_precierre"],
