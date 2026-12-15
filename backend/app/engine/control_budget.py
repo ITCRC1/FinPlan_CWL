@@ -129,6 +129,8 @@ class Linea:
     presupuesto: list[float] = field(default_factory=lambda: [0.0] * 12)
     gastado: list[float] = field(default_factory=lambda: [0.0] * 12)
     permitido: list[float] = field(default_factory=lambda: [0.0] * 12)
+    #: Lo que proyectaba el Forecast de cada mes (ver `forecast_del_mes`).
+    forecast: list[float] = field(default_factory=lambda: [0.0] * 12)
     subdeptos: set[str] = field(default_factory=set)
 
     @property
@@ -162,6 +164,21 @@ def origen_de_meses(cerrados: set[int], precierre_al_dia: set[int]) -> tuple[set
     tope = max(pc) if pc else cerrado_hasta
     fc = set(range(cerrado_hasta + 1, tope)) - cerrados - pc
     return pc, fc
+
+
+def forecast_del_mes(escenarios: list, mes: int):
+    """El Forecast contra el que se mide un mes: el que todavía lo PROYECTABA.
+
+    Owner, 2026-12-15: en el Checkbook «solo quiero el mes… budget, forecast, gastado,
+    variance versus forecast». Un Forecast con actuales hasta el mes M ya trae el real
+    de M, así que medir contra él da variación cero: vale uno con corte anterior al mes.
+    Entre esos, el vigente (★); si no, el de corte más reciente y el más nuevo. Es la
+    misma regla que llena los meses abiertos en `_contexto`.
+    """
+    candidatos = [e for e in escenarios if (getattr(e, "actuals_through", 0) or 0) < mes]
+    return max(candidatos, key=lambda e: (bool(getattr(e, "is_current_forecast", False)),
+                                          getattr(e, "actuals_through", 0) or 0,
+                                          getattr(e, "created_at", None) or 0), default=None)
 
 
 def cambios_de_planilla(posiciones: list[dict], mes: int) -> dict:

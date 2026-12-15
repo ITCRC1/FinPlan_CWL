@@ -177,3 +177,16 @@ def test_cada_mes_abierto_usa_su_precierre_y_si_no_el_forecast():
     assert cb.origen_de_meses(set(range(1, 11)), {9, 10}) == (set(), set())
     # Sin Pre-Cierre: nada abierto que llenar.
     assert cb.origen_de_meses(set(range(1, 11)), set()) == (set(), set())
+
+
+def test_cada_mes_se_mide_contra_el_forecast_que_lo_proyectaba():
+    from types import SimpleNamespace as E
+    working = E(version="Working", actuals_through=10, is_current_forecast=False, created_at=1)
+    nov_cf = E(version="November CF", actuals_through=10, is_current_forecast=False, created_at=3)
+    estrella = E(version="November", actuals_through=12, is_current_forecast=True, created_at=2)
+    octubre = E(version="October", actuals_through=9, is_current_forecast=False, created_at=0)
+    todos = [working, nov_cf, estrella, octubre]
+    # El ★ ya trae el real de noviembre: medir contra él daría variación cero.
+    assert cb.forecast_del_mes(todos, 11) is nov_cf
+    assert cb.forecast_del_mes(todos, 10) is octubre
+    assert cb.forecast_del_mes(todos, 1) is None

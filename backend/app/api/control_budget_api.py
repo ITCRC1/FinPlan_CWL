@@ -395,6 +395,35 @@ async def _contexto(db: AsyncSession, anio: int) -> dict:
                 if (i + 1) in del_espejo:
                     ln.gastado[i] += float(r["meses"][i] or 0)
 
+    # El Forecast de cada mes, cuenta por cuenta (cb.forecast_del_mes): el Checkbook
+    # muestra Budget, Forecast, Gastado y la variación contra el Forecast.
+    forecasts = (await db.execute(select(Scenario).where(
+        Scenario.hotel_id == HOTEL_ID, Scenario.year == anio,
+        Scenario.type == "FORECAST"))).scalars().all()
+    forecast_por_mes: list[str | None] = [None] * 12
+    meses_de: dict[str, tuple[Scenario, set[int]]] = {}
+    for m in range(1, 13):
+        e = cb.forecast_del_mes(forecasts, m)
+        if e is not None:
+            forecast_por_mes[m - 1] = e.version
+            meses_de.setdefault(e.id, (e, set()))[1].add(m)
+    # Un mes sin un Forecast anterior (enero a marzo de 2026: el primero es «April»)
+    # se mide contra el Budget, que era la proyección vigente; si no, el YTD sumaría
+    # un Forecast de $0 y la variación diría que se gastó todo de más.
+    sin_fc = {m for m in range(1, 13) if forecast_por_mes[m - 1] is None}
+    for ln in lineas.values():
+        for m in sin_fc:
+            ln.forecast[m - 1] = ln.presupuesto[m - 1]
+    for m in sin_fc:
+        forecast_por_mes[m - 1] = "Budget"
+    for e, ms in meses_de.values():
+        g_f, _ = await _filas_gasto(db, e)
+        for r in g_f:
+            ln = linea(r)
+            for i in range(12):
+                if (i + 1) in ms:
+                    ln.forecast[i] += float(r["meses"][i] or 0)
+
     occ_pres = await _ocupacion_de(db, pres)
     occ_real = await _ocupacion_de(db, actual)
     if espejo is not None and meses_precierre:
@@ -464,7 +493,7 @@ async def _contexto(db: AsyncSession, anio: int) -> dict:
         "presupuesto": pres, "actual": actual, "espejo": espejo,
         "meses_reales": meses_reales, "lineas": todas,
         "meses_forecast": meses_forecast, "forecast": fcst, "mes_en_precierre": mes_pc,
-        "meses_precierre": meses_precierre,
+        "meses_precierre": meses_precierre, "forecast_por_mes": forecast_por_mes,
         "ocupacion": {"presupuesto": occ_pres, "real": occ_real, "en_libros": otb,
                       "proyeccion": proy, "referencia": [r[0] for r in refs],
                       "fuente": [r[1] for r in refs], "factor": factores},
@@ -594,13 +623,14 @@ async def _armar_detalle(db: AsyncSession, anio: int, dept: str) -> dict:
             vig[r.account_code].append(_quien(r))
     cuentas = []
     for ln in sorted((x for x in ctx["lineas"] if x.dept == dept), key=lambda x: x.cuenta):
-        if not any(ln.presupuesto) and not any(ln.gastado):
+        if not any(ln.presupuesto) and not any(ln.gastado) and not any(ln.forecast):
             continue
         cuentas.append({
             "cuenta": ln.cuenta, "nombre": ln.nombre, "clase": ln.clase,
             "pct_variable": 0.0 if ln.clase == cb.CLASE_PLANILLA else ln.pct_variable,
             "subdeptos": sorted(ln.subdeptos),
             "presupuesto": ln.presupuesto, "permitido": ln.permitido, "gastado": ln.gastado,
+            "forecast": ln.forecast,
             "nivel": [cb.nivel(ln.gastado[i], ln.permitido[i], ctx["umbral"])
                       if (i + 1) in ctx["meses_reales"] else "" for i in range(12)],
             "vigilantes": sorted(vig.get(ln.cuenta, [])),
@@ -630,7 +660,7 @@ async def _armar_detalle(db: AsyncSession, anio: int, dept: str) -> dict:
         "meses_reales": sorted(ctx["meses_reales"]), "umbral": ctx["umbral"],
         "meses_forecast": sorted(ctx["meses_forecast"]), "forecast": _etiqueta(ctx["forecast"]),
         "mes_en_precierre": ctx["mes_en_precierre"],
-        "meses_precierre": sorted(ctx["meses_precierre"]),
+        "meses_precierre": sorted(ctx["meses_precierre"]), "forecast_por_mes": ctx["forecast_por_mes"],
         "ocupacion": ctx["ocupacion"], "cuentas": cuentas, "posiciones": pos,
         "headcount_presupuesto": _hc(pos),
         "headcount_por_subdepto": [{"subdepto": k, "nombre": ctx["nombres"].get(k, k),
