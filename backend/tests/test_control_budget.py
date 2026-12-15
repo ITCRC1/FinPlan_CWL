@@ -165,3 +165,15 @@ def test_cada_persona_queda_con_su_subdepartamento():
     out = cb.ubicar_personas(gente, pos, lambda d: "0110", {"RECEPCION": "0111"}, {})
     sub = {p["nombre"]: p["subdepto"] for p in out["0110"]}
     assert sub == {"Ana": "0113", "Luis": "0111"}
+
+
+def test_cada_mes_abierto_usa_su_precierre_y_si_no_el_forecast():
+    # Owner, 2026-12-15: ACTUAL hasta octubre, Pre-Cierre de noviembre y de diciembre:
+    # noviembre ya no cae al Forecast por haber uno de diciembre.
+    assert cb.origen_de_meses(set(range(1, 11)), {11, 12}) == ({11, 12}, set())
+    # Solo diciembre al día (noviembre sin Pre-Cierre o con el espejo descuadrado).
+    assert cb.origen_de_meses(set(range(1, 11)), {12}) == ({12}, {11})
+    # Un Pre-Cierre de un mes ya cerrado no pisa al ACTUAL.
+    assert cb.origen_de_meses(set(range(1, 11)), {9, 10}) == (set(), set())
+    # Sin Pre-Cierre: nada abierto que llenar.
+    assert cb.origen_de_meses(set(range(1, 11)), set()) == (set(), set())

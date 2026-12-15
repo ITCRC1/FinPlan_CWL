@@ -346,15 +346,23 @@ async def _contexto(db: AsyncSession, anio: int) -> dict:
     # mes que no se ha cerrado para construir el actual… actual hasta octubre, más
     # forecast de noviembre, para precierre de diciembre». El espejo guarda varios
     # meses (de pre-cierres viejos o subidos al mes equivocado: el 12-dic el archivo
-    # de diciembre quedó también como noviembre) y solo vale el que se está
-    # pre-cerrando. Los meses sin cerrar del medio salen del Forecast vigente (★),
-    # marcados como forecast: no son gasto real y no disparan avisos de exceso.
+    # de diciembre quedó también como noviembre): un mes del espejo vale solo si
+    # cuadra con su Pre-Cierre vivo. Los meses sin cerrar y sin Pre-Cierre salen del
+    # Forecast vigente (★), marcados como forecast: no son gasto real y no disparan
+    # avisos de exceso.
+    # Owner, 2026-12-15: «ocupo estandarizar los meses». Cada mes sin ACTUAL toma
+    # su propio Pre-Cierre vivo si el espejo cuadra con él (cb.origen_de_meses);
+    # solo los que no tienen caen al Forecast.
     mes_pc = await _mes_en_precierre(db, anio) if espejo is not None else None
-    cerrado_hasta = max(meses_reales) if meses_reales else 0
-    meses_forecast: set[int] = set()
+    al_dia: set[int] = set()
+    if espejo is not None:
+        from app.api.precierre_api import espejo_al_dia
+        cerrado_hasta = max(meses_reales) if meses_reales else 0
+        for m in await _meses_con_precierre(db, anio):
+            if m > cerrado_hasta and (await espejo_al_dia(anio, m, db=db, _=None)).get("al_dia"):
+                al_dia.add(m)
+    meses_precierre, meses_forecast = cb.origen_de_meses(meses_reales, al_dia)
     fcst = None
-    if mes_pc:
-        meses_forecast = set(range(cerrado_hasta + 1, mes_pc)) - meses_reales
     if meses_forecast:
         # El Forecast que todavía PROYECTA esos meses: el vigente (★) si su corte de
         # actuales es anterior; si no, el de corte más reciente que lo sea. Medido el
@@ -377,7 +385,7 @@ async def _contexto(db: AsyncSession, anio: int) -> dict:
                         ln.gastado[i] += float(r["meses"][i] or 0)
             meses_reales |= meses_forecast
     if espejo is not None:
-        del_espejo = ({mes_pc} & await meses_con_dato(db, espejo.id)) - meses_reales if mes_pc else set()
+        del_espejo = (meses_precierre & await meses_con_dato(db, espejo.id)) - meses_reales
         meses_reales |= del_espejo
         g_esp, i_esp = await _filas_gasto(db, espejo)
         sumar_ingreso(ingreso_real, i_esp, del_espejo)
@@ -389,10 +397,11 @@ async def _contexto(db: AsyncSession, anio: int) -> dict:
 
     occ_pres = await _ocupacion_de(db, pres)
     occ_real = await _ocupacion_de(db, actual)
-    if espejo is not None and mes_pc:
-        v = (await _ocupacion_de(db, espejo))[mes_pc - 1]
-        if v and not occ_real[mes_pc - 1]:
-            occ_real[mes_pc - 1] = v
+    if espejo is not None and meses_precierre:
+        occ_esp = await _ocupacion_de(db, espejo)
+        for m in meses_precierre:
+            if occ_esp[m - 1] and not occ_real[m - 1]:
+                occ_real[m - 1] = occ_esp[m - 1]
     if fcst is not None:
         for i, v in enumerate(await _ocupacion_de(db, fcst)):
             if (i + 1) in meses_forecast and v:
@@ -455,6 +464,7 @@ async def _contexto(db: AsyncSession, anio: int) -> dict:
         "presupuesto": pres, "actual": actual, "espejo": espejo,
         "meses_reales": meses_reales, "lineas": todas,
         "meses_forecast": meses_forecast, "forecast": fcst, "mes_en_precierre": mes_pc,
+        "meses_precierre": meses_precierre,
         "ocupacion": {"presupuesto": occ_pres, "real": occ_real, "en_libros": otb,
                       "proyeccion": proy, "referencia": [r[0] for r in refs],
                       "fuente": [r[1] for r in refs], "factor": factores},
@@ -494,6 +504,14 @@ async def _mes_en_precierre(db: AsyncSession, anio: int) -> int | None:
     return (await db.execute(select(func.max(Precierre.mes)).where(
         Precierre.hotel_id == HOTEL_ID, Precierre.anio == anio,
         Precierre.estado != "descartado"))).scalar()
+
+
+async def _meses_con_precierre(db: AsyncSession, anio: int) -> set[int]:
+    """Los meses con una carga viva (no descartada) del Pre-Cierre."""
+    from app.models.precierre import Precierre
+    return {m for (m,) in (await db.execute(select(Precierre.mes).where(
+        Precierre.hotel_id == HOTEL_ID, Precierre.anio == anio,
+        Precierre.estado != "descartado").distinct())).all()}
 
 
 async def _ultimo_precierre(db: AsyncSession, anio: int) -> dict | None:
@@ -549,6 +567,7 @@ async def _armar_resumen(db: AsyncSession, anio: int, vis: set[str] | None, es_a
         "meses_reales": sorted(ctx["meses_reales"]), "umbral": ctx["umbral"],
         "meses_forecast": sorted(ctx["meses_forecast"]), "forecast": _etiqueta(ctx["forecast"]),
         "mes_en_precierre": ctx["mes_en_precierre"],
+        "meses_precierre": sorted(ctx["meses_precierre"]),
         "ocupacion": ctx["ocupacion"], "departamentos": deptos,
         "sdg": {"conectado": ctx["sdg_conectado"], "motivo": ctx["sdg_motivo"],
                 "sin_departamento": [{k: p.get(k) for k in ("nombre", "apellidos", "departamento", "puesto")}
@@ -611,6 +630,7 @@ async def _armar_detalle(db: AsyncSession, anio: int, dept: str) -> dict:
         "meses_reales": sorted(ctx["meses_reales"]), "umbral": ctx["umbral"],
         "meses_forecast": sorted(ctx["meses_forecast"]), "forecast": _etiqueta(ctx["forecast"]),
         "mes_en_precierre": ctx["mes_en_precierre"],
+        "meses_precierre": sorted(ctx["meses_precierre"]),
         "ocupacion": ctx["ocupacion"], "cuentas": cuentas, "posiciones": pos,
         "headcount_presupuesto": _hc(pos),
         "headcount_por_subdepto": [{"subdepto": k, "nombre": ctx["nombres"].get(k, k),

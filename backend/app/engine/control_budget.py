@@ -143,6 +143,27 @@ def calcular_permitidos(lineas: list[Linea], factores: list[float]) -> None:
         ln.permitido = [permitido(ln.presupuesto[i], pv, factores[i]) for i in range(12)]
 
 
+def origen_de_meses(cerrados: set[int], precierre_al_dia: set[int]) -> tuple[set[int], set[int]]:
+    """(meses del Pre-Cierre, meses abiertos que salen del Forecast).
+
+    Una sola regla para todos los meses, en este orden: ACTUAL final si el mes ya
+    cerró; si no, su Pre-Cierre vivo; si tampoco hay, el Forecast. Owner,
+    2026-12-15: «ocupo estandarizar los meses… en un momento es actual precierre y
+    en otro momento es actual final». Antes solo valía el Pre-Cierre del mes MÁS
+    ALTO, y noviembre —con su Pre-Cierre v2 subido y cuadrado— caía al Forecast
+    porque ya había uno de diciembre.
+
+    `precierre_al_dia`: los meses con un Pre-Cierre vivo cuyo espejo cuadra con lo
+    subido. Uno que no cuadra (un archivo subido al mes equivocado, como el 12-dic)
+    no cuenta: ese mes va al Forecast hasta que se corrija.
+    """
+    cerrado_hasta = max(cerrados) if cerrados else 0
+    pc = {m for m in precierre_al_dia if m > cerrado_hasta and m not in cerrados}
+    tope = max(pc) if pc else cerrado_hasta
+    fc = set(range(cerrado_hasta + 1, tope)) - cerrados - pc
+    return pc, fc
+
+
 def cambios_de_planilla(posiciones: list[dict], mes: int) -> dict:
     """Quién sale y quién entra en `mes` contra el mes anterior, por FTE del Budget.
 
