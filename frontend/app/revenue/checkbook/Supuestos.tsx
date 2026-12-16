@@ -98,6 +98,12 @@ export default function Supuestos({ scenarioId, bloqueado, onGuardado }: {
     ? t("supMesSinPaquete") : t("supMesTarifaNota", { exp: paq.experiencia ?? "" });
   const filasMes: Fila[] = [
     { clave: "no_consume_pct", etiqueta: t("supNoConsume"), unidad: "%", anual: form.no_consume_pct },
+    ...([["no_consume_food_pct", "Food"], ["no_consume_bev_pct", "Beverage"],
+      ["no_consume_tours_pct", "Tours"], ["no_consume_transport_pct", t("supTransporte")]] as const)
+      .map(([clave, linea]): Fila => ({
+        clave, etiqueta: t("supNoConsumeLinea", { linea }), unidad: "%",
+        anual: form.no_consume_pct, hereda: "no_consume_pct", nota: t("supNoConsumeLineaNota"),
+      })),
     { clave: "sust_no_paga_pct", etiqueta: t("supSustNoPaga"), unidad: "%",
       anual: form.sust_no_paga_pct ?? datos.sust_no_paga_efectivo },
     { clave: "retail_pct", etiqueta: `${t("supRetail")} % Rooms`, unidad: "%", anual: form.retail_pct,

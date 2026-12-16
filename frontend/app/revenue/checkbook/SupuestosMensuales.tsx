@@ -18,6 +18,7 @@ export type Fila = {
   anual: number | null;          // lo que vale un mes vacío
   nota?: string;
   apagada?: boolean;             // no aplica hoy (p. ej. Retail en monto manual)
+  hereda?: SupuestoMensual;      // un mes vacío usa el de esa fila, no el anual
 };
 
 export default function SupuestosMensuales({ filas, mensual, onCambio, bloqueado }: {
@@ -92,6 +93,7 @@ export default function SupuestosMensuales({ filas, mensual, onCambio, bloqueado
                   </td>
                   {meses.map((_, i) => {
                     const v = valor(f.clave, i);
+                    const vacio = (f.hereda && valor(f.hereda, i)) ?? f.anual;
                     return (
                       <td key={i} style={{ padding: "2px 3px" }}>
                         {/* Se confirma al salir de la celda: un input controlado
@@ -100,7 +102,7 @@ export default function SupuestosMensuales({ filas, mensual, onCambio, bloqueado
                           key={`${f.clave}-${i}-${v ?? ""}`}
                           disabled={bloqueado || f.apagada}
                           defaultValue={v ?? ""}
-                          placeholder={f.anual === null ? "" : String(+f.anual.toFixed(2))}
+                          placeholder={vacio === null ? "" : String(+vacio.toFixed(2))}
                           onBlur={e => {
                             const n = leer(e.target.value, f.unidad);
                             if (n !== v) poner([{ k: f.clave, i, v: n }]);

@@ -7080,6 +7080,7 @@ export interface SupuestosIngreso {
 
 export type SupuestoMensual =
   | "no_consume_pct" | "sust_no_paga_pct" | "retail_pct" | "innoceana_pct" | "bev_pct"
+  | "no_consume_food_pct" | "no_consume_bev_pct" | "no_consume_tours_pct" | "no_consume_transport_pct"
   | "food_rate" | "tours_rate" | "transport_rate" | "sust_rate";
 
 export interface SupuestosRespuesta {

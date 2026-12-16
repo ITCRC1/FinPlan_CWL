@@ -54,6 +54,14 @@ y el Beverage % de Food, que hasta hoy eran un solo número para todo el año.
   tarifa del motor.
 * Beverage del mes = Food del mes × su % (antes del % que no consume, que después
   baja las cuatro líneas igual que siempre).
+
+## El % que no consume, por línea (owner, 2026-12-15)
+
+«Necesito saber por qué Tours no está creciendo» · «déjalo en 3 %». El % que no
+consume era uno solo para Food, Beverage, Tours y Transporte: no se podía bajar el
+de Tours sin regalar ingreso en las otras tres. Ahora cada línea puede tener el
+suyo, por mes (`no_consume_tours_pct`, …). **Vacío = el % general de ese mes**, así
+que una versión que no los use da exactamente lo mismo que antes.
 """
 from __future__ import annotations
 
@@ -77,6 +85,10 @@ DEFECTO: dict = {
 #: Los % van en porcentaje (7 = 7 %); las tarifas, en USD de rack.
 MENSUALES: dict[str, tuple[str, float, float]] = {
     "no_consume_pct":   ("pct", 0, 99.99),
+    "no_consume_food_pct":      ("pct", 0, 99.99),
+    "no_consume_bev_pct":       ("pct", 0, 99.99),
+    "no_consume_tours_pct":     ("pct", 0, 99.99),
+    "no_consume_transport_pct": ("pct", 0, 99.99),
     "sust_no_paga_pct": ("pct", 0, 99.99),
     "retail_pct":       ("pct", 0, 99.99),
     "innoceana_pct":    ("pct", 0, 99.99),
@@ -86,6 +98,10 @@ MENSUALES: dict[str, tuple[str, float, float]] = {
     "transport_rate":   ("usd", 0, 100000),
     "sust_rate":        ("usd", 0, 100000),
 }
+#: El % que no consume propio de una línea → la línea del RevenueResult que baja.
+#: Solo por mes; vacío = el general de ese mes.
+NO_CONSUME_LINEA = {"no_consume_food_pct": "food", "no_consume_bev_pct": "beverage",
+                    "no_consume_tours_pct": "activities", "no_consume_transport_pct": "transport"}
 #: Las tarifas del paquete por mes: supuesto → (clave en las tarifas del paquete,
 #: línea del RevenueResult que mueve).
 TARIFAS_MES = {"food_rate": ("food", "food"), "tours_rate": ("tours", "activities"),
@@ -247,16 +263,15 @@ def aplicar(resultados: dict, sup: dict, factor_sust: Decimal | None = None,
             fs *= (Decimal("1") - npm / Decimal("100")) / (Decimal("1") - np_a / Decimal("100"))
         if fs != 1:
             r.sustainability = _q(r.sustainability * fs)
-        # 4 · % que no consume del mes (o el anual).
+        # 4 · % que no consume: el de la línea; si no hay, el del mes; si no, el anual.
         nc = mes("no_consume_pct", m)
         if nc is None:
             nc = Decimal(str(sup.get("no_consume_pct") or 0))
-        if nc:
-            consume = Decimal("1") - nc / Decimal("100")
-            r.food = _q(r.food * consume)
-            r.beverage = _q(r.beverage * consume)
-            r.activities = _q(r.activities * consume)
-            r.transport = _q(r.transport * consume)
+        for k, linea in NO_CONSUME_LINEA.items():
+            propio = mes(k, m)
+            p = nc if propio is None else propio
+            if p:
+                setattr(r, linea, _q(getattr(r, linea) * (Decimal("1") - p / Decimal("100"))))
         # 5 · Retail / Innoceana como % de Rooms (del mes o el anual).
         for linea in ("retail", "innoceana"):
             if sup.get(f"{linea}_modo") == "pct_rooms":
@@ -277,6 +292,10 @@ def perillas_por_mes(sup: dict, motor: dict, ctx: dict, noches: float) -> dict[s
     `motor`: {"food", "tours", "transport", "sust_rate"} por pax-noche y "bev" (% de
     Food), tal como están en `package_configs`. `noches`: noches por estadía, para
     devolver Tours y Transporte por estadía, que es como los muestra el libro.
+
+    ⚠️ El libro tiene UN solo «% que no consume» para las cuatro líneas. Si una línea
+    tiene el suyo, la diferencia va en su tarifa: `tarifa × (1 − propio) ÷ (1 − general)`.
+    Así el libro sigue cuadrando al centavo, y el % propio va aparte, con su nombre.
     """
     mens, racks = sup.get("mensual") or {}, (ctx or {}).get("racks") or {}
     np_a = float((ctx or {}).get("np_anual") or 0)
@@ -298,13 +317,22 @@ def perillas_por_mes(sup: dict, motor: dict, ctx: dict, noches: float) -> dict[s
     cobrado = 1 - np_a / 100
     out: dict[str, list[float]] = {k: [] for k in (
         "food", "tours", "transport", "bev_ratio", "no_consume_pct", "sust_rate",
-        "sust_non_pay", "retail_pct", "innoceana_pct")}
+        "sust_non_pay", "retail_pct", "innoceana_pct", *(k for k in NO_CONSUME_LINEA if k in mens))}
     for i in range(12):
-        out["food"].append(tarifa("food_rate", i))
-        out["tours"].append(tarifa("tours_rate", i) * noches)
-        out["transport"].append(tarifa("transport_rate", i) * noches)
-        out["bev_ratio"].append(pct("bev_pct", i, motor.get("bev")))
-        out["no_consume_pct"].append(pct("no_consume_pct", i, sup.get("no_consume_pct")))
+        nc = pct("no_consume_pct", i, sup.get("no_consume_pct"))
+        propio = {k: pct(k, i, nc) for k in NO_CONSUME_LINEA}
+        # 1 exacto cuando la línea usa el general: no se mete ni un decimal de ruido.
+        f = {k: 1 if v == nc else (1 - v / 100) / (1 - nc / 100) for k, v in propio.items()}
+        out["food"].append(tarifa("food_rate", i) * f["no_consume_food_pct"])
+        out["tours"].append(tarifa("tours_rate", i) * noches * f["no_consume_tours_pct"])
+        out["transport"].append(tarifa("transport_rate", i) * noches * f["no_consume_transport_pct"])
+        # El libro saca Beverage del Food ya ajustado: se le quita ese ajuste.
+        out["bev_ratio"].append(pct("bev_pct", i, motor.get("bev"))
+                                * f["no_consume_bev_pct"] / f["no_consume_food_pct"])
+        out["no_consume_pct"].append(nc)
+        for k in NO_CONSUME_LINEA:
+            if k in mens:
+                out[k].append(propio[k])
         out["sust_rate"].append(tarifa("sust_rate", i) / cobrado if cobrado else 0.0)
         out["sust_non_pay"].append(pct("sust_no_paga_pct", i, np_a))
         out["retail_pct"].append(pct("retail_pct", i, sup.get("retail_pct")))
