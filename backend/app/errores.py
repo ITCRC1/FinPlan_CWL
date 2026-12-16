@@ -150,6 +150,9 @@ MENSAJES: dict[str, dict[str, str]] = {
     #
     # ⚠️ Esta sola clave reemplaza TRES redacciones que convivían en el código
     # («month debe estar entre 1 y 12», «month must be 1–12», «month 1..12»).
+    "revision_mes.falta_el_mayor": {
+        "es": "Falta el Audit Report de {mes} {anio}. Subilo y volvé a correr la revisión.",
+        "en": "The Audit Report for {mes} {anio} is missing. Upload it and run the review again."},
     "auditoria.archivo_vacio": {
         "es": "El archivo llegó vacío",
         "en": "The file came through empty"},

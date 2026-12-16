@@ -1,0 +1,479 @@
+# -*- coding: utf-8 -*-
+"""La revisión del mes: se elige el mes, se aprieta un botón y sale el reporte.
+
+Owner, 2026-12-16: *«puede ser un reporte que yo genero más bien directamente de
+FinPlan, yo subo a Pre-Cierre y Audit los reportes, y se aprieta botón y corre el
+reporte, para que viva en FinPlan»* · *«que pregunte qué mes»*.
+
+**No guarda nada y no escribe en ninguna tabla.** Cada corrida lee lo que esté
+subido y lo arma de nuevo: si corrigen un asiento y vuelven a subir el mayor, la
+siguiente corrida ya lo trae. Guardar el resultado habría creado una segunda
+versión de las cifras, vieja desde el minuto en que suben otro archivo.
+
+De dónde sale cada cosa:
+
+* **el mes y el mes pasado**, por cuenta: el espejo del Pre-Cierre; si ese mes ya
+  no está ahí, el ACTUAL real; y si tampoco, el mayor. El reporte dice cuál usó.
+* **Budget y Forecast**: `gl_api._grilla`, el mismo armado del reporte de GL. Una
+  segunda lectura terminaría dando otra cifra.
+* **proveedor, factura y asiento**: el mayor guardado (Audit Report).
+* **noches, segmento, cortesías**: las reservas y el History & Forecast de Pacing.
+* **depósitos**: los cortes del Deposit Ledger.
+
+El cálculo vive en `app/revision_mes/`, que no conoce la base ni la red.
+"""
+from __future__ import annotations
+
+import asyncio
+import calendar
+from datetime import date, timedelta
+
+from fastapi import APIRouter, Depends, Query
+from fastapi.responses import Response
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.api.auditoria_gl_api import MESES_ES, _puente_de_departamentos
+from app.auth import get_current_user
+from app.db import get_db
+from app.engine import auditoria_gl
+from app.errores import ErrorApi
+from app.hotel_actual import HOTEL_ID
+from app.models.deposit import DepositLoad
+from app.models.mayor_movimiento import MayorMovimiento
+from app.models.opex_entry import OpexEntry
+from app.models.pacing import PacingReservation, PacingResvLoad, PacingSnapshot
+from app.models.precierre import Precierre
+from app.models.room_type_config import RoomTypeConfig
+from app.models.scenario import Scenario
+from app.models.scenario_stat import ScenarioStat
+from app.revision_mes import Insumos, armar, movimientos
+from app.revision_mes.base import UMBRAL_PCT, UMBRAL_USD, mes_menos
+
+router = APIRouter(tags=["revision-mes"])
+
+#: El mes y cuántos hacia atrás se miran: hacen falta tres para decir que una
+#: factura es rutinaria.
+MESES_ATRAS = 3
+
+_CAMPOS = ("cuenta", "seg1", "seg2", "seg3", "asiento", "linea", "fecha",
+           "descripcion", "desc_asiento", "origen", "referencia", "num_doc",
+           "tc", "moneda", "debito", "credito", "moneda_archivo")
+
+
+def _validar(anio: int, mes: int) -> None:
+    if not 1 <= mes <= 12 or not 2000 <= anio <= 2100:
+        raise ErrorApi(422, "precierre.mes_invalido")
+
+
+def _limites(anio: int, mes: int) -> tuple[str, str]:
+    return (date(anio, mes, 1).isoformat(),
+            date(anio, mes, calendar.monthrange(anio, mes)[1]).isoformat())
+
+
+async def _lineas(db: AsyncSession, anio: int, mes: int) -> list:
+    """El mayor guardado de un mes, como lo entrega el lector del archivo."""
+    from app.importers.balance_comprobacion import Linea
+
+    filas = (await db.execute(
+        select(*[getattr(MayorMovimiento, c) for c in _CAMPOS]).where(
+            MayorMovimiento.hotel_id == HOTEL_ID, MayorMovimiento.anio == anio,
+            MayorMovimiento.mes == mes))).all()
+    return [Linea(**{**dict(f._mapping), "tc": float(f.tc or 0),
+                     "debito": float(f.debito or 0), "credito": float(f.credito or 0),
+                     "moneda_archivo": f.moneda_archivo or "COL"}) for f in filas]
+
+
+async def _tipos_de_cambio(db: AsyncSession, meses: list[tuple[int, int]]) -> dict:
+    """El TC de cada mes: el del Pre-Cierre vigente.
+
+    Es UNO por mes y no el de cada línea del mayor: con el del Pre-Cierre el
+    mayor calza al centavo con el P&L; con el de cada línea, no.
+    """
+    filas = (await db.execute(
+        select(Precierre).where(Precierre.hotel_id == HOTEL_ID,
+                                Precierre.anio.in_({a for a, _ in meses}),
+                                Precierre.estado != "descartado")
+        .order_by(Precierre.creado_en))).scalars().all()
+    return {(p.anio, p.mes): float(p.tc) for p in filas
+            if (p.anio, p.mes) in meses and p.tc}
+
+
+async def _escenarios(db: AsyncSession, anio: int, tipo: str) -> list[Scenario]:
+    return list((await db.execute(
+        select(Scenario).where(Scenario.hotel_id == HOTEL_ID, Scenario.year == anio,
+                               Scenario.type == tipo)
+        .order_by(Scenario.created_at.desc()))).scalars().all())
+
+
+def _por_defecto(lista: list[Scenario], tipo: str) -> Scenario | None:
+    """Qué versión se compara si nadie eligió.
+
+    Budget: el bloqueado o aprobado (el Budget se congela al aprobarlo); si no
+    hay, el que se llama «Final»; si no, el más reciente. Forecast: el ★ Current.
+    """
+    if tipo == "BUDGET":
+        for prueba in (lambda e: e.status in ("locked", "approved"),
+                       lambda e: "final" in (e.version or "").lower()):
+            for e in lista:
+                if prueba(e):
+                    return e
+    else:
+        for e in lista:
+            if getattr(e, "is_current_forecast", False):
+                return e
+    return lista[0] if lista else None
+
+
+async def _elegir(db, anio: int, tipo: str, pedido: str | None) -> Scenario | None:
+    lista = await _escenarios(db, anio, tipo)
+    if pedido:
+        esc = next((e for e in lista if e.id == pedido), None)
+        # ⚠️ Un id de otro año, de otro tipo o de otra propiedad no se acepta: la
+        # comparación saldría igual de bien dibujada y contra lo que no es.
+        if esc is None:
+            raise ErrorApi(404, "escenario.no_encontrado")
+        return esc
+    return _por_defecto(lista, tipo)
+
+
+def _rotulo(que: str, version: str | None) -> str:
+    """«Budget Final», pero no «Forecast Forecast Octubre»."""
+    v = (version or "").strip()
+    return v if v.lower().startswith(que.lower()) else f"{que} {v}".strip()
+
+
+async def _cuentas(db, esc: Scenario) -> list[dict]:
+    from app.api import gl_api
+
+    grilla = (await gl_api._grilla(db, esc, catalogo=False))[0]
+    return [{"dept": r["dept_code"], "cuenta": r["account_code"],
+             "nombre": r["account_name"], "seccion": r["pl_section"],
+             "linea": r["pl_line_code"], "renglon": r["pl_line_name"],
+             "categoria": r["categoria"],
+             "meses": [float(x or 0) for x in r["meses"]]} for r in grilla]
+
+
+async def _noches_del_plan(db, esc: Scenario, mes: int) -> dict:
+    """Noches, pax y disponibles del mes, como las muestra el encabezado del P&L."""
+    from app.api import pl_api
+
+    for m in await pl_api._monthly_results(db, esc):
+        if m["month"] == mes:
+            k = m["kpis"] or {}
+            return {"noches": float(k.get("rooms_occupied") or 0),
+                    "pax": float(k.get("guests") or 0),
+                    "disponibles": float(k.get("rooms_available") or 0)}
+    return {}
+
+
+async def _tipos_del_budget(db, esc: Scenario, mes: int) -> list[dict]:
+    from app.api import revenue_api
+
+    r = await revenue_api.get_revenue_by_room_type(esc.id, db)
+    filas = {k: f for m in r["months"] if m["month"] == mes for f in m["rows"]
+             for k in (f.get("room_type_id"), f.get("room_type_code")) if k}
+    rts = (await db.execute(select(RoomTypeConfig).where(
+        RoomTypeConfig.hotel_id == HOTEL_ID).order_by(RoomTypeConfig.sort_order))).scalars().all()
+    fuera = []
+    for rt in rts:
+        if not rt.active or (rt.vigente_desde_anio and rt.vigente_desde_anio > esc.year):
+            continue
+        f = filas.get(rt.id) or filas.get(rt.code) or {}
+        fuera.append({"codigo": rt.code or "", "tipo": rt.name, "unidades": rt.units or 0,
+                      "ocupadas": float(f.get("nights_occupied") or 0),
+                      "ingreso": float(f.get("revenue") or 0)})
+    return fuera
+
+
+async def _rack_y_comision(db, esc: Scenario, mes: int) -> tuple[dict, dict]:
+    from app.api import revenue_api
+
+    col = revenue_api._RR_MONTHS[mes - 1]
+    rack = {str(x["code"] or "")[-2:]: float(x[col] or 0)
+            for x in (await revenue_api.get_rack_rates(esc.id, db))["rooms"]}
+    alias = {"travel agency": "TA", "ta": "TA", "otas": "OTA", "ota": "OTA"}
+    com = {}
+    for c in (await revenue_api.get_channels_config(esc.id, db))["channels"]:
+        k = alias.get(str(c["channel"]).strip().lower())
+        if k:
+            com[k] = float(c["comm"][mes - 1] or 0)
+    return rack, com
+
+
+async def _opera(db, anio: int, mes: int) -> dict:
+    """Reservas que tocan el mes, History & Forecast del mes y cortes de depósitos."""
+    ini, fin = _limites(anio, mes)
+    antes = (date.fromisoformat(ini) - timedelta(days=90)).isoformat()
+    reservas = (await db.execute(select(PacingReservation).where(
+        PacingReservation.hotel_id == HOTEL_ID, PacingReservation.arr >= antes,
+        PacingReservation.arr <= fin))).scalars().all()
+    reservas = [r for r in reservas
+                if (date.fromisoformat(r.arr) + timedelta(days=max(r.nts or 0, 0))).isoformat() > ini]
+    historia: dict[str, dict] = {}
+    # En orden de corte: la foto más nueva pisa a la vieja, día por día.
+    for s in (await db.execute(select(PacingSnapshot).where(
+            PacingSnapshot.hotel_id == HOTEL_ID, PacingSnapshot.date_to >= ini,
+            PacingSnapshot.date_from <= fin).order_by(PacingSnapshot.as_of))).scalars():
+        historia.setdefault(s.kind, {}).update(
+            {d: v for d, v in (s.days or {}).items() if ini <= d <= fin})
+    historia = {k: v for k, v in historia.items() if v}
+    desde = (date.fromisoformat(ini) - timedelta(days=10)).isoformat()
+    hasta = (date.fromisoformat(fin) + timedelta(days=10)).isoformat()
+    cortes = [{"as_of": c.as_of, "total": abs(float(c.total_amt or 0))}
+              for c in (await db.execute(select(DepositLoad).where(
+                  DepositLoad.hotel_id == HOTEL_ID, DepositLoad.as_of >= desde,
+                  DepositLoad.as_of <= hasta).order_by(DepositLoad.as_of))).scalars()]
+    return {"reservas": reservas, "historia": historia, "cortes": cortes}
+
+
+def _proyectados(historia: dict, anio: int, mes: int) -> int:
+    """Días del mes que el History & Forecast todavía trae como proyección."""
+    dias = historia.get("rooms") or historia.get("total") or {}
+    return sum(1 for v in dias.values() if len(v) > 8 and not v[8])
+
+
+async def _insumos(db: AsyncSession, anio: int, mes: int, budget: str | None,
+                   forecast: str | None, umbral_usd: float, umbral_pct: float) -> Insumos:
+    am = (anio, mes)
+    meses = [mes_menos(am, n) for n in range(MESES_ATRAS, -1, -1)]
+    puente = _puente_de_departamentos()
+    tc = await _tipos_de_cambio(db, meses)
+    avisos: list[str] = []
+
+    lineas = {k: await _lineas(db, *k) for k in meses}
+    if not lineas[am]:
+        raise ErrorApi(409, "revision_mes.falta_el_mayor", mes=MESES_ES[mes - 1], anio=anio)
+    mayor = {k: movimientos(v, k, tc.get(k), puente) for k, v in lineas.items() if v}
+    sin_tc = [f"{m:02d}/{a}" for a, m in mayor if (a, m) not in tc]
+    if sin_tc:
+        avisos.append(f"Sin Pre-Cierre en {', '.join(sin_tc)}: los colones se convierten con el tipo de cambio de cada línea, y puede no calzar al centavo.")
+
+    esc_b = await _elegir(db, anio, "BUDGET", budget)
+    esc_f = await _elegir(db, anio, "FORECAST", forecast)
+
+    # ── Las cuentas de cada columna ──────────────────────────────────────────
+    gl: dict[str, list[dict]] = {}
+    version: dict[str, str] = {}
+    cache: dict[str, list[dict]] = {}
+    nombre_mes = lambda k: MESES_ES[k[1] - 1]   # noqa: E731
+    for col, k in (("P", mes_menos(am, 1)), ("A", am)):
+        reales = await _escenarios(db, k[0], "ACTUAL")
+        orden = ([e for e in reales if getattr(e, "es_precierre", False)]
+                 + [e for e in reales if not getattr(e, "es_precierre", False)])
+        for e in orden:
+            if e.id not in cache:
+                cache[e.id] = await _cuentas(db, e)
+            if any(abs(r["meses"][k[1] - 1]) > 0.005 for r in cache[e.id]):
+                gl[col] = cache[e.id]
+                version[col] = "Pre-Cierre" if getattr(e, "es_precierre", False) else _rotulo("Actual", e.version)
+                break
+        else:
+            version[col] = "Mayor" if k in mayor else "Sin datos"
+            avisos.append(f"{nombre_mes(k)} no está en Pre-Cierre ni en Actual: "
+                          + ("sus cifras salen del mayor." if k in mayor else "la columna sale vacía."))
+    for col, e, que in (("B", esc_b, "Budget"), ("F", esc_f, "Forecast")):
+        if e is None:
+            avisos.append(f"No hay {que} {anio} en FinPlan.")
+            continue
+        gl[col], version[col] = await _cuentas(db, e), _rotulo(que, e.version)
+
+    # ── Noches ───────────────────────────────────────────────────────────────
+    noches: dict = {}
+    for col, e in (("B", esc_b), ("F", esc_f)):
+        if e is not None:
+            noches[col] = await _noches_del_plan(db, e, mes)
+    for s, a in (await db.execute(
+            select(ScenarioStat, Scenario.year)
+            .join(Scenario, Scenario.id == ScenarioStat.scenario_id)
+            .where(Scenario.hotel_id == HOTEL_ID, Scenario.type == "ACTUAL",
+                   # NULL = fila anterior a la columna: es un ACTUAL de verdad.
+                   func.coalesce(Scenario.es_precierre, False).is_(False),
+                   Scenario.year.in_({x for x, _ in meses}))
+            .order_by(Scenario.created_at))).all():
+        if (a, s.month) in meses and float(s.rooms_occupied or 0):
+            noches[(a, s.month)] = {"noches": float(s.rooms_occupied), "pax": float(s.guests or 0),
+                                    "disponibles": float(s.rooms_available or 0)}
+
+    tipos, rack, comision = [], {}, {}
+    base = esc_b or esc_f
+    if base is not None:
+        tipos = await _tipos_del_budget(db, base, mes)
+        rack, comision = await _rack_y_comision(db, base, mes)
+
+    op = await _opera(db, anio, mes)
+    if not op["reservas"]:
+        avisos.append("Sin reservas de Opera que toquen el mes: no hay segmento, cortesías ni noches por tipo. Subí el Reservations Entered On.")
+    if not op["historia"]:
+        avisos.append("Sin History & Forecast del mes: falta el cruce del ingreso contra Opera.")
+    elif (n := _proyectados(op["historia"], anio, mes)):
+        avisos.append(f"El History & Forecast trae {n} días del mes como proyección. Subí uno bajado después del cierre.")
+    if not op["cortes"]:
+        avisos.append("Sin Deposit Ledger cerca del mes: no hay saldo para comparar.")
+    faltan = [f"{nombre_mes(k)} {k[0]}" for k in meses if k not in mayor]
+    if faltan:
+        avisos.append(f"Sin Audit Report de {', '.join(faltan)}: las facturas rutinarias se comparan contra menos meses.")
+
+    # ── Nombres ──────────────────────────────────────────────────────────────
+    from app.api.auditoria_api import _catalogo_gl
+    from app.api.precierre_api import _catalogo_de_posiciones
+    from app.engine import pl_engine
+
+    nombres_detalle: dict[tuple, str] = {}
+    ids = [e.id for e in (esc_b, esc_f) if e is not None]
+    if ids:
+        for d, c, det, desc in (await db.execute(
+                select(OpexEntry.dept_code, OpexEntry.account_code, OpexEntry.detail_code,
+                       OpexEntry.detail_desc).where(OpexEntry.scenario_id.in_(ids)))).all():
+            if (desc or "").strip():
+                for dep in {d or "", pl_engine.consolidate_dept(d or "")}:
+                    nombres_detalle.setdefault((dep, c or "", det or ""), desc.strip())
+    nombres_cuenta: dict[str, str] = {}
+    for (_d, c), n in (await _catalogo_gl(db)).items():
+        if n:
+            nombres_cuenta.setdefault(c, n)
+
+    periodo = f"{MESES_ES[mes - 1]} - {anio}"
+    crudos = await asyncio.to_thread(auditoria_gl.revisar, lineas[am], 5, periodo)
+    motor = [{**h.dict(), "d": puente.get(h.dept, h.dept)} for h in crudos.hallazgos]
+
+    return Insumos(anio=anio, mes=mes, mayor=mayor, gl=gl, version=version, tc=tc,
+                   noches=noches, tipos=tipos, rack=rack, comision=comision,
+                   posiciones=_catalogo_de_posiciones() or {},
+                   nombres_detalle=nombres_detalle, nombres_cuenta=nombres_cuenta,
+                   motor=motor, avisos=avisos, umbral_usd=umbral_usd,
+                   umbral_pct=umbral_pct, hotel=HOTEL_ID, **op)
+
+
+# ── Lo que se puede elegir ───────────────────────────────────────────────────
+
+@router.get("/revision-mes/opciones/")
+async def opciones(db: AsyncSession = Depends(get_db), _=Depends(get_current_user)):
+    """Los meses que tienen Audit Report o Pre-Cierre, del más nuevo al más viejo."""
+    con_mayor = {tuple(x) for x in (await db.execute(
+        select(MayorMovimiento.anio, MayorMovimiento.mes)
+        .where(MayorMovimiento.hotel_id == HOTEL_ID).distinct())).all()}
+    con_pc = {tuple(x) for x in (await db.execute(
+        select(Precierre.anio, Precierre.mes)
+        .where(Precierre.hotel_id == HOTEL_ID, Precierre.estado != "descartado").distinct())).all()}
+    return {"umbral_usd": UMBRAL_USD, "umbral_pct": UMBRAL_PCT,
+            "meses": [{"anio": a, "mes": m, "mayor": (a, m) in con_mayor, "precierre": (a, m) in con_pc}
+                      for a, m in sorted(con_mayor | con_pc, reverse=True)]}
+
+
+@router.get("/revision-mes/{anio}/{mes}/estado/")
+async def estado(anio: int, mes: int, db: AsyncSession = Depends(get_db),
+                 _=Depends(get_current_user)):
+    """Qué reportes están subidos para ese mes y qué se pierde si falta alguno.
+
+    Se contesta ANTES de correr: un reporte que sale con huecos sin decir por qué
+    se lee como «no hubo», cuando lo que pasó es que nadie subió el archivo.
+    """
+    _validar(anio, mes)
+    ini, fin = _limites(anio, mes)
+    am = (anio, mes)
+    iso = lambda x: x.isoformat() if x else None   # noqa: E731
+
+    async def mayor_de(k):
+        n, arch, sub = (await db.execute(
+            select(func.count(), func.max(MayorMovimiento.archivo), func.max(MayorMovimiento.subido_en))
+            .where(MayorMovimiento.hotel_id == HOTEL_ID, MayorMovimiento.anio == k[0],
+                   MayorMovimiento.mes == k[1]))).one()
+        return n, arch, iso(sub)
+
+    async def pc_de(k):
+        return (await db.execute(select(Precierre).where(
+            Precierre.hotel_id == HOTEL_ID, Precierre.anio == k[0], Precierre.mes == k[1],
+            Precierre.estado != "descartado").order_by(Precierre.creado_en.desc()))).scalars().first()
+
+    reportes = []
+
+    def r(clave, grupo, obligatorio, estado_, detalle="", archivo=None, subido=None):
+        reportes.append({"clave": clave, "grupo": grupo, "obligatorio": obligatorio,
+                         "estado": estado_, "detalle": detalle, "archivo": archivo, "subido_en": subido})
+
+    n, arch, sub = await mayor_de(am)
+    r("mayor", "contabilidad", True, "ok" if n else "falta", f"{n:,} movimientos" if n else "", arch, sub)
+    pc = await pc_de(am)
+    r("precierre", "contabilidad", False, "ok" if pc else "falta",
+      f"TC {float(pc.tc):,.2f}" if pc else "", pc.archivo_nombre if pc else None, iso(pc.creado_en) if pc else None)
+    ant = mes_menos(am, 1)
+    pca = await pc_de(ant)
+    r("precierre_anterior", "contabilidad", False, "ok" if pca else "falta",
+      f"{MESES_ES[ant[1] - 1]} {ant[0]}", pca.archivo_nombre if pca else None, iso(pca.creado_en) if pca else None)
+    previos = [mes_menos(am, x) for x in range(1, MESES_ATRAS + 1)]
+    hay = [k for k in previos if (await mayor_de(k))[0]]
+    r("mayor_anteriores", "contabilidad", False,
+      "ok" if len(hay) == len(previos) else "parcial" if hay else "falta",
+      ", ".join(f"{MESES_ES[m - 1]} {a}" for a, m in reversed(hay)))
+
+    op = await _opera(db, anio, mes)
+    carga = (await db.execute(select(PacingResvLoad).where(PacingResvLoad.hotel_id == HOTEL_ID)
+                              .order_by(PacingResvLoad.uploaded_at.desc()))).scalars().first()
+    # Una reserva creada después del último archivo no está: si el archivo se bajó
+    # antes de que cerrara el mes, faltan las de los últimos días.
+    al_dia = bool(carga and carga.max_ins and carga.max_ins >= fin)
+    r("reservas", "opera", False,
+      "falta" if not op["reservas"] else "ok" if al_dia else "parcial",
+      f"{len(op['reservas']):,} reservas tocan el mes" + (f" · creadas hasta {carga.max_ins}" if carga and carga.max_ins else ""),
+      carga.file_name if carga else None, iso(carga.uploaded_at) if carga else None)
+    for k in ("rooms", "total"):
+        dias = op["historia"].get(k) or {}
+        prev = sum(1 for v in dias.values() if len(v) > 8 and not v[8])
+        completo = len(dias) == int(fin[8:10]) and not prev
+        r(f"history_{k}", "opera", False, "falta" if not dias else "ok" if completo else "parcial",
+          f"{len(dias) - prev} de {int(fin[8:10])} días ya ocurridos" if dias else "")
+    ult = max((c["as_of"] for c in op["cortes"]), default=None)
+    r("depositos", "opera", False, "falta" if not ult else "ok" if len(op["cortes"]) > 1 else "parcial",
+      " · ".join(f"corte {c['as_of']}" for c in op["cortes"]))
+
+    def versiones(lista, tipo):
+        d = _por_defecto(lista, tipo)
+        return [{"id": e.id, "version": e.version, "status": e.status,
+                 "current": bool(getattr(e, "is_current_forecast", False)),
+                 "actuals_through": e.actuals_through or 0,
+                 "por_defecto": d is not None and e.id == d.id} for e in lista]
+
+    return {"anio": anio, "mes": mes, "desde": ini, "hasta": fin, "puede_correr": bool(n),
+            "reportes": reportes,
+            "budget": versiones(await _escenarios(db, anio, "BUDGET"), "BUDGET"),
+            "forecast": versiones(await _escenarios(db, anio, "FORECAST"), "FORECAST")}
+
+
+# ── Correr ───────────────────────────────────────────────────────────────────
+
+async def _correr(db, anio, mes, budget, forecast, umbral_usd, umbral_pct) -> dict:
+    _validar(anio, mes)
+    ins = await _insumos(db, anio, mes, budget, forecast, umbral_usd, umbral_pct)
+    # En un hilo: son unos segundos de cálculo puro, y en el bucle dejarían a los
+    # demás usuarios esperando.
+    return await asyncio.to_thread(armar, ins)
+
+
+_Q_USD = Query(UMBRAL_USD, ge=0, le=1_000_000, description="desde cuántos dólares se avisa")
+_Q_PCT = Query(UMBRAL_PCT, ge=0, le=10, description="y desde qué exceso: 0.10 = 10%")
+
+
+@router.get("/revision-mes/{anio}/{mes}/")
+async def correr(anio: int, mes: int,
+                 budget: str | None = Query(None, description="id del Budget; vacío = el aprobado"),
+                 forecast: str | None = Query(None, description="id del Forecast; vacío = ★ Current"),
+                 umbral_usd: float = _Q_USD, umbral_pct: float = _Q_PCT,
+                 db: AsyncSession = Depends(get_db), _=Depends(get_current_user)):
+    """Corre la revisión del mes con lo que haya subido."""
+    return await _correr(db, anio, mes, budget, forecast, umbral_usd, umbral_pct)
+
+
+@router.get("/revision-mes/{anio}/{mes}/excel/")
+async def excel(anio: int, mes: int, budget: str | None = Query(None),
+                forecast: str | None = Query(None),
+                umbral_usd: float = _Q_USD, umbral_pct: float = _Q_PCT,
+                db: AsyncSession = Depends(get_db), _=Depends(get_current_user)):
+    """Las mismas hojas, en un libro."""
+    from app.export.revision_mes_xlsx import construir
+
+    r = await _correr(db, anio, mes, budget, forecast, umbral_usd, umbral_pct)
+    nombre = f"{date.today().isoformat()}_{HOTEL_ID}_Revision_Mes_{MESES_ES[mes - 1]}{anio}.xlsx"
+    return Response(await asyncio.to_thread(construir, r),
+                    media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers={"Content-Disposition": f'attachment; filename="{nombre}"'})
