@@ -232,7 +232,8 @@ def _ingreso(cx, I, h):
         mx = I.AJ[0]
         h("4", prioridad(I.aj_total), "Ajustes de ingreso", "—", "4xxx", I.aj_total,
           f"{len(I.AJ)} líneas con código de ajuste de Opera bajan el ingreso {m0(-I.aj_total)}. La mayor es «{mx.prov.strip()}» por {m0(mx.usd)}. El {f} concentra {m0(v)} en {n} líneas.",
-          "Pedir a Opera el reporte de ajustes con usuario y motivo.", "Hoja Ajustes y reversos")
+          "Ver en la hoja Quién ajustó quién los hizo y pedirle el motivo." if cx.i.ajustes else "Pedir a Opera el reporte de ajustes con usuario y motivo.",
+          "Hoja Ajustes y reversos")
     rv = [l for l in I.RV if "SIN RESERVA" in l.prov or "PI - COM" in l.prov]
     if rv:
         v = sum(l.usd for l in rv)
@@ -310,6 +311,13 @@ def controles(cx, I, G) -> list[dict]:
                 c(f"{nom[cl]} {t}: Pre-Cierre contra el mayor", pre, may)
     if I.BC:
         c("Ingreso facturado contra lo aplicado", I.facturado, I.aplicado)
+        for n, ini, cambio, fin in I.cierre:
+            if ini is not None and fin is not None:
+                c(f"{n}: saldo del mayor contra Opera", ini + cambio, fin, nota="Saldo inicial de Opera más el cambio del mes en el mayor.")
+    codigos = {l.prov.strip()[:4] for l in I.AJ if l.prov.strip()[:4].isdigit()}
+    if cx.i.ajustes and codigos:
+        c("Ajustes de ingreso: mayor contra el reporte de Opera", -sum(l.usd for l in I.AJ if l.prov.strip()[:4] in codigos),
+          sum(x["m"] for x in cx.i.ajustes if x["c"] in codigos), nota="Sólo los códigos de ajuste que llegaron a una cuenta de ingreso.")
     for k, t, v in (("rooms", "Habitaciones", I.lin["Habitaciones"]["A"]), ("total", "Ingreso total", I.total["A"])):
         if cx.i.historia.get(k):
             o = I.opera(k, 1)
@@ -411,7 +419,7 @@ def h_resumen(cx, I, G, HH, C) -> Hoja:
             ("10% de servicio registrado", I.serv_reg, f"Recalculado: {m0(I.serv_cal)}. Propinas extra: {m0(I.extra)}."),
             ("Cobrado en el mes", I.cobrado, f"Depósitos recibidos {m0(I.dep['Recibido'])}, aplicados {m0(-I.dep['Aplicado a estadías'])}, cambio del mes {m0(I.dep_cambio)}."),
             ("Facturado a huéspedes", I.facturado, f"Aplicado: {m0(I.aplicado)}. Diferencia: {m0(I.facturado - I.aplicado)}."),
-            ("Ajustes de ingreso en Opera", I.aj_total, f"{len(I.AJ)} líneas. Quién los hizo: pendiente del reporte de ajustes de Opera.")):
+            ("Ajustes de ingreso en Opera", I.aj_total, f"{len(I.AJ)} líneas. Quién los hizo: " + ("hoja Quién ajustó." if cx.i.ajustes else "falta el reporte de ajustes de Opera."))):
         H.fila([nm, None, w, *[None] * 7, nota], n=1)
 
     alta = [x for x in HH if x.pr == "ALTA"]

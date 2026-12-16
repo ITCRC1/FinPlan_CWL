@@ -153,6 +153,9 @@ MENSAJES: dict[str, dict[str, str]] = {
     "revision_mes.falta_el_mayor": {
         "es": "Falta el Audit Report de {mes} {anio}. Subilo y volvé a correr la revisión.",
         "en": "The Audit Report for {mes} {anio} is missing. Upload it and run the review again."},
+    "revision_mes.archivo_no_reconocido": {
+        "es": "No se guardó. {detalle}",
+        "en": "Not saved. {detalle}"},
     "auditoria.archivo_vacio": {
         "es": "El archivo llegó vacío",
         "en": "The file came through empty"},

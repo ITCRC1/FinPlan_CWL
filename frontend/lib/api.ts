@@ -7197,6 +7197,28 @@ export const revisionOpciones = () =>
     `/revision-mes/opciones/`);
 export const revisionEstado = (anio: number, mes: number) =>
   api.get<RevisionEstado>(`/revision-mes/${anio}/${mes}/estado/`);
+async function subirRevision<T>(ruta: string, form: FormData): Promise<T> {
+  const res = await fetch(`${BASE}${ruta}`, { method: "POST", body: form, headers: authHeaders() });
+  if (!res.ok) {
+    const texto = await res.text();
+    let detail: unknown;
+    try { detail = JSON.parse(texto)?.detail; } catch { /* no era JSON */ }
+    throw Object.assign(new Error(typeof detail === "string" ? detail : `API ${res.status}`), { detail });
+  }
+  return res.json();
+}
+/** El Trial Balance (PDF) de un día: la fecha sale del archivo. */
+export const subirTrialBalance = (file: File) => {
+  const f = new FormData();
+  f.append("file", file);
+  return subirRevision<{ fecha: string; reemplazo: boolean }>(`/revision-mes/trial-balance/`, f);
+};
+/** El reporte de ajustes de Opera con usuario. */
+export const subirAjustesOpera = (file: File, anio: number, mes: number) => {
+  const f = new FormData();
+  f.append("file", file); f.append("anio", String(anio)); f.append("mes", String(mes));
+  return subirRevision<{ filas: number; usuarios: number; fuera_del_mes: number; reemplazo: boolean }>(`/revision-mes/ajustes/`, f);
+};
 export const correrRevision = (anio: number, mes: number, f: RevisionFiltros) =>
   api.get<RevisionMes>(`/revision-mes/${anio}/${mes}/${revisionQ(f)}`);
 export const bajarRevisionExcel = (anio: number, mes: number, f: RevisionFiltros) =>

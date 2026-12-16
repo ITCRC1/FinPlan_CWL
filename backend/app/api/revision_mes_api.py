@@ -18,7 +18,7 @@ De dónde sale cada cosa:
   segunda lectura terminaría dando otra cifra.
 * **proveedor, factura y asiento**: el mayor guardado (Audit Report).
 * **noches, segmento, cortesías**: las reservas y el History & Forecast de Pacing.
-* **depósitos**: los cortes del Deposit Ledger.
+* **saldos y quién ajustó**: el Trial Balance, el Deposit Ledger y el reporte de ajustes.
 
 El cálculo vive en `app/revision_mes/`, que no conoce la base ni la red.
 """
@@ -46,6 +46,7 @@ from app.models.mayor_movimiento import MayorMovimiento
 from app.models.opex_entry import OpexEntry
 from app.models.pacing import PacingReservation, PacingResvLoad, PacingSnapshot
 from app.models.precierre import Precierre
+from app.models.revision_anexo import RevisionAnexo
 from app.models.room_type_config import RoomTypeConfig
 from app.models.scenario import Scenario, actual_de_verdad
 from app.models.scenario_stat import ScenarioStat
@@ -71,6 +72,10 @@ def _validar(anio: int, mes: int) -> None:
 def _limites(anio: int, mes: int) -> tuple[str, str]:
     return (date(anio, mes, 1).isoformat(),
             date(anio, mes, calendar.monthrange(anio, mes)[1]).isoformat())
+
+
+def _dma(iso: str) -> str:
+    return f"{iso[8:10]}/{iso[5:7]}/{iso[:4]}"
 
 
 async def _lineas(db: AsyncSession, anio: int, mes: int) -> list:
@@ -241,7 +246,7 @@ async def _rack_y_comision(db, esc: Scenario, mes: int) -> tuple[dict, dict]:
 
 
 async def _opera(db, anio: int, mes: int) -> dict:
-    """Reservas que tocan el mes, History & Forecast del mes y cortes de depósitos."""
+    """Todo lo de Opera: reservas que tocan el mes, History & Forecast, saldos y ajustes."""
     ini, fin = _limites(anio, mes)
     antes = (date.fromisoformat(ini) - timedelta(days=90)).isoformat()
     reservas = (await db.execute(select(PacingReservation).where(
@@ -263,7 +268,42 @@ async def _opera(db, anio: int, mes: int) -> dict:
               for c in (await db.execute(select(DepositLoad).where(
                   DepositLoad.hotel_id == HOTEL_ID, DepositLoad.as_of >= desde,
                   DepositLoad.as_of <= hasta).order_by(DepositLoad.as_of))).scalars()]
-    return {"reservas": reservas, "historia": historia, "cortes": cortes}
+    anexos = {(a.tipo, a.clave): a.datos or {} for a in (await db.execute(
+        select(RevisionAnexo).where(RevisionAnexo.hotel_id == HOTEL_ID,
+                                    RevisionAnexo.clave.in_([f"{anio}-{mes:02d}", *_bordes(anio, mes)])))).scalars()}
+    return {"reservas": reservas, "historia": historia, "cortes": cortes,
+            "saldos": _saldos(anexos, cortes, anio, mes),
+            "ajustes": anexos.get(("ajustes", f"{anio}-{mes:02d}"), {}).get("filas", [])}
+
+
+def _bordes(anio: int, mes: int) -> list[str]:
+    """El último día del mes pasado, el 1.º, el último y el 1.º del que sigue."""
+    ini, fin = (date.fromisoformat(x) for x in _limites(anio, mes))
+    un = timedelta(days=1)
+    return [x.isoformat() for x in (ini - un, ini, fin, fin + un)]
+
+
+def _saldos(anexos: dict, cortes: list[dict], anio: int, mes: int) -> dict[str, tuple]:
+    """El saldo de cada ledger al empezar y al cerrar el mes; `None` si no está.
+
+    Sirve el Trial Balance del último día (su «hoy») o el del día siguiente (su
+    «ayer»). Para depósitos, si no hay, el Deposit Ledger con corte de ESE día: uno
+    de otro día no cierra nada y se vería como una diferencia que no existe.
+    """
+    antes, primero, ultimo, despues = _bordes(anio, mes)
+    por_corte = {c["as_of"]: c["total"] for c in cortes}
+    fuera = {}
+    for k in ("deposito", "guest", "ar"):
+        signo = -1 if k == "deposito" else 1       # Opera lleva los depósitos en negativo
+
+        def del_dia(cierre, siguiente):
+            for dia, campo in ((cierre, "hoy"), (siguiente, "ayer")):
+                v = anexos.get(("saldos", dia), {}).get("ledgers", {}).get(k, {}).get(campo)   # noqa: B023
+                if v is not None:
+                    return signo * v      # noqa: B023
+            return por_corte.get(cierre) if k == "deposito" else None   # noqa: B023
+        fuera[k] = (del_dia(antes, primero), del_dia(ultimo, despues))
+    return fuera
 
 
 def _proyectados(historia: dict, anio: int, mes: int) -> int:
@@ -355,8 +395,11 @@ async def _insumos(db: AsyncSession, anio: int, mes: int, budget: str | None,
         avisos.append("Sin History & Forecast del mes: falta el cruce del ingreso contra Opera.")
     elif (n := _proyectados(op["historia"], anio, mes)):
         avisos.append(f"El History & Forecast trae {n} días del mes como proyección. Subí uno bajado después del cierre.")
-    if not op["cortes"]:
-        avisos.append("Sin Deposit Ledger cerca del mes: no hay saldo para comparar.")
+    if None in op["saldos"]["deposito"]:
+        antes, _, ultimo, _ = _bordes(anio, mes)
+        avisos.append(f"Falta el saldo de Opera al {_dma(antes)} o al {_dma(ultimo)}: no se puede cerrar el saldo de depósitos. Subí el Trial Balance de esos dos días.")
+    if not op["ajustes"]:
+        avisos.append("Sin el reporte de ajustes de Opera con usuario: se ve qué se ajustó, no quién.")
     faltan = [f"{nombre_mes(k)} {k[0]}" for k in meses if k not in mayor]
     if faltan:
         avisos.append(f"Sin Audit Report de {', '.join(faltan)}: las facturas rutinarias se comparan contra menos meses.")
@@ -470,9 +513,16 @@ async def estado(anio: int, mes: int, db: AsyncSession = Depends(get_db),
         completo = len(dias) == int(fin[8:10]) and not prev
         r(f"history_{k}", "opera", False, "falta" if not dias else "ok" if completo else "parcial",
           f"{len(dias) - prev} de {int(fin[8:10])} días ya ocurridos" if dias else "")
-    ult = max((c["as_of"] for c in op["cortes"]), default=None)
-    r("depositos", "opera", False, "falta" if not ult else "ok" if len(op["cortes"]) > 1 else "parcial",
-      " · ".join(f"corte {c['as_of']}" for c in op["cortes"]))
+    anexos = {(a.tipo, a.clave): a for a in (await db.execute(
+        select(RevisionAnexo).where(RevisionAnexo.hotel_id == HOTEL_ID))).scalars()}
+    antes, _, ultimo, _ = _bordes(anio, mes)
+    falta = [_dma(d) for d, v in zip((antes, ultimo), op["saldos"]["deposito"]) if v is None]
+    r("saldos", "opera", False, "ok" if not falta else "falta" if len(falta) == 2 else "parcial",
+      f"Falta al {' y al '.join(falta)}" if falta else f"Al {_dma(antes)} y al {_dma(ultimo)}")
+    aj = anexos.get(("ajustes", f"{anio}-{mes:02d}"))
+    r("ajustes", "opera", False, "ok" if op["ajustes"] else "falta",
+      f"{len(op['ajustes']):,} líneas de {len({x['u'] for x in op['ajustes']})} usuarios" if op["ajustes"] else "",
+      aj.archivo if aj else None, iso(aj.subido_en) if aj else None)
 
     def versiones(lista, tipo):
         d = _por_defecto(lista, tipo)

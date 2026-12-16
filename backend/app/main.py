@@ -46,6 +46,7 @@ from app.api.canales_api import router as canales_router
 from app.api.precierre_api import router as precierre_router
 from app.api.auditoria_gl_api import router as auditoria_gl_router
 from app.api.revision_mes_api import router as revision_mes_router
+from app.api.revision_opera_api import router as revision_opera_router
 from app.api.gl_api import router as gl_router
 from app.api.auditoria_api import router as auditoria_router
 from app.api.detalle_celda_api import router as detalle_celda_router
@@ -204,6 +205,7 @@ app.include_router(canales_router, prefix="/api", dependencies=_guard)
 app.include_router(precierre_router, prefix="/api", dependencies=_guard)
 app.include_router(auditoria_gl_router, prefix="/api", dependencies=_guard)
 app.include_router(revision_mes_router, prefix="/api", dependencies=_guard)
+app.include_router(revision_opera_router, prefix="/api", dependencies=_guard)
 app.include_router(auditoria_router, prefix="/api", dependencies=_guard)
 app.include_router(detalle_celda_router, prefix="/api", dependencies=_guard)
 app.include_router(comentario_pl_router, prefix="/api", dependencies=_guard)

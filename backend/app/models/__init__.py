@@ -158,3 +158,5 @@ from app.models.libro_colgado import LibroColgado  # noqa: F401
 # Personal y liquidaciones (2026-12-16): CONFIDENCIAL, solo lo lee rh_api.
 from app.models.rh import (RhBitacora, RhEmpleado, RhFoto,  # noqa: F401
                            RhLiquidacion, RhParametros, RhSalario)
+# Revisión del mes (2026-12-16): ajustes de Opera con usuario y Trial Balance.
+from app.models.revision_anexo import RevisionAnexo  # noqa: F401

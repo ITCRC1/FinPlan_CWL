@@ -189,6 +189,10 @@ class Insumos:
     reservas: list = field(default_factory=list)                 # filas de Pacing
     historia: dict[str, dict] = field(default_factory=dict)      # {'rooms'|'total': {fecha: [...]}}
     cortes: list[dict] = field(default_factory=list)             # Deposit Ledger
+    #: Saldo de cada ledger en Opera al empezar y al cerrar el mes, en positivo lo
+    #: que se tiene o se debe cobrar: `{'deposito'|'guest'|'ar': (inicio, fin)}`.
+    saldos: dict[str, tuple] = field(default_factory=dict)
+    ajustes: list[dict] = field(default_factory=list)            # reporte de Opera con usuario
     posiciones: dict[str, str] = field(default_factory=dict)
     nombres_detalle: dict[tuple, str] = field(default_factory=dict)
     nombres_cuenta: dict[str, str] = field(default_factory=dict)

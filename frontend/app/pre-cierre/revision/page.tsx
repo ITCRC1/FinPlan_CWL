@@ -10,12 +10,13 @@
  * El orden de la pantalla es el del trabajo: mes → reportes → correr → resumen,
  * hallazgos y detalle. Los reportes se suben acá mismo, por las rutas de
  * siempre: lo que se sube desde esta pantalla queda también en Pre-Cierre,
- * Auditoría del mayor, Pacing y Deposit Ledger.
+ * Auditoría del mayor, Pacing y Deposit Ledger. El Trial Balance y el reporte de
+ * ajustes con usuario son sólo de acá.
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   auditarMayor, bajarRevisionExcel, correrRevision, pacingUpload, revisionEstado, revisionOpciones,
-  subirDepositLedger, subirPrecierre,
+  subirAjustesOpera, subirDepositLedger, subirPrecierre, subirTrialBalance,
   type RevisionEstado, type RevisionMes, type RevisionReporte,
 } from "@/lib/api";
 import { Hoja } from "./Hoja";
@@ -23,8 +24,12 @@ import { Hoja } from "./Hoja";
 const MESES = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto",
   "Setiembre", "Octubre", "Noviembre", "Diciembre"];
 
+type Subida = "mayor" | "precierre" | "pacing" | "saldos" | "ajustes";
+const ACEPTA: Record<Subida, string> = {
+  mayor: ".xlsx,.xlsm,.xls", precierre: ".xlsx,.xlsm,.xls", pacing: ".xml", saldos: ".pdf,.xml", ajustes: ".xml,.xlsx,.csv,.txt",
+};
 /** Qué es cada reporte, qué aporta y cómo se sube. */
-const REPORTE: Record<string, { nombre: string; para: string; subir?: "mayor" | "precierre" | "pacing" | "depositos" }> = {
+const REPORTE: Record<string, { nombre: string; para: string; subir?: Subida }> = {
   mayor: { nombre: "Audit Report del mes", para: "proveedores, facturas, puestos y asientos", subir: "mayor" },
   precierre: { nombre: "Pre-Cierre del mes", para: "las cifras del P&L y el tipo de cambio", subir: "precierre" },
   precierre_anterior: { nombre: "Pre-Cierre del mes pasado", para: "la columna del mes pasado" },
@@ -32,7 +37,8 @@ const REPORTE: Record<string, { nombre: string; para: string; subir?: "mayor" | 
   reservas: { nombre: "Reservations Entered On", para: "noches, segmento, grupos y cortesías", subir: "pacing" },
   history_rooms: { nombre: "History & Forecast, Rooms Only", para: "cruzar las noches y habitaciones con Opera", subir: "pacing" },
   history_total: { nombre: "History & Forecast, Total Revenue", para: "cruzar el ingreso total con Opera", subir: "pacing" },
-  depositos: { nombre: "Deposit Ledger", para: "el saldo de depósitos al inicio y al final del mes", subir: "depositos" },
+  saldos: { nombre: "Trial Balance del último día de este mes y del anterior", para: "cerrar depósitos, huéspedes y cuentas por cobrar contra Opera. En PDF, y se puede sacar hoy con fecha de esos días", subir: "saldos" },
+  ajustes: { nombre: "Ajustes de Opera con usuario", para: "saber quién hizo cada ajuste y reverso. En XML o Excel, del 1 al último día del mes, con fecha, código, monto y usuario", subir: "ajustes" },
 };
 const ESTADO: Record<RevisionReporte["estado"], { t: string; c: string }> = {
   ok: { t: "Listo", c: "var(--positive)" },
@@ -167,10 +173,18 @@ export default function RevisionDelMes() {
       } else if (que === "pacing") {
         const r = await pacingUpload(lista);
         setAviso(`Guardado: ${r.archivos.map(a => a.nombre).join(", ")}.`);
+      } else if (que === "ajustes") {
+        const r = await subirAjustesOpera(lista[0], anio, mes);
+        setAviso(`Ajustes guardados: ${r.filas} líneas de ${r.usuarios} usuarios.` +
+          (r.fuera_del_mes ? ` Se dejaron fuera ${r.fuera_del_mes} de otro mes.` : ""));
       } else {
+        const dichos: string[] = [];
         for (const f of lista) {
-          const r = await subirDepositLedger(f);
-          setAviso(`Deposit Ledger guardado con corte ${r.as_of}.`);
+          dichos.push(/\.xml$/i.test(f.name)
+            ? `Deposit Ledger con corte ${(await subirDepositLedger(f)).as_of}`
+            : `Trial Balance del ${(await subirTrialBalance(f)).fecha}`);
+          // Adentro del ciclo: si el segundo falla, se sigue viendo que el primero entró.
+          setAviso(`Guardado: ${dichos.join(", ")}.`);
         }
       }
       setData(null);
@@ -189,14 +203,14 @@ export default function RevisionDelMes() {
   const anios = Array.from(new Set([hoy.getFullYear() - 1, hoy.getFullYear(), hoy.getFullYear() + 1,
     ...Array.from(conDatos).map(k => Number(k.split("-")[0]))])).sort();
 
-  const botonSubir = (que: "mayor" | "precierre" | "pacing" | "depositos") => {
+  const botonSubir = (que: Subida) => {
     const bloqueado = ocupado !== "" || (que === "precierre" && !(Number(tc) > 0));
     return (
       <label style={{ ...control, fontSize: 12, padding: "4px 10px", whiteSpace: "nowrap",
         cursor: bloqueado ? "not-allowed" : "pointer", opacity: bloqueado ? 0.55 : 1 }}>
         {ocupado === que ? "Subiendo…" : "Subir"}
-        <input type="file" disabled={bloqueado} multiple={que === "pacing" || que === "mayor"}
-               accept={que === "mayor" || que === "precierre" ? ".xlsx,.xlsm,.xls" : ".xml"}
+        <input type="file" disabled={bloqueado} multiple={que === "pacing" || que === "mayor" || que === "saldos"}
+               accept={ACEPTA[que]}
                style={{ position: "absolute", width: 1, height: 1, opacity: 0 }}
                onChange={e => { const f = e.target.files; void subir(que, f).finally(() => { e.target.value = ""; }); }} />
       </label>

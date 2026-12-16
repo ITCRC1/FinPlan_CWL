@@ -394,6 +394,9 @@ class Ingresos:
                                             "Pasado a cuentas por cobrar", "Ajuste manual del saldo", "Otros")}
         self.cxc = {k: -c(COB, k) for k in ("Facturado a agencias", "Cobrado", "Diferencial y otros")}
         self.cxc_cambio = sum(self.cxc.values())
+        s = lambda k: tuple(self.cx.i.saldos.get(k) or (None, None))   # noqa: E731
+        self.cierre = [(n, s(k)[0], cambio, s(k)[1]) for n, k, cambio in (
+            (DEP, "deposito", self.dep_cambio), (HUE, "guest", sum(self.hue.values())), (COB, "ar", self.cxc_cambio))]
         self.cobrado = sum(self._cob())
         self.por_banco = {b: sum(self._cob(bk=b)) for b in {x["bk"] for x in self.BC if x["bk"]}}
 
@@ -435,6 +438,9 @@ class Ingresos:
 
     def _ajustes(self):
         N = self.cx.N
+        self.autores = collections.defaultdict(set)
+        for x in self.cx.i.ajustes:
+            self.autores[(f"{x['f'][8:]}/{x['f'][5:7]}", x["c"])].add(x["u"])
         self.AJ = sorted([l for l in N if self.es_ajuste(l)], key=lambda l: -l.usd)
         self.aj_total = -sum(l.usd for l in self.AJ)
         self.RV = sorted([l for l in N if l.cl == "4" and l.a not in REPARTO and l.usd >= 20
@@ -470,7 +476,7 @@ class Ingresos:
     def hojas(self) -> list[Hoja]:
         return [self.h_ingresos(), self.h_noche(), self.h_ocupacion(), self.h_habitaciones(),
                 self.h_segmento(), self.h_restaurantes(), self.h_comisiones(), self.h_cobros(),
-                self.h_propinas(), self.h_ajustes()]
+                self.h_propinas(), self.h_ajustes(), self.h_quien()]
 
     def h_ingresos(self):
         cx = self.cx
@@ -820,10 +826,17 @@ class Ingresos:
             H.sec("5. COMISIÓN REAL DE CADA BANCO", "Cobrado", "% real", "Comisión (7120)")
             for b, v, k in tj + [("TOTAL", sum(t[1] for t in tj), sum(t[2] for t in tj))]:
                 H.fila([b, v, div(k, v), k], n=0 if b == "TOTAL" else 1, t="tot" if b == "TOTAL" else "n", f={2: "pct2"})
-        H.sec("6. SALDO DEL DEPOSIT LEDGER EN OPERA", "Saldo")
-        for k in cx.i.cortes:
-            H.fila([f"Al {k['as_of'][8:10]}/{k['as_of'][5:7]}/{k['as_of'][:4]}", k["total"]], n=1, f={1: "usd2"})
-        H.nota("El mayor trae movimientos, no saldos. Con el Deposit Ledger del último día del mes pasado y de éste se cierra: saldo inicial + entró − salió = saldo final.")
+        H.sec("6. ¿EL SALDO DE OPERA CALZA CON EL MAYOR?", "Saldo inicial", "", "Cambio en el mayor", "Debe quedar", "Saldo en Opera")
+        for n, ini, cambio, fin in self.cierre:
+            H.fila([n, ini, None, cambio, None if ini is None else ini + cambio, fin], t="sub", f={i: "usd2" for i in (1, 3, 4, 5)})
+            if ini is not None and fin is not None:
+                H.fila(["Diferencia", None, None, None, None, fin - ini - cambio], n=1, f={5: "usd2"})
+        if any(None in (c[1], c[3]) for c in self.cierre):
+            H.nota("Un saldo vacío es un Trial Balance que falta: se necesitan el del último día del mes pasado y el del último día de éste.")
+        if cx.i.cortes:
+            H.sec("7. DEPOSIT LEDGER DE OPERA, CORTES SUBIDOS CERCA DEL MES", "Saldo")
+            for k in cx.i.cortes:
+                H.fila([f"Al {k['as_of'][8:10]}/{k['as_of'][5:7]}/{k['as_of'][:4]}", k["total"]], n=1, f={1: "usd2"})
         return H
 
     def h_propinas(self):
@@ -851,7 +864,7 @@ class Ingresos:
         H = Hoja("ajustes", "Ajustes y reversos", "Ingresos",
                  "Qué se ajustó y qué se reversó. Quién lo hizo no viene en el mayor: sale del reporte de ajustes de Opera.",
                  [("Fecha", "t", 14), ("Código", "t", 9), ("Qué se ajustó", "t", 54), ("Área", "t", 20), ("Monto USD", "usd2"),
-                  ("Asiento", "t", 10), ("Nota", "t", 60)])
+                  ("Asiento", "t", 10), ("Quién", "t", 26), ("Nota", "t", 60)])
         fe = lambda l: l.ref[:10] if l.ref[:2].isdigit() else l.f
         pal = lambda p: re.sub(r"^\d+\s*-?\s*", "", p).replace("Adjusment", "Ajuste").replace("Adjustment", "Ajuste").replace("Adjust", "Ajuste ").strip()
 
@@ -859,14 +872,52 @@ class Ingresos:
             H.fila([tit, None, None, f"{len(filas)} líneas", sum(f[4] for f in filas)], t="sec")
             for f in filas:
                 H.fila(f)
-        bloque("1. CÓDIGOS DE AJUSTE DE OPERA (6000 a 6999) EN INGRESO", [[fe(l), l.prov.strip()[:4], pal(l.prov), grupo(l.a, l.d), -l.usd, l.as_] for l in self.AJ])
-        bloque("2. AJUSTES DE PROPINAS", [[l.f, l.prov[:4], pal(l.prov), "Propinas", -l.usd, l.as_] for l in cx.N if l.cta.startswith(EXTRAS) and l.usd > 0])
+        bloque("1. CÓDIGOS DE AJUSTE DE OPERA (6000 a 6999) EN INGRESO", [[fe(l), l.prov.strip()[:4], pal(l.prov), grupo(l.a, l.d), -l.usd, l.as_, self.quien(fe(l), l.prov)] for l in self.AJ])
+        bloque("2. AJUSTES DE PROPINAS", [[l.f, l.prov[:4], pal(l.prov), "Propinas", -l.usd, l.as_, self.quien(fe(l), l.prov)] for l in cx.N if l.cta.startswith(EXTRAS) and l.usd > 0])
         sin = "Usa el código normal de venta, no el de ajuste: no sale en un reporte de ajustes."
-        bloque("3. LÍNEAS NEGATIVAS SIN CÓDIGO DE AJUSTE", [[fe(l), l.prov.split(" ")[0][:8], pal(l.prov).title(), grupo(l.a, l.d), -l.usd, l.as_,
+        bloque("3. LÍNEAS NEGATIVAS SIN CÓDIGO DE AJUSTE", [[fe(l), l.prov.split(" ")[0][:8], pal(l.prov).title(), grupo(l.a, l.d), -l.usd, l.as_, self.quien(fe(l), l.prov),
                                                           sin if "SIN RESERVA" in l.prov or "PI - COM" in l.prov else ""] for l in self.RV])
         bloque("4. DEPÓSITOS DEVUELTOS O REVERSADOS", [[x["f"], "", f"{x['tp']} · {x['bk']}", "Depósitos", x["v"], x["as_"]]
                                                      for x in sorted(self.BC, key=lambda x: x["v"]) if x["co"] == "Devuelto o reversado"])
         mm = f"{cx.i.mes:02d}"
-        bloque("5. ASIENTOS MANUALES DE CONTABILIDAD (monto del asiento)", [[z[1], "Contab.", z[2][:90], "Contabilidad", z[0], a, "Fecha fuera del mes." if z[1][3:5] != mm else ""]
+        bloque("5. ASIENTOS MANUALES DE CONTABILIDAD (monto del asiento)", [[z[1], "Contab.", z[2][:90], "Contabilidad", z[0], a, "", "Fecha fuera del mes." if z[1][3:5] != mm else ""]
                                                                          for a, z in sorted(self.manuales.items(), key=lambda x: -x[1][0])])
+        if cx.i.ajustes:
+            bloque("6. REPORTE DE AJUSTES DE OPERA, LÍNEA POR LÍNEA", [
+                [f"{x['f'][8:]}/{x['f'][5:7]}/{x['f'][:4]}", x["c"], pal(x["d"]), x["t"], x["m"], "", x["u"],
+                 " · ".join(y for y in (f"Hab. {x['r']}" if x["r"] else "", x["h"], x["q"]) if y)] for x in cx.i.ajustes])
+        return H
+
+    def quien(self, f: str, prov: str) -> str:
+        """Quién hizo ese código ese día, según Opera. El mayor suma el día: pueden ser varios."""
+        m = re.match(r"\s*(\d{4})\b", prov)
+        return ", ".join(sorted(self.autores.get((f[:5], m[1]), ()))) if m else ""
+
+    def h_quien(self):
+        """Owner, 2026-12-16: «quién es el que resuelve todo, haciendo ajustes»."""
+        H = Hoja("quien", "Quién ajustó", "Ingresos",
+                 "Ajustes, reversos y pagos devueltos por usuario de Opera. Que una persona haga muchos puede ser su trabajo: sirve para saber a quién preguntarle.",
+                 [("Usuario", "t", 44), ("Líneas", "n", 9), ("Días", "n", 8), ("Ajustes", "usd2", 15), ("Reversos", "usd2", 15),
+                  ("Pagos devueltos", "usd2", 16), ("% de las líneas", "pct", 14), ("Mayor línea", "usd2", 14), ("Cuál fue", "t", 50)])
+        A = self.cx.i.ajustes
+        if not A:
+            H.vacia = "Falta el reporte de ajustes de Opera con usuario. Subilo arriba, en «Reportes», y volvé a correr."
+            return H
+
+        def linea(quien, xs, **k):
+            s = lambda t: sum(x["m"] for x in xs if x["t"] == t)   # noqa: E731
+            mx = max(xs, key=lambda x: abs(x["m"]))
+            H.fila([quien, len(xs), len({x["f"] for x in xs}), s("Ajuste"), s("Reverso"), s("Pago devuelto"), div(len(xs), len(A)),
+                    mx["m"], f"{mx['f'][8:]}/{mx['f'][5:7]} {mx['c']} {mx['d']}"], **k)
+        linea("TOTAL", A, t="tot")
+        por = collections.defaultdict(list)
+        for x in A:
+            por[x["u"]].append(x)
+        for u, xs in sorted(por.items(), key=lambda y: -len(y[1])):
+            linea(u, xs, t="sub")
+            cod = collections.defaultdict(list)
+            for x in xs:
+                cod[(x["c"], x["d"])].append(x)
+            for (c, d), ys in sorted(cod.items(), key=lambda y: -abs(sum(z["m"] for z in y[1]))):
+                linea(f"{c} {d}", ys, n=1)
         return H

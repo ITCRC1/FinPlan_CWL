@@ -323,7 +323,7 @@ async def test_corre_solo_con_el_mayor_y_avisa_lo_que_falta(base):
     r = armar(i)
     assert next(t for t in r["tarjetas"] if t["t"] == "Ingresos")["a"] == pytest.approx(1000)
     texto = " ".join(r["avisos"])
-    for falta in ("Pre-Cierre", "Budget", "Forecast", "Opera", "Deposit Ledger"):
+    for falta in ("Pre-Cierre", "Budget", "Forecast", "Opera", "Trial Balance", "usuario"):
         assert falta in texto
 
 
