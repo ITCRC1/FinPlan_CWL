@@ -61,6 +61,9 @@ MENSAJES: dict[str, dict[str, str]] = {
     "rh.fecha_invalida": {
         "es": "La fecha de salida no puede ser anterior al ingreso.",
         "en": "The termination date cannot be before the hire date."},
+    "rh.grupo_cambio": {
+        "es": "La lista cambió: alguna de esas personas ya no está activa a esa fecha. Volvé a revisarla.",
+        "en": "The list changed: some of those people are no longer active on that date. Review it again."},
     "rh.valor_invalido": {
         "es": "Valor no permitido en «{campo}».",
         "en": "Value not allowed in “{campo}”."},

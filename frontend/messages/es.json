@@ -5920,6 +5920,7 @@
     "antiguedad": "{a} a, {m} m, {d} d",
     "tab": {
       "terminacion": "Calcular terminación",
+      "grupo": "Terminar por departamento",
       "resumen": "Resumen",
       "actuarial": "Actuarial",
       "aguinaldo": "Aguinaldo",
@@ -6114,7 +6115,37 @@
       "TERMINACION": "Terminación guardada",
       "TERMINACION_BORRADA": "Terminación borrada",
       "PARAMETROS": "Parámetros",
-      "EXCEL": "Excel bajado"
+      "EXCEL": "Excel bajado",
+      "GRUPO": "Terminaciones por departamento",
+      "GRUPO_DESHECHO": "Terminaciones deshechas"
+    },
+    "grupo": {
+      "meta": "¿Cuántas personas en total?",
+      "preaviso": "Trabajan el preaviso",
+      "escogidas": "Personas escogidas",
+      "faltan": "faltan {n} por repartir",
+      "sobran": "{n} de más",
+      "completo": "completo",
+      "salarioMes": "Salario base que sale por mes",
+      "sinCargas": "sin cargas sociales",
+      "limpiar": "Empezar de nuevo",
+      "guardar": "{n, plural, =0 {Guardar terminaciones} one {Guardar # terminación} other {Guardar # terminaciones}}",
+      "confirma": "¿Guardar {n, plural, one {la terminación de # persona} other {las terminaciones de # personas}} con salida el {f}, por {m}? Pasan a Salientes y dejan de contar en el headcount desde esa fecha.",
+      "listo": "Guardado: {n, plural, one {# persona} other {# personas}}, {m}.",
+      "deshacer": "Deshacer",
+      "actualizar": "Actualizar",
+      "explica": "Poné la cantidad por departamento y el sistema escoge a los de menor antigüedad; si entraron el mismo día, al de menor liquidación. Abrí un departamento para cambiar a mano: a quien desmarqués no se lo vuelve a proponer. Nada se guarda hasta que lo confirmés.",
+      "fuero": "El sistema no sabe quién tiene protección especial (embarazo, lactancia, incapacidad, fuero sindical): revisalo antes de guardar.",
+      "activos": "Activos",
+      "terminar": "A terminar",
+      "mas": "Uno más en {d}",
+      "menos": "Uno menos en {d}",
+      "cuantas": "Personas a terminar en {d}",
+      "noAlcanza": "En {d} se marcaron {n} de {p}: no hay más gente para escoger. A quien desmarcaste o no tiene fecha de ingreso se lo marca a mano.",
+      "todoElHotel": "Todo el hotel",
+      "lasEscogidas": "Personas escogidas",
+      "verEscogidas": "Ver las escogidas",
+      "vacio": "Todavía no hay nadie. Poné cantidades en la tabla de departamentos."
     }
   }
 }

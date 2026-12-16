@@ -80,6 +80,45 @@ def libro(d: srv.Datos, corte: date) -> bytes:
     return b.getvalue()
 
 
+MOTIVO = {
+    "DESPIDO_CON_RESPONSABILIDAD": "Despido con responsabilidad patronal", "RENUNCIA": "Renuncia",
+    "DESPIDO_SIN_RESPONSABILIDAD": "Despido sin responsabilidad",
+    "FIN_DE_CONTRATO": "Fin de contrato", "PENSION_O_FALLECIMIENTO": "Pensión o fallecimiento",
+}
+
+
+def libro_grupo(filas: list[dict], fecha: date, motivo: str) -> bytes:
+    """Las personas escogidas en «Terminar por departamento», con su liquidación."""
+    wb = Workbook()
+    wb.remove(wb.active)
+    filas = sorted(filas, key=lambda f: (f["departamento"] or "", f["nombre"]))
+    tit = f"{MOTIVO.get(motivo, motivo)} al {fecha.strftime('%d/%m/%Y')} (CRC)"
+    _hoja(wb, "Terminaciones", tit, [
+        "Trabajador", "Identificación", "Puesto", "Departamento", "Ingreso", "Antigüedad",
+        "Salario base", "Salario diario", "Vac. (días)", "Monto vac.", "Días cesantía",
+        "Monto cesantía", "Días preaviso", "Monto preaviso", "Aguinaldo",
+        "Aguinaldo período anterior", "Total a pagar", "Avisos"],
+        [[f["nombre"], f["cedula"], f["puesto"], f["departamento"], f["ingreso"],
+          f"{f['anios']} años, {f['meses']} meses, {f['dias']} días", f["salario_base"],
+          f["salario_diario"], f["vacaciones_dias"], f["vacaciones"], f["cesantia_dias"],
+          f["cesantia"], f["preaviso_dias"], f["preaviso"], f["aguinaldo"],
+          f["aguinaldo_anterior"], None, ", ".join(AVISOS.get(a, a) for a in f["avisos"])]
+         for f in filas], sumar=(7, 9, 10, 12, 14, 15, 16, 17))
+    ws = wb["Terminaciones"]
+    for r in range(4, 4 + len(filas)):
+        ws.cell(r, 17, f"=J{r}+L{r}+N{r}+O{r}+P{r}").number_format = "#,##0.00"
+    gs = srv.agrupar(filas, "departamento")
+    _hoja(wb, "Por departamento", tit, [
+        "Departamento", "Personas", "Salario base", "Vacaciones", "Cesantía", "Preaviso",
+        "Aguinaldo", "Aguinaldo período anterior", "Total"],
+        [[g["grupo"] or "Sin asignar", g["personas"], g["salario_base"], g["vacaciones"],
+          g["cesantia"], g["preaviso"], g["aguinaldo"], g["aguinaldo_anterior"], g["total"]]
+         for g in gs], sumar=range(2, 10)).cell(4 + len(gs), 2).number_format = "0"
+    b = io.BytesIO()
+    wb.save(b)
+    return b.getvalue()
+
+
 AVISOS = {
     "SIN_INGRESO": "sin fecha de ingreso", "SIN_PUESTO": "sin puesto",
     "SIN_VACACIONES": "sin saldo de vacaciones", "SALARIO_ESTIMADO": "meses estimados con salario base",

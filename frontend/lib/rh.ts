@@ -77,6 +77,16 @@ export interface Terminacion extends Calculo {
   fecha_salida: string; motivo: string; preaviso_trabajado: boolean; metodo_cesantia: string; tc: number | null;
   otros: number; otros_detalle: string;
 }
+/** Un activo con su liquidación a la fecha pedida. Vienen del más nuevo al más antiguo. */
+export interface Candidato extends Omit<Calculo, "detalle_promedio" | "detalle_aguinaldo" | "detalle_aguinaldo_anterior"> {
+  id: string; codigo: string; nombre: string; departamento: string | null; puesto: string | null;
+  /** Desde cuándo cuenta la antigüedad: la reconocida o, si no hay, la de ingreso. */
+  desde: string | null; salario_base: number;
+}
+export interface PedidoGrupo {
+  fecha_salida: string; motivo: string; preaviso_trabajado: boolean; aguinaldo_anterior_pagado: boolean | null; ids: string[];
+}
+export interface GrupoGuardado { ids: string[]; personas: number; total: number }
 export interface ResultadoCarga {
   tipo: "LISTA" | "SALARIOS" | "BASE" | "COMPLEMENTO"; corte: string; serie: string | null; personas: number;
   nuevos: string[]; reingresos: string[]; salientes: string[]; sin_dueno: string[]; repetidos: string[];
@@ -101,6 +111,10 @@ export const rh = {
     api.put<Ficha>(`/rh/empleados/${id}/salario/`, { anio, mes, devengado }),
   calcular: (p: PedidoTerminacion) => api.post<Terminacion>("/rh/terminacion/calcular/", p),
   guardar: (p: PedidoTerminacion) => api.post<Terminacion>("/rh/terminacion/", p),
+  grupo: (p: PedidoGrupo) => api.post<Candidato[]>("/rh/grupo/", p),
+  grupoGuardar: (p: PedidoGrupo) => api.post<GrupoGuardado>("/rh/grupo/guardar/", p),
+  grupoDeshacer: (ids: string[]) => api.post<{ personas: number }>("/rh/grupo/deshacer/", { ids }),
+  grupoExcel: (p: PedidoGrupo) => bajarArchivo("/rh/grupo/excel/", `${p.fecha_salida}_Terminaciones.xlsx`, p),
   parametros: (p: Partial<Parametros>) => api.put<Parametros>("/rh/parametros/", p),
   cargas: () => api.get<Accion[]>("/rh/cargas/"),
   excel: (corte: string) => bajarArchivo(`/rh/excel/?corte=${corte}`, `${corte}_Actuarial.xlsx`),

@@ -16,12 +16,13 @@ import { useCallback, useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import { mensaje, rh, type Tablero } from "@/lib/rh";
 import { Terminaciones } from "./Terminaciones";
+import { PorDepartamento, seleccionVacia, type Seleccion } from "./PorDepartamento";
 import { Actuarial, Aguinaldo, Grupos, Nuevos, Resumen, Salarios, Salientes, Vacaciones } from "./Tablas";
 import { Carga } from "./Carga";
 import { FichaPersona } from "./FichaPersona";
 import { boton, crc, fecha, usd } from "./comun";
 
-const TABS = ["terminacion", "resumen", "actuarial", "aguinaldo", "vacaciones", "deptos", "puestos",
+const TABS = ["terminacion", "grupo", "resumen", "actuarial", "aguinaldo", "vacaciones", "deptos", "puestos",
   "nuevos", "salientes", "salarios", "carga"] as const;
 type Tab = (typeof TABS)[number];
 
@@ -39,6 +40,7 @@ export default function PersonalPage() {
   const [tab, setTab] = useState<Tab>("terminacion");
   const [abierta, setAbierta] = useState<string | null>(null);
   const [elegida, setElegida] = useState("");
+  const [seleccion, setSeleccion] = useState<Seleccion>(seleccionVacia);
   const [bajando, setBajando] = useState(false);
 
   const cargar = useCallback(async () => {
@@ -109,6 +111,7 @@ export default function PersonalPage() {
 
       {!d.vacio && <>
         {tab === "terminacion" && <Terminaciones d={d} elegida={elegida} alElegir={setElegida} alCambiar={cargar} abrir={setAbierta} />}
+        {tab === "grupo" && <PorDepartamento d={d} s={seleccion} poner={setSeleccion} alCambiar={cargar} abrir={setAbierta} />}
         {tab === "resumen" && <Resumen d={d} alCambiar={cargar} />}
         {tab === "actuarial" && <Actuarial d={d} abrir={setAbierta} />}
         {tab === "aguinaldo" && <Aguinaldo d={d} abrir={setAbierta} />}

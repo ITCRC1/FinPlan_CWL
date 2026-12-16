@@ -73,7 +73,10 @@ async def cargar(db: AsyncSession, leido: Leido, corte: date, serie: str) -> dic
             await db.flush()
             por_codigo[e.codigo] = e
             nuevos.append(e)
-        elif manda_lista and f["ingreso"] and not e.activo and not hay_lista_mas_nueva:
+        elif manda_lista and f["ingreso"] and not e.activo and not hay_lista_mas_nueva \
+                and not (e.salida_confirmada and e.salida and e.salida >= corte):
+            # (Una salida ya firmada para más adelante no se borra porque la persona
+            # siga en la lista de este mes: todavía está trabajando.)
             e.activo, e.salida, e.salida_confirmada, e.motivo_salida = True, None, False, None
             (reingresos if e.ingreso else nuevos).append(e)
         vistos.add(e.id)

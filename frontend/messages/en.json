@@ -5920,6 +5920,7 @@
     "antiguedad": "{a} y, {m} m, {d} d",
     "tab": {
       "terminacion": "Calculate termination",
+      "grupo": "Terminate by department",
       "resumen": "Summary",
       "actuarial": "Actuarial",
       "aguinaldo": "13th salary",
@@ -6114,7 +6115,37 @@
       "TERMINACION": "Termination saved",
       "TERMINACION_BORRADA": "Termination deleted",
       "PARAMETROS": "Parameters",
-      "EXCEL": "Excel downloaded"
+      "EXCEL": "Excel downloaded",
+      "GRUPO": "Terminations by department",
+      "GRUPO_DESHECHO": "Terminations undone"
+    },
+    "grupo": {
+      "meta": "How many people in total?",
+      "preaviso": "Notice will be worked",
+      "escogidas": "People selected",
+      "faltan": "{n} left to assign",
+      "sobran": "{n} too many",
+      "completo": "complete",
+      "salarioMes": "Monthly base salary removed",
+      "sinCargas": "excluding payroll taxes",
+      "limpiar": "Start over",
+      "guardar": "{n, plural, =0 {Save terminations} one {Save # termination} other {Save # terminations}}",
+      "confirma": "Save {n, plural, one {the termination of # person} other {the terminations of # people}} with last day {f}, for {m}? They move to Leavers and stop counting in headcount from that date.",
+      "listo": "Saved: {n, plural, one {# person} other {# people}}, {m}.",
+      "deshacer": "Undo",
+      "actualizar": "Refresh",
+      "explica": "Enter the number per department and the system picks those with the least seniority; if hired the same day, the one with the lowest settlement. Open a department to change it by hand: anyone you untick is not proposed again. Nothing is saved until you confirm.",
+      "fuero": "The system does not know who has special protection (pregnancy, nursing, medical leave, union): check before saving.",
+      "activos": "Active",
+      "terminar": "To terminate",
+      "mas": "One more in {d}",
+      "menos": "One fewer in {d}",
+      "cuantas": "People to terminate in {d}",
+      "noAlcanza": "In {d}, {n} of {p} were selected: there is nobody else to pick. Anyone you unticked or without a hire date must be ticked by hand.",
+      "todoElHotel": "Whole hotel",
+      "lasEscogidas": "People selected",
+      "verEscogidas": "Show selected",
+      "vacio": "Nobody yet. Enter numbers in the departments table."
     }
   }
 }

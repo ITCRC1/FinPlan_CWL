@@ -50,8 +50,10 @@ export function authHeaders(): Record<string, string> {
  *
  * Acá el token se lee en el MOMENTO DEL CLIC y el fallo se ve.
  */
-export async function bajarArchivo(path: string, nombre?: string): Promise<void> {
-  const res = await fetch(`${BASE}${path}`, { headers: authHeaders() });
+export async function bajarArchivo(path: string, nombre?: string, cuerpo?: unknown): Promise<void> {
+  const res = await fetch(`${BASE}${path}`, cuerpo === undefined ? { headers: authHeaders() } : {
+    method: "POST", headers: { ...authHeaders(), "Content-Type": "application/json" }, body: JSON.stringify(cuerpo),
+  });
   if (!res.ok) throw await errorLegible(res);
   const blob = await res.blob();
   const url = URL.createObjectURL(blob);

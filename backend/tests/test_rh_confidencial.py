@@ -241,6 +241,60 @@ async def test_calcular_y_guardar_una_terminacion(cli):
     assert (await cli.post("/rh/terminacion/calcular/", headers=YO, json=b)).status_code == 422
 
 
+GRUPO = {"fecha_salida": "2026-12-15", "motivo": "DESPIDO_CON_RESPONSABILIDAD"}
+
+
+@pytest.mark.asyncio
+async def test_el_grupo_va_del_mas_nuevo_al_mas_antiguo(cli):
+    """Owner: «que escoja los más nuevos». Y quien entra después de esa fecha no está."""
+    tarde = ("SALON", "00000004", "PRUEBA TARDE", "1-0000-0004", datetime(2026, 12, 16), 400000)
+    await subir(cli, lista(ANA, LUIS, EVA, tarde), corte="2026-12-16")
+    fs = (await cli.post("/rh/grupo/", headers=YO, json=GRUPO)).json()
+    assert [f["nombre"] for f in fs] == ["PRUEBA EVA", "PRUEBA LUIS", "PRUEBA ANA"]
+    # A un reingreso con la antigüedad reconocida no le toca primero.
+    await cli.patch(f"/rh/empleados/{fs[0]['id']}/", headers=YO, json={"antiguedad_desde": "2020-01-01"})
+    fs = (await cli.post("/rh/grupo/", headers=YO, json=GRUPO)).json()
+    assert [f["nombre"] for f in fs] == ["PRUEBA LUIS", "PRUEBA ANA", "PRUEBA EVA"]
+
+
+@pytest.mark.asyncio
+async def test_el_grupo_paga_lo_mismo_que_uno_por_uno_y_se_deshace(cli):
+    from openpyxl import load_workbook
+    await subir(cli, lista(ANA, LUIS, EVA), corte="2026-12-16")
+    fs = (await cli.post("/rh/grupo/", headers=YO, json=GRUPO)).json()
+    uno = [(await cli.post("/rh/terminacion/calcular/", headers=YO, json={
+        **GRUPO, "empleado_id": f["id"]})).json()["total"] for f in fs]
+    assert [f["total"] for f in fs] == uno
+    b = {**GRUPO, "ids": [fs[0]["id"], fs[2]["id"]]}
+    ws = load_workbook(io.BytesIO((await cli.post("/rh/grupo/excel/", headers=YO, json=b)).content))["Terminaciones"]
+    assert sum(float(ws.cell(r, c).value) for r in (4, 5) for c in (10, 12, 14, 15, 16)) == \
+        pytest.approx(uno[0] + uno[2])
+    g = (await cli.post("/rh/grupo/guardar/", headers=YO, json=b)).json()
+    assert g["personas"] == 2 and g["total"] == pytest.approx(uno[0] + uno[2])
+    assert (await cli.get(f"/rh/terminacion/{g['ids'][0]}/", headers=YO)).json()["total"] in uno
+    # Repetirlo no los termina dos veces, ni a medias.
+    b["ids"].append(fs[1]["id"])
+    assert (await cli.post("/rh/grupo/guardar/", headers=YO, json=b)).status_code == 409
+    assert len((await cli.post("/rh/grupo/", headers=YO, json=GRUPO)).json()) == 1
+    assert (await cli.post("/rh/grupo/deshacer/", headers=YO, json={"ids": g["ids"]})).json()["personas"] == 2
+    assert len((await cli.post("/rh/grupo/", headers=YO, json=GRUPO)).json()) == 3
+
+
+@pytest.mark.asyncio
+async def test_la_lista_del_mes_no_borra_una_salida_futura(cli):
+    """Se firma hoy una salida para enero; en la lista de diciembre todavía aparece."""
+    await subir(cli, lista(ANA, LUIS), corte="2026-11-30")
+    fs = (await cli.post("/rh/grupo/", headers=YO, json=GRUPO)).json()
+    await cli.post("/rh/grupo/guardar/", headers=YO, json={
+        **GRUPO, "fecha_salida": "2027-01-15", "ids": [fs[0]["id"]]})
+    r = await subir(cli, lista(ANA, LUIS), corte="2026-12-31")
+    assert r["reingresos"] == []
+    j = (await cli.get("/rh/?corte=2026-12-31", headers=YO)).json()
+    assert j["salientes"][0]["salida"] == "2027-01-15" and j["totales"]["personas"] == 2
+    # Si en la de enero, ya pasada la fecha, sigue estando, sí volvió.
+    assert len((await subir(cli, lista(ANA, LUIS), corte="2027-01-31"))["reingresos"]) == 1
+
+
 @pytest.mark.asyncio
 async def test_el_excel_suma_lo_mismo(cli):
     from openpyxl import load_workbook

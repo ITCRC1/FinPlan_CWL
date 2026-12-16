@@ -255,6 +255,123 @@ async def guardar_terminacion(body: Terminacion, quien: User = Depends(get_acces
     return {"id": q.id, **c}
 
 
+# ── Terminar por departamento ────────────────────────────────────────────────
+# Owner, 2026-12-16: «quiero terminar 20 personas, así por departamentos, y doy la
+# cantidad por departamento y el sistema escoge los más nuevos. O podría buscar y
+# escoger de ese departamento».
+class Grupo(BaseModel):
+    fecha_salida: date
+    motivo: str
+    preaviso_trabajado: bool = False
+    aguinaldo_anterior_pagado: bool | None = None
+    #: Los escogidos. Para la lista de candidatos no hace falta.
+    ids: list[str] = []
+
+
+async def _candidatos(db: AsyncSession, b: Grupo) -> tuple[srv.Datos, list[dict]]:
+    """Los activos con su liquidación a esa fecha, del más nuevo al más antiguo.
+
+    «Nuevo» es por antigüedad reconocida, no por el último ingreso: a un reingreso
+    al que se le respetó el tiempo anterior no le toca primero. Si entraron el mismo
+    día va antes el de menor liquidación; sin fecha de ingreso, al final.
+    """
+    if b.motivo not in MOTIVOS:
+        raise ErrorApi(422, "rh.valor_invalido", campo="motivo")
+    d = await srv.Datos.de(db)
+    kw: dict = {"motivo": b.motivo, "preaviso_trabajado": b.preaviso_trabajado}
+    if b.aguinaldo_anterior_pagado is not None:
+        kw["aguinaldos_pagados"] = (b.fecha_salida.year,) if b.aguinaldo_anterior_pagado else ()
+    filas = []
+    for e in d.gente:
+        if not e.activo or (e.ingreso and e.ingreso > b.fecha_salida):
+            continue
+        filas.append({**{k: getattr(e, k) for k in (
+            "id", "codigo", "nombre", "cedula", "departamento", "puesto", "ingreso",
+            "antiguedad_desde", "salario_base")}, "desde": e.antiguedad_desde or e.ingreso,
+            **d.calculo(e, b.fecha_salida, **kw)})
+    filas.sort(key=lambda f: (f["desde"] is None, -(f["desde"] or date.min).toordinal(),
+                              f["total"], f["nombre"]))
+    return d, filas
+
+
+async def _escogidos(db: AsyncSession, b: Grupo) -> tuple[srv.Datos, list[dict]]:
+    d, filas = await _candidatos(db, b)
+    ids = set(b.ids)
+    sel = [f for f in filas if f["id"] in ids]
+    # Nada a medias: si alguien de la lista ya no está activo, se avisa y no se hace ninguno.
+    if not sel or len(sel) != len(ids):
+        raise ErrorApi(409, "rh.grupo_cambio")
+    return d, sel
+
+
+@router.post("/grupo/")
+async def grupo(body: Grupo, db: AsyncSession = Depends(get_db)):
+    _, filas = await _candidatos(db, body)
+    return _json([{k: v for k, v in f.items() if not k.startswith("detalle_")} for f in filas])
+
+
+@router.post("/grupo/guardar/")
+async def guardar_grupo(body: Grupo, quien: User = Depends(get_acceso_rh),
+                        db: AsyncSession = Depends(get_db)):
+    """Todas las terminaciones o ninguna."""
+    d, sel = await _escogidos(db, body)
+    gente = {e.id: e for e in d.gente}
+    hechas = []
+    for f in sel:
+        e = gente[f["id"]]
+        e.activo, e.salida, e.salida_confirmada, e.motivo_salida = (
+            False, body.fecha_salida, True, body.motivo)
+        calculo = {k: v for k, v in f.items() if k not in (
+            "id", "codigo", "nombre", "cedula", "departamento", "puesto", "ingreso",
+            "antiguedad_desde", "salario_base", "desde")}
+        q = RhLiquidacion(
+            empleado_id=e.id, fecha_salida=body.fecha_salida, motivo=body.motivo, total=f["total"],
+            calculo=_json({
+                "empleado": {**{k: f[k] for k in (
+                    "id", "codigo", "nombre", "cedula", "departamento", "puesto", "ingreso",
+                    "antiguedad_desde", "salario_base")}, "cuenta_bancaria": e.cuenta_bancaria},
+                "fecha_salida": body.fecha_salida, "motivo": body.motivo,
+                "preaviso_trabajado": body.preaviso_trabajado,
+                "metodo_cesantia": d.parametros["metodo_cesantia"], "tc": d.parametros["tc"],
+                **calculo, "otros": Decimal(0), "otros_detalle": ""}))
+        db.add(q)
+        hechas.append(q)
+    _anotar(db, quien, "GRUPO", {"personas": len(sel), "fecha": body.fecha_salida.isoformat()})
+    await db.commit()
+    return _json({"ids": [q.id for q in hechas], "personas": len(sel),
+                  "total": sum((f["total"] for f in sel), Decimal(0))})
+
+
+class Deshacer(BaseModel):
+    ids: list[str]
+
+
+@router.post("/grupo/deshacer/")
+async def deshacer_grupo(body: Deshacer, quien: User = Depends(get_acceso_rh),
+                         db: AsyncSession = Depends(get_db)):
+    """Borra esas liquidaciones y devuelve a las personas a activas."""
+    qs = (await db.execute(select(RhLiquidacion).where(RhLiquidacion.id.in_(body.ids)))).scalars().all()
+    for q in qs:
+        e = await _empleado(db, q.empleado_id)
+        e.activo, e.salida, e.salida_confirmada, e.motivo_salida = True, None, False, None
+        await db.delete(q)
+    _anotar(db, quien, "GRUPO_DESHECHO", {"personas": len(qs)})
+    await db.commit()
+    return {"personas": len(qs)}
+
+
+@router.post("/grupo/excel/")
+async def excel_grupo(body: Grupo, quien: User = Depends(get_acceso_rh),
+                      db: AsyncSession = Depends(get_db)):
+    from app.export.rh_excel import libro_grupo
+    d, sel = await _escogidos(db, body)
+    contenido = libro_grupo(sel, body.fecha_salida, body.motivo)
+    _anotar(db, quien, "EXCEL", {"corte": body.fecha_salida.isoformat(), "personas": len(sel)})
+    await db.commit()
+    return Response(contenido, media_type="application/vnd.openxmlformats-officedocument"
+                    ".spreadsheetml.sheet", headers={"Cache-Control": "no-store"})
+
+
 @router.get("/terminacion/{id_}/")
 async def ver_terminacion(id_: str, db: AsyncSession = Depends(get_db)):
     q = await db.get(RhLiquidacion, id_)
