@@ -4,7 +4,7 @@ import { createPortal } from "react-dom";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
-import { getStoredUser, logout, type AuthUser } from "@/lib/api";
+import { getStoredUser, logout, releerMiUsuario, type AuthUser } from "@/lib/api";
 import LanguageSwitch from "@/components/LanguageSwitch";
 import { useHotel } from "@/lib/useHotel";
 import { HOTEL_ID } from "@/lib/hotel";
@@ -664,6 +664,12 @@ export default function TopNav() {
   // montar, se quedaba con `user = null` y mostraba «Iniciar sesión» y SIN
   // «Usuarios» a un admin recién logueado (owner, 2026-11-16: «no lo veo»).
   useEffect(() => { setUser(getStoredUser()); }, [pathname]);
+  // Una sesión abierta antes de que existiera el permiso de Personal no lo trae:
+  // se relee una vez para que el tab aparezca sin tener que salir y entrar.
+  useEffect(() => {
+    const u = getStoredUser();
+    if (u && u.acceso_rh === undefined) releerMiUsuario().then(n => n && setUser(n)).catch(() => {});
+  }, []);
 
   /**
    * El menú ESCONDE lo que esta persona no puede usar; no lo deshabilita.
@@ -681,6 +687,7 @@ export default function TopNav() {
    * es justo lo que esto viene a corregir.
    */
   const esAdmin = user?.role === "admin";
+  const veRh = !!user?.acceso_rh;
 
   /**
    * Lo que ESTA propiedad decidió no ver (owner, 2026-08-20: «no todas las
@@ -717,14 +724,19 @@ export default function TopNav() {
       .filter(g => !tabFuera.has(g.key))
       .map(g => ({
         ...g,
-        items: g.items.filter(i => !itemFuera.has(i.key)
+        // ⚠️ Personal NO está en `NAV` a propósito: esa lista la muestran enteras
+        // «Tabs» y «Chequeo» a cualquiera, y esto es confidencial. Se agrega solo
+        // a quien tiene el permiso; el candado de verdad está en el backend.
+        items: (g.key === "admin" && veRh
+          ? [{ key: "personal", href: "/admin/personal" } as MenuItem, ...g.items]
+          : g.items).filter(i => !itemFuera.has(i.key)
                                    && (esAdmin || !i.soloAdmin)),
       }))
       // Un grupo que se queda sin ninguna entrada navegable no se dibuja: un
       // tab que abre un panel vacío es peor que no tener el tab. ⚠️ Vale
       // igual cuando se vació por lo que apagó la propiedad, no sólo por rol.
       .filter(g => g.href || g.items.some(i => i.href && !i.disabled));
-  }, [esAdmin, apagados]);
+  }, [esAdmin, veRh, apagados]);
   const nav = navFiltrado;
   // Fijos a la derecha, fuera de `.nav-scroll`: siempre visibles. Admin fue el
   // primero (era inalcanzable); Master Data le siguió el 2026-11-10 por lo mismo

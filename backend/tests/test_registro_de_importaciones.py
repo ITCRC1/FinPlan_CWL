@@ -204,6 +204,10 @@ def _rutas_de_subida() -> tuple[list[str], list[str]]:
 # ⚠️ `validate_upload` sólo VALIDA y no escribe. Registrarla haría que la
 # subida real después chocara contra su propia validación.
 NO_REGISTRAN = {
+    # CONFIDENCIAL: el registro general lo leen otros usuarios y guarda el nombre
+    # del archivo. Personal lleva su propia bitácora (`rh_bitacora`), detrás del
+    # mismo permiso que los salarios.
+    "rh_api.py:cargar",
     "audit_api.py:validate_upload",
     # Dry run: dice qué es cada archivo y qué corte trae, y no guarda nada.
     # Registrar acá anotaría una subida que nunca ocurrió.

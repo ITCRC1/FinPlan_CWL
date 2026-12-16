@@ -33,6 +33,10 @@ class User(Base):
     # APAGADO: tener usuario no alcanza; un admin lo prende persona por persona
     # porque el conector abre la planilla con salarios (owner, 2026-11-16). Mig 164.
     acceso_claude: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    # Puede ver Personal y liquidaciones (salarios por persona, cédulas, cuentas).
+    # Nace APAGADO para todos, ADMIN INCLUIDO: solo lo prende quien ya lo tiene
+    # (owner, 2026-12-16: «que esté protegido y no lo vea nadie»). Mig 176.
+    acceso_rh: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     def __repr__(self) -> str:

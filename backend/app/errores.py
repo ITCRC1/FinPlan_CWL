@@ -41,6 +41,29 @@ from app.i18n import DEFAULT_LOCALE, normalize_locale
 #: mano — y con tres redacciones distintas entre ellos.
 MENSAJES: dict[str, dict[str, str]] = {
     # ── Lo que no se encuentra ────────────────────────────────────────────────
+    "rh.no_encontrado": {
+        "es": "No encontrado", "en": "Not found"},
+    "rh.no_te_apagues": {
+        "es": "No podés quitarte el acceso a vos mismo: nadie más podría volver a prenderlo.",
+        "en": "You cannot remove your own access: nobody else could turn it back on."},
+    "rh.archivo_ilegible": {
+        "es": "No se pudo abrir el archivo. Tiene que ser un Excel .xlsx.",
+        "en": "The file could not be opened. It must be an .xlsx Excel file."},
+    "rh.sin_encabezado": {
+        "es": "No reconozco el archivo: falta la fila de títulos con CÓDIGO o CÉDULA y, según el reporte, INGRESO y SALARIO, o los meses (ENE, FEB…).",
+        "en": "File not recognized: the header row needs CÓDIGO or CÉDULA and, depending on the report, INGRESO and SALARIO, or the months (ENE, FEB…)."},
+    "rh.mes_repetido": {
+        "es": "El archivo trae el mismo mes en dos columnas. Dejá una sola.",
+        "en": "The file has the same month in two columns. Keep only one."},
+    "rh.sin_filas": {
+        "es": "El archivo tiene los títulos pero ninguna persona debajo.",
+        "en": "The file has headers but no people below them."},
+    "rh.fecha_invalida": {
+        "es": "La fecha de salida no puede ser anterior al ingreso.",
+        "en": "The termination date cannot be before the hire date."},
+    "rh.valor_invalido": {
+        "es": "Valor no permitido en «{campo}».",
+        "en": "Value not allowed in “{campo}”."},
     "auth.solo_lectura": {
         "es": "Tu perfil ({perfil}) es de sólo lectura: podés ver todo, pero no modificar.",
         "en": "Your profile ({perfil}) is read-only: you can see everything, but not change it."},

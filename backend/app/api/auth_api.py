@@ -29,7 +29,29 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 def _user_dict(u: User) -> dict:
     return {"id": u.id, "email": u.email, "name": u.name, "role": u.role,
             "active": u.active, "locale": u.locale, "tema": u.tema,
-            "acceso_claude": bool(getattr(u, "acceso_claude", False))}
+            "acceso_claude": bool(getattr(u, "acceso_claude", False)),
+            # En la lista de usuarios se quita para quien no lo tiene: ver `_para`.
+            "acceso_rh": bool(getattr(u, "acceso_rh", False))}
+
+
+def _para(quien: User, u: User) -> dict:
+    """El usuario `u` como lo puede ver `quien`: el permiso de Personal no se
+    menciona a quien no lo tiene, ni siquiera a otro admin."""
+    d = _user_dict(u)
+    if not getattr(quien, "acceso_rh", False):
+        d.pop("acceso_rh")
+    return d
+
+
+def _clave_puesta_por_otro(quien_id: str | None, u: User) -> None:
+    """Si la clave la cambió OTRA persona, esta cuenta pierde Personal.
+
+    Sin esto el candado no cerraba: cualquier admin puede ponerle clave nueva a
+    cualquier usuario, entrar como él y ver los salarios. La cuenta sigue sirviendo
+    para todo lo demás; el permiso lo vuelve a prender quien lo tenga.
+    """
+    if quien_id != u.id:
+        u.acceso_rh = False
 
 
 async def _hotel_locale(db: AsyncSession) -> str | None:
@@ -223,7 +245,7 @@ async def _emitir_invitacion(db: AsyncSession, user: User, quien: str | None,
 @router.get("/users")
 async def list_users(_admin: User = Depends(get_current_admin), db: AsyncSession = Depends(get_db)):
     rows = (await db.execute(select(User).order_by(User.created_at))).scalars().all()
-    return [_user_dict(u) for u in rows]
+    return [_para(_admin, u) for u in rows]
 
 
 @router.post("/users")
@@ -246,7 +268,7 @@ async def create_user(
     await db.flush()
     inv = await _emitir_invitacion(db, user, getattr(_admin, "id", None), True)
     await db.commit()
-    return {**_user_dict(user), "invitacion": inv}
+    return {**_para(_admin, user), "invitacion": inv}
 
 
 class UserUpdate(BaseModel):
@@ -256,6 +278,8 @@ class UserUpdate(BaseModel):
     password: str | None = None
     #: Puede consultar FinPlan desde Claude (claude.ai). Solo admin lo cambia (esta ruta ya exige admin).
     acceso_claude: bool | None = None
+    #: Puede ver Personal y liquidaciones. Solo lo cambia quien YA lo tiene.
+    acceso_rh: bool | None = None
 
 
 @router.patch("/users/{user_id}")
@@ -278,12 +302,20 @@ async def update_user(
         # Apagarlo corta el conector en la SIGUIENTE consulta: el servidor MCP
         # vuelve a mirar esta casilla en cada pedido y al renovar el token.
         u.acceso_claude = body.acceso_claude
+    if body.acceso_rh is not None:
+        if not getattr(_admin, "acceso_rh", False):
+            raise ErrorApi(404, "rh.no_encontrado")
+        if u.id == _admin.id and not body.acceso_rh:
+            # Apagárselo a uno mismo deja el módulo sin nadie que lo pueda prender.
+            raise ErrorApi(409, "rh.no_te_apagues")
+        u.acceso_rh = body.acceso_rh
     if body.password:
         if len(body.password) < 8:
             raise ErrorApi(422, "clave.muy_corta")
         u.password_hash = hash_password(body.password)
+        _clave_puesta_por_otro(_admin.id, u)
     await db.commit()
-    return _user_dict(u)
+    return _para(_admin, u)
 
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -317,7 +349,7 @@ async def reenviar_invitacion(
         raise ErrorApi(409, "usuario.inactivo")
     inv = await _emitir_invitacion(db, u, _admin.id, u.password_hash == SIN_CLAVE)
     await db.commit()
-    return {**_user_dict(u), "invitacion": inv}
+    return {**_para(_admin, u), "invitacion": inv}
 
 
 async def _invitacion_de(db: AsyncSession, token: str) -> InvitacionUsuario:
@@ -372,6 +404,7 @@ async def canjear_invitacion(
     if u is None or not u.active:
         raise ErrorApi(404, "invitacion.no_valida")
     u.password_hash = hash_password(body.password)
+    _clave_puesta_por_otro(inv.created_by, u)
     inv.used_at = datetime.now(timezone.utc)
     await db.commit()
     # Entra directo: ya demostró que tiene el enlace y acaba de elegir la

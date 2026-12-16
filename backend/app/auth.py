@@ -122,6 +122,18 @@ async def get_current_admin(user: User = Depends(get_current_user)) -> User:
     return user
 
 
+async def get_acceso_rh(user: User = Depends(get_current_user)) -> User:
+    """Quien puede ver Personal y liquidaciones. **Ser admin NO alcanza.**
+
+    Owner, 2026-12-16: «que esté protegido y no lo vea nadie… esta información es
+    confidencial». A quien no lo tiene se le contesta 404 y no 403: un «no tenés
+    permiso» ya cuenta que hay algo ahí.
+    """
+    if not getattr(user, "acceso_rh", False):
+        raise ErrorApi(404, "rh.no_encontrado")
+    return user
+
+
 async def get_guillermo_approver(user: User = Depends(get_current_user)) -> User:
     """Quien puede aprobar o rechazar una excepción de Guillermo (§9.5).
 

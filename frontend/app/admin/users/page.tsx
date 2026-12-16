@@ -83,7 +83,7 @@ export default function UsersPage() {
     } finally { setBusy(false); }
   }
 
-  async function patch(id: string, p: { name?: string; role?: string; active?: boolean; password?: string; acceso_claude?: boolean }) {
+  async function patch(id: string, p: { name?: string; role?: string; active?: boolean; password?: string; acceso_claude?: boolean; acceso_rh?: boolean }) {
     setError(null); setMsg(null);
     try { await updateUser(id, p); await load(); setMsg(t("updated")); }
     catch (e: unknown) { setError(e instanceof Error ? e.message : tc("error")); }
@@ -207,6 +207,7 @@ export default function UsersPage() {
               {/* Owner, 2026-11-16: el conector de claude.ai entra con la cuenta de cada
                   persona, y solo si esta casilla está prendida (abre la planilla con salarios). */}
               <th style={{ textAlign: "left" }} title={t("claudeHint")}>{t("claudeAccess")}</th>
+              {me?.acceso_rh && <th style={{ textAlign: "left" }} title={t("rhHint")}>{t("rhAccess")}</th>}
               {me?.role === "admin" && <th style={{ textAlign: "left" }}>{t("actions")}</th>}
             </tr>
           </thead>
@@ -227,6 +228,15 @@ export default function UsersPage() {
                     {u.acceso_claude ? t("claudeOn") : t("claudeOff")}
                   </label>
                 </td>
+                {me?.acceso_rh && (
+                  <td style={{ textAlign: "left" }}>
+                    <label style={{ display: "inline-flex", gap: 6, alignItems: "center", fontSize: 12 }} title={t("rhHint")}>
+                      <input type="checkbox" checked={!!u.acceso_rh} disabled={self}
+                        onChange={() => { if (u.acceso_rh || window.confirm(t("rhConfirm", { email: u.email }))) patch(u.id, { acceso_rh: !u.acceso_rh }); }} />
+                      {u.acceso_rh ? t("claudeOn") : t("claudeOff")}
+                    </label>
+                  </td>
+                )}
                 {me?.role === "admin" && (
                   <td style={{ textAlign: "left" }}>
                     <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>

@@ -238,6 +238,15 @@ export interface AuthUser {
   tema?: string | null;
   /** Puede consultar FinPlan desde Claude (claude.ai) con su cuenta. Lo prende un admin. */
   acceso_claude?: boolean;
+  /** Puede ver Personal y liquidaciones. Solo viaja a quien lo tiene. */
+  acceso_rh?: boolean;
+}
+/** Vuelve a leer mis permisos: una sesión abierta antes de que me dieran uno no lo sabe. */
+export async function releerMiUsuario(): Promise<AuthUser | null> {
+  if (!getToken()) return null;
+  const u = await api.get<AuthUser>("/auth/me");
+  if (typeof window !== "undefined") localStorage.setItem("finplan_user", JSON.stringify(u));
+  return u;
 }
 /** Lo que devuelve /auth/login y /auth/bootstrap: sesión + idioma YA RESUELTO. */
 interface SessionResponse { token: string; user: AuthUser; locale?: string; tema?: string }
@@ -372,7 +381,7 @@ export async function canjearInvitacion(
 }
 export async function updateUser(
   userId: string,
-  patch: { name?: string; role?: string; active?: boolean; password?: string; acceso_claude?: boolean },
+  patch: { name?: string; role?: string; active?: boolean; password?: string; acceso_claude?: boolean; acceso_rh?: boolean },
 ): Promise<AuthUser> {
   return api.patch<AuthUser>(`/auth/users/${userId}`, patch);
 }
@@ -5928,7 +5937,7 @@ export async function guardarComentarioPL(
  * el JSON. Hay un catalogo de errores bilingue en `backend/app/errores.py` que
  * no llega a la pantalla. Acá se desenvuelve; el arreglo general de las otras
  * 29 llamadas es una tarea aparte. */
-async function errorLegible(res: Response): Promise<Error> {
+export async function errorLegible(res: Response): Promise<Error> {
   const texto = await res.text();
   let mensaje = texto, clave: string | undefined, detalle: unknown;
   try {

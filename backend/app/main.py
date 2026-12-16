@@ -26,6 +26,7 @@ from app.api.actuals_api import router as actuals_router
 from app.api.mapping_api import router as mapping_router
 from app.api.audit_api import router as audit_router
 from app.api.auth_api import router as auth_router
+from app.api.rh_api import router as rh_router
 from app.api.collab_api import router as collab_router
 from app.api.cashflow_directo_api import router as cashflow_directo_router
 from app.api.rooms_sets_api import router as rooms_sets_router
@@ -245,6 +246,9 @@ app.include_router(control_budget_servicio_router, prefix="/api")
 app.include_router(informe_router, prefix="/api", dependencies=_guard)
 app.include_router(usali_router, prefix="/api", dependencies=_guard)
 app.include_router(libros_router, prefix="/api", dependencies=_guard)
+# Personal y liquidaciones: CONFIDENCIAL. El candado está en el propio router
+# (`get_acceso_rh`, por persona; ser admin no alcanza) y no sale en /docs.
+app.include_router(rh_router, prefix="/api")
 app.include_router(auth_router, prefix="/api")   # público (login/bootstrap/status)
 # Conector de Claude (claude.ai): OAuth 2.1 + MCP en la RAIZ (/.well-known, /oauth, /mcp),
 # como lo espera Claude. Se autentica solo: cada ruta valida su propio token.
