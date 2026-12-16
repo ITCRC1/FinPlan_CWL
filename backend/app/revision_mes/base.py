@@ -146,8 +146,8 @@ class Mov:
 def movimientos(filas, mes: tuple[int, int], tc: float | None, puente: dict[str, str]) -> list[Mov]:
     """Del mayor (guardado, o recién leído del archivo) a `Mov`.
 
-    Sirve para las dos cosas porque `MayorMovimiento` y `balance_comprobacion.Linea`
-    llaman igual a los mismos campos.
+    Sirve para las dos cosas porque la tabla del mayor guardado y
+    `balance_comprobacion.Linea` llaman igual a los mismos campos.
     """
     fuera = []
     for x in filas:
@@ -183,6 +183,7 @@ class Insumos:
     noches: dict = field(default_factory=dict)
     #: Budget por tipo de villa: codigo, tipo, unidades, ocupadas, ingreso.
     tipos: list[dict] = field(default_factory=list)
+    villas: dict[str, str] = field(default_factory=dict)         # {'01': nombre configurado}
     rack: dict[str, float] = field(default_factory=dict)         # {'01': 575}
     comision: dict[str, float] = field(default_factory=dict)     # {'TA': .28, 'OTA': .2}
     reservas: list = field(default_factory=list)                 # filas de Pacing
@@ -372,7 +373,7 @@ class Contexto:
         n = self.i.nombres_detalle
         nom = next((n[x] for x in ((di, c, s3), (self.depto_de_llave.get(k, di), c, s3)) if n.get(x)), "")
         if not nom and self._quien.get(k):
-            nom = self._quien[k].most_common(1)[0][0][:40]
+            nom = self._quien[k].most_common(1)[0][0][:40] + (" y otros" if len(self._quien[k]) > 1 else "")
         return f"{s3} · {nom}" if nom else f"Detalle {s3}"
 
     def motivo(self, d, c, n=3) -> str:
@@ -387,11 +388,17 @@ class Contexto:
         u, p = self.i.umbral_usd, self.i.umbral_pct
         a, b, f = t["A"], t["B"], t["F"]
         pasa = lambda x: a - x >= u and a - x > p * abs(x)
+        hay_b, hay_f = self.fuente.get("B"), self.fuente.get("F")
+        # Una versión en cero no es un presupuesto de cero: sin Budget se mide sólo
+        # contra Forecast, sin Forecast sólo contra Budget, y sin ninguno no se
+        # opina. Si no, todo saldría «pasado» contra un cero que nadie presupuestó.
+        if not hay_b and not hay_f:
+            return ""
         if abs(b) < 1 and abs(f) < 1:
             return "SIN PRESUPUESTO" if a >= u else "OK"
-        # Sin Forecast del mes (versión en cero) se mide sólo contra Budget: si
-        # no, todo saldría «pasado» contra un cero que no es presupuesto.
-        if not self.fuente.get("F"):
+        if not hay_b:
+            b = f
+        if not hay_b or not hay_f:
             return "SE PASÓ" if pasa(b) else "FALTA?" if b >= u and a < .25 * b else "OK"
         if pasa(b) and pasa(f):
             return "SE PASÓ"

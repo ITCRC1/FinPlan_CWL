@@ -60,8 +60,9 @@ def buscar(cx: Contexto, I: Ingresos, G: Gastos) -> list[Hallazgo]:
         if d == "0120" and c in ("5101", "5150"):       # se miden por %: ver 2
             continue
         e = cx.estado(t)
-        vb, vf = t["A"] - t["B"], t["A"] - t["F"]
-        cmp_ = f"contra Budget {m0(t['B'])}" + (f" y Forecast {m0(t['F'])}" if cx.fuente.get("F") else "")
+        vf = t["A"] - t["F"]
+        vb = t["A"] - t["B"] if cx.fuente.get("B") else vf
+        cmp_ = "contra " + " y ".join(f"{n} {m0(t[x])}" for x, n in (("B", "Budget"), ("F", "Forecast")) if cx.fuente.get(x))
         if e in ("SE PASÓ", "REVISAR"):
             v = vb if e == "SE PASÓ" else max(vb, vf)
             pr = prioridad(v) if e == "SE PASÓ" else "MEDIA" if v >= 3000 else "BAJA"
@@ -73,11 +74,11 @@ def buscar(cx: Contexto, I: Ingresos, G: Gastos) -> list[Hallazgo]:
         elif e == "FALTA?":
             if cl == "5" and abs(cx.suma("A", "5", d)) < 1 and -cx.suma("A", "4", d) > 500:
                 continue                                # es «Venta sin costo»: ver 8
-            ref = min(t["B"], t["F"]) if cx.fuente.get("F") else t["B"]
+            ref = min(t[x] for x in "BF" if cx.fuente.get(x))
             if ref < 1500:
                 chicas[cl].append((d, c, ref - t["A"]))
             else:
-                h(cl, "MEDIA", "Puede faltar registrar", d, c, t["A"] - t["B"], f"{cx.cnom(d, c)}: {m0(t['A'])} registrado, {cmp_}.",
+                h(cl, "MEDIA", "Puede faltar registrar", d, c, vb, f"{cx.cnom(d, c)}: {m0(t['A'])} registrado, {cmp_}.",
                   "Confirmar si falta una factura o provisión, o si el gasto no se hizo.")
     for cl, v in chicas.items():
         h(cl, "BAJA", "Con presupuesto y casi sin gasto", "—", "varias", -sum(x for _, _, x in v), ("Una cuenta pequeña" if len(v) == 1 else f"{len(v)} cuentas pequeñas") + " con presupuesto y casi sin gasto.",
@@ -182,7 +183,7 @@ def buscar(cx: Contexto, I: Ingresos, G: Gastos) -> list[Hallazgo]:
             h("6", "BAJA", "Planilla por factura", d, "6000", por_factura, f"{m0(por_factura)} de salarios entran por factura de proveedor, sin CCSS ni aguinaldo en el libro.",
               "Confirmar que el Budget de este departamento está armado igual.", "; ".join(sorted(cx_[d][1])))
     ot = {x: cx.suma(x, "6", None, ("6001",)) for x in "PABF"}
-    if ot["A"] >= 1000 and ot["A"] > 1.1 * ot["B"]:
+    if cx.fuente.get("B") and ot["A"] >= 1000 and ot["A"] > 1.1 * ot["B"]:
         dd = sorted(((d, v) for (d, c), v in bs.items() if c == "6001"), key=lambda x: -x[1])
         h("6", "ALTA", "Horas extra", "—", "6001", ot["A"], f"Horas extra del hotel: {m0(ot['A'])}. Budget {m0(ot['B'])}, Forecast {m0(ot['F'])}, mes pasado {m0(ot['P'])}.",
           "Pedir autorización por departamento.", " · ".join(f"{dnom(d)} {m0(v)}" for d, v in dd[:6] if v >= 1))
@@ -348,21 +349,25 @@ def h_resumen(cx, I, G, HH, C) -> Hoja:
     v = lambda t, e=None, nota="", s=1: [s * t["P"], s * t["A"], s * t["B"], s * (t["A"] - t["B"]), div(s * (t["A"] - t["B"]), abs(t["B"])), s * t["F"], s * (t["A"] - t["F"]), div(s * (t["A"] - t["F"]), abs(t["F"])), e, nota]
     H.sec("1. EL MES")
     ing = {x: I.total[x] for x in "PABF"}
-    est_i = "OK" if ing["A"] >= .9 * ing["B"] else "POR DEBAJO"
+    # Sin Budget no hay contra qué decir que el mes quedó por debajo.
+    bajo = lambda a, b: None if not cx.fuente.get("B") else "OK" if a >= b else "POR DEBAJO"
+    est_i = bajo(ing["A"], .9 * ing["B"])
     H.fila(["Ingresos", *v(ing, est_i)], t="sub")
     T = []
     GF = {4: "var", 5: "varp", 7: "var", 8: "varp"}
     for cl, n in (("5", "Costo de ventas"), ("6", "Planilla"), ("7", "Opex"), ("R", "Reparto interno")):
         t = S(cl)
         T.append(t)
-        H.fila([n, *v(t, cx.estado(t) if cl != "R" else None)], n=1, f=GF)
+        H.fila([n, *v(t, (cx.estado(t) or None) if cl != "R" else None)], n=1, f=GF)
     gop = {x: ing[x] - sum(t[x] for t in T) for x in "PABF"}
-    H.fila(["GOP", *v(gop, "OK" if gop["A"] >= gop["B"] else "POR DEBAJO")], t="tot")
+    H.fila(["GOP", *v(gop, bajo(gop["A"], gop["B"]))], t="tot")
     pr = S("8")
     H.fila(["Gastos de la propiedad", *v(pr, cx.estado(pr))], n=1, f=GF)
     net = {x: gop[x] - pr[x] for x in "PABF"}
-    H.fila(["RESULTADO NETO", *v(net, "OK" if net["A"] >= net["B"] else "POR DEBAJO")], t="tot")
-    if not fc:
+    H.fila(["RESULTADO NETO", *v(net, bajo(net["A"], net["B"]))], t="tot")
+    if not cx.fuente.get("B"):
+        H.nota("El Budget elegido está en cero para este mes: " + ("el estado se mide sólo contra Forecast." if fc else "sin Budget ni Forecast no hay estado."))
+    elif not fc:
         H.nota("El Forecast elegido está en cero para este mes: el estado se mide sólo contra Budget. Elija otra versión arriba.")
 
     H.sec("2. POR DEPARTAMENTO: gasto total, sin ingreso")
@@ -429,14 +434,17 @@ def armar(ins: Insumos) -> dict:
     HH = buscar(cx, I, G)
     C = controles(cx, I, G)
     hojas = [h_resumen(cx, I, G, HH, C), h_hallazgos(cx, HH), *dep, *I.hojas(), *G.hojas(), h_controles(cx, C)]
-    tarjeta = lambda t, a, b, f="usd", gasto=False: dict(t=t, a=a, b=b, f=f, gasto=gasto)
-    gas = lambda cl: (cx.suma("A", cl), cx.suma("B", cl))
-    S = {x: I.total[x] - cx.suma(x, "567R") for x in "AB"}
+    tres = lambda g: (g("A"), *(g(x) if cx.fuente.get(x) else None for x in "BF"))
+    tarjeta = lambda t, g, f="usd", gasto=False: dict(zip(("t", "a", "b", "fc", "f", "gasto"), (t, *tres(g), f, gasto)))
+    gas = lambda cl: lambda x: cx.suma(x, cl)
+    col = {"A": cx.am, "B": "B", "F": "F"}
     return dict(
         anio=ins.anio, mes=ins.mes, nombre_mes=cx.nom_mes, hotel=ins.hotel,
-        tarjetas=[tarjeta("Ingresos", I.total["A"], I.total["B"]), tarjeta("Costo", *gas("5"), gasto=True), tarjeta("Planilla", *gas("6"), gasto=True),
-                  tarjeta("Opex", *gas("7"), gasto=True), tarjeta("GOP", S["A"], S["B"]),
-                  tarjeta("Ocupación pagada", div(I.noc[cx.am], I.disp[cx.am]), div(I.noc["B"], I.disp["B"]), "pct")],
+        tarjetas=[tarjeta("Ingresos", lambda x: I.total[x]), tarjeta("Costo", gas("5"), gasto=True),
+                  tarjeta("Planilla", gas("6"), gasto=True), tarjeta("Opex", gas("7"), gasto=True),
+                  tarjeta("GOP", lambda x: I.total[x] - cx.suma(x, "567R")),
+                  tarjeta("Ocupación pagada", lambda x: None if x == "A" and not ins.reservas and not I.noc[cx.am]
+                          else div(I.noc[col[x]], I.disp[col[x]]), "pct")],
         hallazgos=dict(total=len(HH), alta=sum(x.pr == "ALTA" for x in HH), media=sum(x.pr == "MEDIA" for x in HH)),
         controles=dict(total=len(C), ver=sum(x["est"] != "OK" for x in C)),
         umbral=dict(usd=ins.umbral_usd, pct=ins.umbral_pct), version=ins.version, avisos=ins.avisos,

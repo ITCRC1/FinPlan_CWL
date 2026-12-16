@@ -41,8 +41,7 @@ def grupo(c: str, d: str = "") -> str:
 # ── Habitaciones ─────────────────────────────────────────────────────────────
 #: Tipo de Opera → los dos dígitos con que FinPlan y el mayor lo llaman.
 TIPO_OPERA = {"CCDVK": "01", "CDVDB": "02", "AV2QB": "03", "SSQBC": "04", "THKB": "05", "5ETHKB": "06"}
-NOMBRE_TIPO = {"01": "Corcovado Deluxe King", "02": "Carate Double", "03": "Agujas 2 Queen",
-               "04": "Sirena Suites Queen", "05": "Treehouse King", "06": "5 Elements Treehouse King"}
+TIPOS = sorted(TIPO_OPERA.values())
 #: Tercer segmento de la 4000.
 CANAL_MAYOR = {"002": "Directo", "003": "Página web", "004": "OTA (Booking, Expedia)",
                "005": "Agencia grupos", "006": "Agencia individual", "020": "Agencia individual"}
@@ -126,6 +125,13 @@ def banco(cta: str) -> str:
     return next((n for c, n in BANCO if cta.startswith(c)), "Otra cuenta " + cta[:21])
 
 
+#: Hasta octubre 2026 la interfaz escribía el medio de pago con palabras («PAYMENT
+#: BNCR USD VISA»); desde noviembre, con el código de Opera («3722»).
+PAGO_TEXTO = [(r"VISA", "Tarjeta Visa"), (r"AMEX", "Tarjeta Amex"), (r"\bMC\b|MASTER", "Tarjeta MasterCard"),
+              (r"WIRE|TRANSF", "Transferencia"), (r"COMPRAC|COMMERCE|SMARTB", "Compra en línea"),
+              (r"CASH|EFECTIVO", "Efectivo")]
+
+
 def tipo_de_pago(texto: str) -> str:
     u = norm(texto)
     if "PREPAGO NO" in u:
@@ -133,49 +139,80 @@ def tipo_de_pago(texto: str) -> str:
     if "REGISTRO MANUAL" in u:
         return "Adelanto registrado a mano"
     m = re.search(r"(37\d\d)\D*$", texto) or re.search(r"\b(37\d\d)\b", texto)
-    return PAGO.get(m[1], "Otro código Opera") if m else "Devoluciones y otros"
+    if m:
+        return PAGO.get(m[1], "Otro código Opera")
+    if "PAYMENT" in u:
+        return next((n for r, n in PAGO_TEXTO if re.search(r, u)), "Otro código Opera")
+    return "Devoluciones y otros"
+
+
+def codigo_propina(texto: str) -> str:
+    """1053 = 10% de servicio · 1054 = extra de F&B · 1055 = extra de operación.
+
+    Hasta octubre 2026 la línea venía con el nombre y sin el código.
+    """
+    u = norm(texto)
+    return (u[:4] if u[:4].isdigit() else "1053" if u.startswith("F&B SERVICE CHARGE")
+            else "1054" if u.startswith("F&B EXTRA TIPS") else "1055" if u.startswith("EXTRA TIPS-OPERATION")
+            else "otro")
+
+
+def de_opera(N) -> set[str]:
+    """Los asientos que escribe la interfaz de Opera: «OPL - Ingresos Opera/Simphony
+    30/09/2026» hasta octubre 2026, «COWLCR - Ingresos 27/11/2026» desde noviembre.
+
+    Uno por día. El resto de los asientos que tocan ingreso (intereses, ajustes,
+    traslados, repartos) los hace contabilidad y no se le facturan a nadie.
+    """
+    return {l.as_ for l in N if l.o == "CON" and re.search(r"- Ingresos\b.*\d\d/\d\d/\d{4}", l.desc)}
 
 
 def base_de_cobros(N) -> list[dict]:
     """Cada línea de depósitos, huéspedes, cuentas por cobrar, IVA y propinas, con su concepto.
 
     `v` es crédito − débito, en USD.
+
+    ⚠️ **La interfaz registró de dos formas.** Hasta octubre 2026 los pagos iban
+    DENTRO del asiento del ingreso (líneas «PAYMENT»); desde noviembre van aparte,
+    desde bancos. Sin separarlos, un depósito cobrado se leería como un depósito
+    aplicado, que es lo contrario.
     """
     por_asiento = collections.defaultdict(list)
     for l in N:
         por_asiento[l.as_].append(l)
-    de_ingreso = {l.as_ for l in N if l.cl == "4"}
+    opera = de_opera(N)
+    es_pago = lambda l: "PAYMENT" in l.prov.upper()
     fuera = []
+
+    def poner(l, led, co, v, bk="", tp=""):
+        fuera.append(dict(led=led, co=co, f=l.f, as_=l.as_, bk=bk, tp=tp, v=v))
+
     for l in N:
         if l.cl not in "123":
             continue
-        op, c, t = l.as_ in de_ingreso, l.cta, l.desc
+        op, c, t = l.as_ in opera, l.cta, l.desc
+        pago = es_pago(l)
         if c.startswith(DEPOSITOS):
             led = DEP
         elif c.startswith(HUESPEDES):
             led = HUE
         elif c.startswith(CXC):
             led = COB
-        elif op and c.startswith(IVA):
-            led = "IVA"
-        elif c.startswith(SERVICIO):
-            led = "10% de servicio"
-        elif op and c.startswith(EXTRAS):
-            led = "Propinas extra"
-        elif op:
-            led = "Otras cuentas"
-        else:
+        elif not op or (pago and c.startswith(CAJAS)):
             continue
+        else:
+            led = ("IVA" if c.startswith(IVA) else "10% de servicio" if c.startswith(SERVICIO)
+                   else "Propinas extra" if c.startswith(EXTRAS) else "Otras cuentas")
         v = -l.usd
         if led == DEP:
-            co = "Aplicado a estadías" if l.o == "CON" else "Recibido" if v > 0 else "Devuelto o reversado"
+            co = ("Recibido" if v > 0 else "Devuelto o reversado") if pago or l.o != "CON" \
+                else "Aplicado a estadías" if op else "Asientos contables"
         elif led == HUE:
-            co = ("Cargos de estadía" if op and v < 0 else "Créditos de Opera" if op
-                  else "Pasado a cuentas por cobrar" if "CxC" in t
-                  else "Cobrado en el hotel" if l.o == "BAN"
+            co = ("Cobrado en el hotel" if pago or l.o == "BAN" else "Cargos de estadía" if op and v < 0
+                  else "Créditos de Opera" if op else "Pasado a cuentas por cobrar" if "CxC" in t
                   else "Ajuste manual del saldo" if "INHOUSE" in t.upper() else "Otros")
         elif led == COB:
-            co = ("Facturado a agencias" if "CxC" in t else "Cobrado" if "Cobros" in t
+            co = ("Facturado a agencias" if op or "CxC" in t else "Cobrado" if "Cobros" in t
                   else "Diferencial y otros")
         else:
             co = "Ingresos de Opera"
@@ -185,7 +222,31 @@ def base_de_cobros(N) -> list[dict]:
             ig = [x for x in bs if x.prov == l.prov and abs(x.usd - v) < .01] or bs
             bk = banco(ig[0].cta) if ig else "Sin banco"
             tp = "Transferencia" if led == COB else tipo_de_pago(l.prov)
-        fuera.append(dict(led=led, co=co, f=l.f, as_=l.as_, bk=bk, tp=tp, v=v))
+        poner(l, led, co, v, bk, tp)
+
+    # Lo que el huésped pagó en el hotel, en el formato viejo: el banco entra en
+    # el asiento del día y la cuenta de huéspedes ya sale neta de ese pago. Se
+    # separa, para que el pago se vea como cobro y no como un crédito cualquiera.
+    for a in opera:
+        ya = collections.Counter(round(-l.usd, 2) for l in por_asiento[a]
+                                 if es_pago(l) and l.cta.startswith((DEPOSITOS, HUESPEDES, CXC)))
+        for l in por_asiento[a]:
+            if es_pago(l) and l.cta.startswith(CAJAS):
+                k = round(l.usd, 2)
+                if ya[k] > 0:
+                    ya[k] -= 1
+                    continue
+                poner(l, HUE, "Cobrado en el hotel", l.usd, banco(l.cta), tipo_de_pago(l.prov))
+                poner(l, HUE, "Créditos de Opera", -l.usd)
+        # El pago que Opera juntó con otro en una sola línea de banco: ya está en
+        # su ledger, así que se descuenta de lo del hotel para no contarlo dos veces.
+        for l in por_asiento[a]:
+            if es_pago(l) and l.cta.startswith((DEPOSITOS, HUESPEDES, CXC)) and ya[round(-l.usd, 2)] > 0:
+                ya[round(-l.usd, 2)] -= 1
+                bs = [x for x in por_asiento[a] if x.cta.startswith(CAJAS) and x.prov == l.prov]
+                poner(l, HUE, "Cobrado en el hotel", l.usd, banco(bs[0].cta) if bs else "Sin banco",
+                      tipo_de_pago(l.prov))
+                poner(l, HUE, "Créditos de Opera", -l.usd)
     return fuera
 
 
@@ -281,8 +342,10 @@ class Ingresos:
         return sum(float(v[idx] or 0) for v in (self.cx.i.historia.get(kind) or {}).values())
 
     def _tipos(self):
+        """(código, nombre, Budget) de cada villa. El nombre es el que FinPlan tiene configurado."""
         bt = {str(t["codigo"])[-2:]: t for t in self.cx.i.tipos}
-        return [(s, n, bt.get(s) or {}) for s, n in NOMBRE_TIPO.items()]
+        nombre = lambda s: self.cx.i.villas.get(s) or (bt.get(s) or {}).get("tipo") or f"Tipo {s}"
+        return [(s, nombre(s), bt.get(s) or {}) for s in TIPOS]
 
     def _por_segmento(self):
         """Directo · la casa · web · OTA · agencias. La casa sale de «agencias» con lo de sus reservas."""
@@ -309,14 +372,23 @@ class Ingresos:
     def _cobros(self):
         self.BC = base_de_cobros(self.cx.N)
         c = self.c
-        self.factura = [("Ingreso del mes", self.total["A"]), ("+ IVA", c("IVA")),
-                        ("+ 10% de servicio", c("10% de servicio")), ("+ Propinas extra", c("Propinas extra"))]
+        op = de_opera(self.cx.N)
+        #: Ingreso que no pasó por Opera: intereses, ajustes y traslados de contabilidad.
+        self.contable = collections.Counter()
+        for l in self.cx.N:
+            if l.cl == "4" and l.a not in REPARTO and l.as_ not in op:
+                self.contable[l.desc] -= l.usd
+        self.factura = [("Ingreso del mes según el mayor", self.totalm.get(self.cx.am, self.total["A"])),
+                        ("− Registrado por contabilidad, fuera de Opera", -sum(self.contable.values())),
+                        ("+ IVA", c("IVA")), ("+ 10% de servicio", c("10% de servicio")),
+                        ("+ Propinas extra", c("Propinas extra"))]
         self.aplica = [("Depósitos anticipados aplicados", -c(DEP, "Aplicado a estadías")),
                        ("Cuenta de huéspedes (se paga en el hotel o pasa a cuentas por cobrar)",
                         -c(HUE, "Cargos de estadía") - c(HUE, "Créditos de Opera")),
+                       ("Facturado a agencias ese mismo día", -sum(x["v"] for x in self.BC if x["led"] == COB and x["as_"] in op)),
                        ("Otras cuentas", -c("Otras cuentas"))]
         self.facturado, self.aplicado = (sum(v for _, v in x) for x in (self.factura, self.aplica))
-        self.dep = {k: c(DEP, k) for k in ("Recibido", "Devuelto o reversado", "Aplicado a estadías")}
+        self.dep = {k: c(DEP, k) for k in ("Recibido", "Devuelto o reversado", "Aplicado a estadías", "Asientos contables")}
         self.dep_cambio = sum(self.dep.values())
         self.hue = {k: -c(HUE, k) for k in ("Cargos de estadía", "Créditos de Opera", "Cobrado en el hotel",
                                             "Pasado a cuentas por cobrar", "Ajuste manual del saldo", "Otros")}
@@ -339,7 +411,7 @@ class Ingresos:
             if l.cl == "4" and l.a[:2] == "41":
                 fd[(fecha or "Ajuste manual", "f" if l.a == "4110" else "b")] -= l.usd
             elif l.cta.startswith("2000-0001-003-188-00") and fecha:
-                fd[(fecha, l.prov[:4])] -= l.usd
+                fd[(fecha, codigo_propina(l.prov))] -= l.usd
         dias = sorted({k[0] for k in fd if k[0][0].isdigit()}, key=lambda x: (x[6:], x[3:5], x[:2]))
         if any(k[0] == "Ajuste manual" for k in fd):
             dias.append("Ajuste manual")
@@ -355,8 +427,11 @@ class Ingresos:
 
     @staticmethod
     def es_ajuste(l) -> bool:
-        """Código 6000-6999 de Opera en una línea de ingreso: es un ajuste."""
-        return l.cl == "4" and l.a not in REPARTO and bool(re.match(r"^\s*6\d{3}\b", l.prov))
+        """Código 6000-6999 de Opera en una línea de ingreso: es un ajuste.
+
+        Hasta octubre 2026 venía sin código: «Adjusment Room Charge», «AdjustRest. …».
+        """
+        return l.cl == "4" and l.a not in REPARTO and bool(re.match(r"^\s*(6\d{3}\b|adjus)", l.prov, re.I))
 
     def _ajustes(self):
         N = self.cx.N
@@ -366,7 +441,7 @@ class Ingresos:
                           and not self.es_ajuste(l)], key=lambda l: -l.usd)
         self.manuales = {}
         for l in N:
-            if l.o == "CON" and "COWLCR" not in l.desc:
+            if l.o == "CON" and not re.match(r"(COWLCR|OPL) - ", l.desc):
                 z = self.manuales.setdefault(l.as_, [0.0, l.f, l.desc])
                 z[0] += max(l.usd, 0)
 
@@ -580,7 +655,7 @@ class Ingresos:
         for s, n, _ in self._tipos():
             v = [self.h(seg=g, tip=s) for g in SEGMENTOS]
             H.fila([n, *v, sum(v)], f=fu)
-        v = [sum(self.h(seg=g, tip=s) for s in NOMBRE_TIPO) for g in SEGMENTOS]
+        v = [sum(self.h(seg=g, tip=s) for s in TIPOS) for g in SEGMENTOS]
         H.fila(["TOTAL", *v, sum(v)], t="tot", f=fu)
         return H
 
@@ -700,24 +775,30 @@ class Ingresos:
         cx = self.cx
         H = Hoja("cobros", "Cobros y ledgers", "Ingresos",
                  "Contra qué se aplicó el ingreso, qué se movió en cada ledger y cuánto se cobró por cuenta y por tipo de pago. USD.",
-                 [("", "t", 62), ("USD", "usd"), ("%", "pct", 9), ("", "usd"), ("", "usd"), ("", "usd")])
+                 [("", "t", 62), ("USD", "usd"), ("%", "pct", 9), ("", "usd"), ("", "usd", 16), ("", "usd", 20)])
         if not self.BC:
             H.vacia = "El mayor guardado no trae las cuentas de balance (clases 1 y 2)."
             return H
         tf, ta = self.facturado, self.aplicado
         H.sec("1. EL INGRESO DEL MES, ¿CONTRA QUÉ SE APLICÓ?", "USD", "%")
         for n, v in self.factura:
-            H.fila([n, v], n=1)
+            if abs(v) >= .5:
+                H.fila([n, v], n=1)
+            if n.startswith("−"):
+                for q, w in sorted(self.contable.items(), key=lambda y: -abs(y[1])):
+                    H.fila([q, -w], n=2)
         H.fila(["TOTAL FACTURADO A HUÉSPEDES", tf], t="sub")
         for n, v in self.aplica:
-            H.fila([n, v, div(v, tf)], n=1)
+            if abs(v) >= .5:
+                H.fila([n, v, div(v, tf)], n=1)
         H.fila(["TOTAL APLICADO", ta, div(ta, tf)], t="sub")
         H.fila(["DIFERENCIA (debe ser cero)", tf - ta], t="tot", f={1: "usd2"})
         H.sec("2. MOVIMIENTO DE CADA LEDGER", "Entró", "", "Salió", "Cambio del mes")
         d = self.dep
-        H.fila([DEP, d["Recibido"], None, -d["Devuelto o reversado"] - d["Aplicado a estadías"], self.dep_cambio], t="sub")
+        H.fila([DEP, d["Recibido"], None, d["Recibido"] - self.dep_cambio, self.dep_cambio], t="sub")
         for n, v in d.items():
-            H.fila([n, v], n=1)
+            if abs(v) >= .5:
+                H.fila([n, v], n=1)
         g = self.hue
         H.fila([HUE, g["Cargos de estadía"], None, g["Cargos de estadía"] - sum(g.values()), sum(g.values())], t="sub")
         for n, v in g.items():

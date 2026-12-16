@@ -27,10 +27,12 @@ from __future__ import annotations
 import asyncio
 import calendar
 from datetime import date, timedelta
+from types import SimpleNamespace
 
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import Response
 from sqlalchemy import func, select
+from sqlalchemy import inspect as sa_inspect
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.auditoria_gl_api import MESES_ES, _puente_de_departamentos
@@ -45,7 +47,7 @@ from app.models.opex_entry import OpexEntry
 from app.models.pacing import PacingReservation, PacingResvLoad, PacingSnapshot
 from app.models.precierre import Precierre
 from app.models.room_type_config import RoomTypeConfig
-from app.models.scenario import Scenario
+from app.models.scenario import Scenario, actual_de_verdad
 from app.models.scenario_stat import ScenarioStat
 from app.revision_mes import Insumos, armar, movimientos
 from app.revision_mes.base import UMBRAL_PCT, UMBRAL_USD, mes_menos
@@ -135,6 +137,43 @@ async def _elegir(db, anio: int, tipo: str, pedido: str | None) -> Scenario | No
             raise ErrorApi(404, "escenario.no_encontrado")
         return esc
     return _por_defecto(lista, tipo)
+
+
+def _sin_corte(esc: Scenario):
+    """El Forecast como se había PROYECTADO, sin los meses cerrados pisados por el real.
+
+    ⚠️ Al subir un Pre-Cierre o un Actual, `import_gl_detail` avanza el corte
+    (`actuals_through`) del Forecast vigente, y desde ahí el mes cerrado se lee del
+    ACTUAL. Para el P&L está bien; para esta revisión dejaría la columna Forecast
+    igual al real —o vacía, si el ACTUAL todavía no está— justo en el mes que se
+    quiere comparar. Lo proyectado sigue guardado en el propio escenario.
+
+    Devuelve una copia suelta, y no el objeto de la sesión con el corte en cero:
+    tocar ése podría terminar escrito en la base.
+    """
+    copia = {a.key: getattr(esc, a.key) for a in sa_inspect(esc).mapper.column_attrs}
+    return SimpleNamespace(**{**copia, "actuals_through": 0})
+
+
+def _ya_trae_el_real(forecast: list[dict], real: list[dict] | None, mes: int) -> bool:
+    """¿El Forecast guardó adentro el real de ese mes?
+
+    Pasa con los que se arman después del cierre: copian los meses cerrados. Se
+    mira cuenta por cuenta, que es lo que distingue una copia de una proyección
+    que acertó el total. En 2026 las copias dieron 85-92 % de cuentas iguales y la
+    proyección de noviembre, 1 %: el resto son reclasificaciones posteriores.
+    """
+    def por_cuenta(filas):
+        z: dict[tuple, float] = {}
+        for f in filas or []:
+            k = (f["dept"], f["cuenta"])
+            z[k] = z.get(k, 0.0) + f["meses"][mes - 1]
+        return z
+
+    a, b = por_cuenta(real), por_cuenta(forecast)
+    vivas = [k for k, v in a.items() if abs(v) >= 1]
+    iguales = sum(abs(a[k] - b.get(k, 0.0)) <= .02 * abs(a[k]) for k in vivas)
+    return bool(vivas) and iguales >= .75 * len(vivas)
 
 
 def _rotulo(que: str, version: str | None) -> str:
@@ -276,25 +315,33 @@ async def _insumos(db: AsyncSession, anio: int, mes: int, budget: str | None,
         if e is None:
             avisos.append(f"No hay {que} {anio} en FinPlan.")
             continue
-        gl[col], version[col] = await _cuentas(db, e), _rotulo(que, e.version)
+        gl[col], version[col] = await _cuentas(db, _sin_corte(e)), _rotulo(que, e.version)
+        if col == "F":
+            if _ya_trae_el_real(gl["F"], gl.get("A"), mes):
+                avisos.append(f"{version['F']} ya trae las cifras reales de {MESES_ES[mes - 1]}: comparar contra él "
+                              "no dice nada. Elegí un Forecast hecho antes de ese mes.")
+            elif (e.actuals_through or 0) >= mes:
+                avisos.append(f"{MESES_ES[mes - 1]} ya está cerrado en {version['F']}. "
+                              "Se compara contra lo que ese Forecast había proyectado, no contra el real.")
 
     # ── Noches ───────────────────────────────────────────────────────────────
     noches: dict = {}
     for col, e in (("B", esc_b), ("F", esc_f)):
         if e is not None:
-            noches[col] = await _noches_del_plan(db, e, mes)
+            noches[col] = await _noches_del_plan(db, _sin_corte(e), mes)
     for s, a in (await db.execute(
             select(ScenarioStat, Scenario.year)
             .join(Scenario, Scenario.id == ScenarioStat.scenario_id)
-            .where(Scenario.hotel_id == HOTEL_ID, Scenario.type == "ACTUAL",
-                   # NULL = fila anterior a la columna: es un ACTUAL de verdad.
-                   func.coalesce(Scenario.es_precierre, False).is_(False),
+            .where(Scenario.hotel_id == HOTEL_ID, actual_de_verdad(),
                    Scenario.year.in_({x for x, _ in meses}))
             .order_by(Scenario.created_at))).all():
         if (a, s.month) in meses and float(s.rooms_occupied or 0):
             noches[(a, s.month)] = {"noches": float(s.rooms_occupied), "pax": float(s.guests or 0),
                                     "disponibles": float(s.rooms_available or 0)}
 
+    villas = {str(c or "")[-2:]: n for c, n in (await db.execute(
+        select(RoomTypeConfig.code, RoomTypeConfig.name)
+        .where(RoomTypeConfig.hotel_id == HOTEL_ID))).all() if c}
     tipos, rack, comision = [], {}, {}
     base = esc_b or esc_f
     if base is not None:
@@ -338,7 +385,7 @@ async def _insumos(db: AsyncSession, anio: int, mes: int, budget: str | None,
     motor = [{**h.dict(), "d": puente.get(h.dept, h.dept)} for h in crudos.hallazgos]
 
     return Insumos(anio=anio, mes=mes, mayor=mayor, gl=gl, version=version, tc=tc,
-                   noches=noches, tipos=tipos, rack=rack, comision=comision,
+                   noches=noches, tipos=tipos, villas=villas, rack=rack, comision=comision,
                    posiciones=_catalogo_de_posiciones() or {},
                    nombres_detalle=nombres_detalle, nombres_cuenta=nombres_cuenta,
                    motor=motor, avisos=avisos, umbral_usd=umbral_usd,
@@ -470,7 +517,7 @@ async def excel(anio: int, mes: int, budget: str | None = Query(None),
                 umbral_usd: float = _Q_USD, umbral_pct: float = _Q_PCT,
                 db: AsyncSession = Depends(get_db), _=Depends(get_current_user)):
     """Las mismas hojas, en un libro."""
-    from app.export.revision_mes_xlsx import construir
+    from app.export.revision_del_mes_xlsx import construir
 
     r = await _correr(db, anio, mes, budget, forecast, umbral_usd, umbral_pct)
     nombre = f"{date.today().isoformat()}_{HOTEL_ID}_Revision_Mes_{MESES_ES[mes - 1]}{anio}.xlsx"

@@ -847,8 +847,15 @@ def test_nadie_mas_que_la_auditoria_LEE_el_mayor_guardado():
     # El conector de Claude (2026-11-16) lo lee para mostrarlo tal cual —la
     # herramienta `mayor`, mismo uso que la pestaña de Auditoría— y no escribe.
     # La prueba de abajo lo amarra.
+    #
+    # La Revisión del Mes (2026-12-16) sí arma un reporte con él, y por pedido
+    # expreso del owner: *«yo subo el pre-cierre y audit, los reportes, y se aprieta
+    # botón y corre el reporte»*. No hay que decidir quién manda: las cifras del P&L
+    # salen del Pre-Cierre, el mayor sólo las ABRE (factura, proveedor, asiento), y
+    # la hoja «Controles» muestra la diferencia entre los dos en vez de taparla.
+    # Sólo lee: lo amarra `test_revision_del_mes.test_las_rutas_son_de_solo_lectura`.
     assert lectores == ["api/auditoria_gl_api.py", "api/precierre_api.py",
-                        "api/stats_integrity_api.py", "claude_herramientas.py"], lectores
+                        "api/revision_mes_api.py", "api/stats_integrity_api.py", "claude_herramientas.py"], lectores
 
 
 def test_el_conector_de_claude_solo_MUESTRA_el_mayor():

@@ -7132,3 +7132,73 @@ export async function simularSupuestosIngreso(scenarioId: string, supuestos: Sup
 export async function guardarSupuestosIngreso(scenarioId: string, supuestos: SupuestosIngreso): Promise<SupuestosSimulacion> {
   return api.put(`/scenarios/${scenarioId}/revenue/supuestos/`, { supuestos });
 }
+
+// ── Revisión del mes (2026-12-16) ─────────────────────────────────────────────
+// Se elige el mes y se corre: Pre-Cierre + Audit Report + Opera contra el mes
+// pasado, el Budget y el Forecast. No guarda nada; cada corrida lee lo que esté
+// subido. Ver `backend/app/api/revision_mes_api.py`.
+
+export type RevisionFormato =
+  "t" | "usd" | "usd2" | "pct" | "pct2" | "n" | "n1" | "var" | "varp" | "est";
+export type RevisionCelda = string | number | null;
+export interface RevisionFila {
+  /** sec sección · tot total · sub/dep subtotal · det detalle · n normal · nota · aire separador */
+  t: "sec" | "tot" | "sub" | "dep" | "det" | "n" | "nota" | "aire";
+  /** Nivel: una fila con otra de nivel mayor debajo se puede abrir. */
+  n: number;
+  v: RevisionCelda[];
+  /** Formato de una celda cuando no es el de su columna. */
+  f?: Record<string, RevisionFormato>;
+}
+export interface RevisionHoja {
+  clave: string; titulo: string; grupo: string; sub: string; vacia: string;
+  cols: { t: string; f: RevisionFormato; w: number }[];
+  filas: RevisionFila[];
+}
+export interface RevisionMes {
+  anio: number; mes: number; nombre_mes: string; hotel: string;
+  /** a = el mes · b = Budget · fc = Forecast (null si la versión viene en cero). */
+  tarjetas: { t: string; a: number | null; b: number | null; fc: number | null; f: "usd" | "pct"; gasto: boolean }[];
+  hallazgos: { total: number; alta: number; media: number };
+  controles: { total: number; ver: number };
+  umbral: { usd: number; pct: number };
+  version: Record<string, string>;
+  avisos: string[];
+  hojas: RevisionHoja[];
+}
+export interface RevisionReporte {
+  clave: string; grupo: "contabilidad" | "opera"; obligatorio: boolean;
+  estado: "ok" | "parcial" | "falta"; detalle: string;
+  archivo: string | null; subido_en: string | null;
+}
+export interface RevisionVersion {
+  id: string; version: string; status: string; current: boolean;
+  actuals_through: number; por_defecto: boolean;
+}
+export interface RevisionEstado {
+  anio: number; mes: number; puede_correr: boolean; reportes: RevisionReporte[];
+  budget: RevisionVersion[]; forecast: RevisionVersion[];
+}
+export interface RevisionFiltros {
+  budget?: string; forecast?: string; umbral_usd?: number; umbral_pct?: number;
+}
+const revisionQ = (f: RevisionFiltros) => {
+  const q = new URLSearchParams();
+  if (f.budget) q.set("budget", f.budget);
+  if (f.forecast) q.set("forecast", f.forecast);
+  if (f.umbral_usd != null) q.set("umbral_usd", String(f.umbral_usd));
+  if (f.umbral_pct != null) q.set("umbral_pct", String(f.umbral_pct));
+  const s = q.toString();
+  return s ? `?${s}` : "";
+};
+export const revisionOpciones = () =>
+  api.get<{ umbral_usd: number; umbral_pct: number;
+            meses: { anio: number; mes: number; mayor: boolean; precierre: boolean }[] }>(
+    `/revision-mes/opciones/`);
+export const revisionEstado = (anio: number, mes: number) =>
+  api.get<RevisionEstado>(`/revision-mes/${anio}/${mes}/estado/`);
+export const correrRevision = (anio: number, mes: number, f: RevisionFiltros) =>
+  api.get<RevisionMes>(`/revision-mes/${anio}/${mes}/${revisionQ(f)}`);
+export const bajarRevisionExcel = (anio: number, mes: number, f: RevisionFiltros) =>
+  bajarArchivo(`/revision-mes/${anio}/${mes}/excel/${revisionQ(f)}`,
+    `Revision_${anio}-${String(mes).padStart(2, "0")}.xlsx`);

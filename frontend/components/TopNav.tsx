@@ -69,6 +69,8 @@ export const NAV: NavGroup[] = [
       // La auditoría del mayor va pegada al Pre-Cierre porque es el paso de
       // antes: se revisa el detalle y recién después se arma el mes.
       { key: "auditoriaGl", href: "/pre-cierre/auditoria" },
+      // Con los dos anteriores subidos, acá se corre la revisión del mes.
+      { key: "revisionMes", href: "/pre-cierre/revision" },
       { key: "importActuals", href: "/admin/import-actuals" },
     ],
   },
