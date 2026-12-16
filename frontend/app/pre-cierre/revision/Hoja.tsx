@@ -20,9 +20,9 @@ const signo = (v: number, f: Intl.NumberFormat) => (v < 0 ? `(${f.format(-v)})` 
 function texto(v: RevisionCelda, f: RevisionFormato): string {
   if (v === null || v === undefined) return "";
   if (typeof v === "string") return v;
-  if (f === "usd" || f === "var") return Math.abs(v) < 0.5 ? "–" : signo(v, N0);
+  if (f === "usd" || f === "var" || f === "fav") return Math.abs(v) < 0.5 ? "–" : signo(v, N0);
   if (f === "usd2") return Math.abs(v) < 0.005 ? "–" : signo(v, N2);
-  if (f === "pct" || f === "varp") return Math.abs(v) < 0.0005 ? "–" : `${N1.format(v * 100)}%`;
+  if (f === "pct" || f === "varp" || f === "favp") return Math.abs(v) < 0.0005 ? "–" : `${N1.format(v * 100)}%`;
   if (f === "pct2") return Math.abs(v) < 0.00005 ? "–" : `${N2.format(v * 100)}%`;
   if (f === "n1") return Math.abs(v) < 0.05 ? "–" : N1.format(v);
   if (f === "n") return Math.abs(v) < 0.5 ? "–" : N0.format(v);
@@ -47,6 +47,9 @@ const boton: React.CSSProperties = {
   border: "1px solid var(--border-medium)", background: "var(--bg-surface)", color: "var(--text-primary)",
 };
 
+/** Cuántas filas se dibujan de una vez: abierta hasta la factura, una hoja pasa de 4,000. */
+const TANDA = 800;
+
 export function Hoja({ hoja }: { hoja: RevisionHoja }) {
   const { filas, cols } = hoja;
   const colEstado = cols.findIndex(c => c.f === "est");
@@ -54,7 +57,9 @@ export function Hoja({ hoja }: { hoja: RevisionHoja }) {
   // de una no se arrastra a la otra.
   const todoAbierto = hoja.clave === "resumen" || hoja.clave === "hallazgos";
   const [abiertas, setAbiertas] = useState<Set<number>>(new Set());
-  const [expandido, setExpandido] = useState(todoAbierto);
+  /** Hasta qué nivel se ve. `abiertas` son las excepciones: la fila que se abrió o cerró a mano. */
+  const [nivel, setNivel] = useState(todoAbierto ? 99 : 1);
+  const [tope, setTope] = useState(TANDA);
   const [buscar, setBuscar] = useState("");
   const [estado, setEstado] = useState("");
 
@@ -81,6 +86,16 @@ export function Hoja({ hoja }: { hoja: RevisionHoja }) {
     return { padre: p, conDetalle: h };
   }, [filas]);
 
+  const niveles = useMemo(() => {
+    const hondo = filas.reduce((m, f) => Math.max(m, f.n), 0);
+    const nombres = hoja.niveles?.length ? hoja.niveles : ["Cerrar todo", "Abrir todo"];
+    return hondo > 1 && !todoAbierto
+      ? nombres.map((t, i) => ({ t, n: i === nombres.length - 1 ? 99 : i + 1 }))
+      : [];
+  }, [filas, hoja.niveles, todoAbierto]);
+  /** ¿Se ven los hijos de la fila `i`? */
+  const abierta = (i: number) => (filas[i].n < nivel) !== abiertas.has(i);
+
   const filtrando = buscar.trim() !== "" || estado !== "";
   const visibles = useMemo(() => {
     const fuera: number[] = [];
@@ -99,13 +114,13 @@ export function Hoja({ hoja }: { hoja: RevisionHoja }) {
     filas.forEach((f, i) => {
       const p = padre[i];
       // El primer nivel siempre se ve; de ahí para abajo, si se abrió.
-      ve[i] = p < 0 || (ve[p] && (expandido || f.n <= 1 || abiertas.has(p)));
+      ve[i] = p < 0 || (ve[p] && (f.n <= 1 || (filas[p].n < nivel) !== abiertas.has(p)));
       if (ve[i]) fuera.push(i);
     });
     return fuera;
-  }, [filas, padre, filtrando, buscar, estado, colEstado, expandido, abiertas]);
+  }, [filas, padre, filtrando, buscar, estado, colEstado, nivel, abiertas]);
 
-  const abrible = (i: number) => !filtrando && !expandido && conDetalle.has(i);
+  const abrible = (i: number) => !filtrando && !todoAbierto && conDetalle.has(i);
   const alternar = (i: number) => setAbiertas(a => {
     const s = new Set(a);
     if (s.has(i)) s.delete(i); else s.add(i);
@@ -119,6 +134,8 @@ export function Hoja({ hoja }: { hoja: RevisionHoja }) {
     if (f.t === "nota") color = "var(--text-secondary)";
     else if (numero && (fmt === "var" || fmt === "varp") && Math.abs(v) >= (fmt === "var" ? 0.5 : 0.0005))
       color = v > 0 ? "var(--negative)" : "var(--positive)";
+    else if (numero && (fmt === "fav" || fmt === "favp") && Math.abs(v) >= (fmt === "fav" ? 0.5 : 0.0005))
+      color = v > 0 ? "var(--positive)" : "var(--negative)";
     const est = fmt === "est" && typeof v === "string" && v !== "" && f.t !== "sec";
     return (
       <td key={j} style={{
@@ -133,11 +150,11 @@ export function Hoja({ hoja }: { hoja: RevisionHoja }) {
         ...(j === 0 ? { position: "sticky", left: 0, background: "inherit", zIndex: 1 } : {}),
       }}>
         {j === 0 && abrible(i) && (
-          <button onClick={() => alternar(i)} aria-expanded={abiertas.has(i)}
-                  aria-label={abiertas.has(i) ? "Cerrar el detalle" : "Abrir el detalle"}
+          <button onClick={() => alternar(i)} aria-expanded={abierta(i)}
+                  aria-label={abierta(i) ? "Cerrar el detalle" : "Abrir el detalle"}
                   style={{ border: 0, background: "none", cursor: "pointer", color: "var(--brand)",
                            padding: "0 6px 0 0", fontSize: 12, lineHeight: 1 }}>
-            {abiertas.has(i) ? "▾" : "▸"}
+            {abierta(i) ? "▾" : "▸"}
           </button>
         )}
         {est ? <span style={{ color: tonoDeEstado(v as string), fontWeight: 600 }}>{v}</span> : texto(v, fmt)}
@@ -160,10 +177,18 @@ export function Hoja({ hoja }: { hoja: RevisionHoja }) {
           <input value={buscar} onChange={e => setBuscar(e.target.value)} placeholder="Buscar cuenta, proveedor, factura…"
                  aria-label="Buscar en esta hoja" style={{ ...boton, cursor: "text", width: 240 }} />
         )}
-        {conDetalle.size > 0 && !todoAbierto && (
-          <button style={boton} onClick={() => { setExpandido(x => !x); setAbiertas(new Set()); }}>
-            {expandido ? "Cerrar todo" : "Abrir todo"}
-          </button>
+        {niveles.length > 0 && (
+          <div role="group" aria-label="Hasta qué nivel ver" style={{ display: "flex" }}>
+            {niveles.map(({ t, n }, i) => (
+              <button key={t} aria-pressed={nivel === n} disabled={filtrando}
+                      onClick={() => { setNivel(n); setAbiertas(new Set()); setTope(TANDA); }}
+                      style={{ ...boton, borderRadius: i === 0 ? "5px 0 0 5px" : i === niveles.length - 1 ? "0 5px 5px 0" : 0,
+                               marginLeft: i ? -1 : 0, opacity: filtrando ? 0.5 : 1,
+                               ...(nivel === n ? { background: "var(--brand)", border: "1px solid var(--brand)", color: "#fff" } : {}) }}>
+                {t}
+              </button>
+            ))}
+          </div>
         )}
       </div>
       {filas.length === 0 ? (
@@ -182,7 +207,7 @@ export function Hoja({ hoja }: { hoja: RevisionHoja }) {
               ))}</tr>
             </thead>
             <tbody>
-              {visibles.map(i => {
+              {visibles.slice(0, tope).map(i => {
                 const f = filas[i];
                 if (f.t === "aire") return <tr key={i}><td colSpan={cols.length} style={{ height: 10 }} /></tr>;
                 return (
@@ -197,6 +222,13 @@ export function Hoja({ hoja }: { hoja: RevisionHoja }) {
                   </tr>
                 );
               })}
+              {visibles.length > tope && (
+                <tr><td colSpan={cols.length} style={{ padding: 10 }}>
+                  <button style={{ ...boton, position: "sticky", left: 10 }} onClick={() => setTope(x => x + TANDA)}>
+                    Ver más ({N0.format(visibles.length - tope)} filas)
+                  </button>
+                </td></tr>
+              )}
               {visibles.length === 0 && (
                 <tr><td colSpan={cols.length} style={{ padding: 16, fontSize: 12, color: "var(--text-secondary)" }}>
                   Nada coincide con el filtro.

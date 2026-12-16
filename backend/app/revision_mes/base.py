@@ -55,7 +55,7 @@ NOMBRE_DEPTO = {
     "0162": "Laundry (ingreso)", "0161": "Lavandería (se reparte)",
     "0220": "Cafetería empleados (se reparte)", "0180": "Administration",
     "0190": "Sales & Marketing", "0200": "Maintenance", "0210": "Utilities",
-    "0230": "Information System", "280": "Otros ingresos", "0250": "Gastos de la propiedad"}
+    "0230": "Information System", "280": "Otros ingresos", "260": "Club Madresal", "270": "Área Recreativa", "0250": "Gastos de la propiedad"}
 SUBDEPTO = {
     "0111": "Front Desk", "0112": "Reservations", "0113": "Housekeeping", "0114": "Concierge",
     "0120": "F&B", "0121": "F&B Management", "0122": "Kitchen", "0123": "Restaurant",
@@ -143,6 +143,15 @@ class Mov:
         return eq(self.d, self.a)
 
 
+def _factura(x) -> str:
+    """El número de factura. Excel guarda 15 cifras: las de 20 llegan como `1.80e+18`
+    y el resto se perdió en el archivo. Se muestran las que hay, con «…»."""
+    s = str(x or "").strip()
+    if re.fullmatch(r"\d\.?\d*e\+\d+", s, re.I):
+        return f"{float(s):.0f}"[:15] + "…"
+    return s
+
+
 def movimientos(filas, mes: tuple[int, int], tc: float | None, puente: dict[str, str]) -> list[Mov]:
     """Del mayor (guardado, o recién leído del archivo) a `Mov`.
 
@@ -161,7 +170,7 @@ def movimientos(filas, mes: tuple[int, int], tc: float | None, puente: dict[str,
         fuera.append(Mov(mes, x.cuenta, s1, s2, puente.get(s2, s2), s3, f"{s1}-{s2}-{s3}",
                          str(x.asiento or ""), str(x.fecha or ""), limpio(x.descripcion),
                          limpio(x.desc_asiento), x.origen or "", limpio(x.referencia),
-                         str(x.num_doc or "").strip(), crc, usd))
+                         _factura(x.num_doc), crc, usd))
     return fuera
 
 
@@ -176,6 +185,12 @@ class Insumos:
     #: Las cuentas de `consolidado/gl` por columna: P mes pasado, A actual,
     #: B Budget, F Forecast. P y A vienen del Pre-Cierre; vacías, salen del mayor.
     gl: dict[str, list[dict]] = field(default_factory=dict)
+    #: Las cuentas de los estados financieros, con doce meses. Ver `estados.py`.
+    pl: dict[str, list[dict]] = field(default_factory=dict)
+    #: Los puestos de Budget y Forecast, sin nombres de personas. Ver `reportes.py`.
+    plazas: dict[str, list[dict]] = field(default_factory=dict)
+    orden_lineas: dict[str, int] = field(default_factory=dict)   # {'REV_ROOMS': 11}
+    meses_sin_cierre: list[int] = field(default_factory=list)
     #: Nombre de cada versión, para los encabezados y las fuentes.
     version: dict[str, str] = field(default_factory=dict)
     tc: dict[tuple[int, int], float] = field(default_factory=dict)
@@ -215,7 +230,8 @@ class Hoja:
     """Una pestaña: encabezado, columnas y filas. La pantalla y el Excel la dibujan igual.
 
     Formatos: `t` texto · `usd` · `usd2` · `pct` · `pct2` · `n` entero · `n1` ·
-    `var` (gasto: de más = rojo) · `varp` (% de gasto) · `est` (estado, con color).
+    `var` (gasto: de más = rojo) · `varp` (% de gasto) · `fav` y `favp` (ingreso o
+    utilidad: de más = verde) · `est` (estado, con color).
     Tipos de fila: `sec` sección · `tot` total · `sub` subtotal · `n` normal · `nota`.
     """
 
@@ -224,6 +240,8 @@ class Hoja:
         self.cols = [dict(t=c[0], f=c[1], w=c[2] if len(c) > 2 else 13) for c in cols]
         self.filas: list[dict] = []
         self.vacia = ""
+        #: Cómo se llama cada nivel que se abre: `["Línea", "Cuenta GL", …]`.
+        self.niveles: list[str] = []
 
     def fila(self, v, t="n", n=0, f=None, k=None) -> dict:
         """`f`: formatos que cambian en esta fila, `{columna: formato}` o uno para todas."""
@@ -249,8 +267,12 @@ class Hoja:
         return self.fila([None], t="aire")
 
     def json(self) -> dict:
+        # Las celdas vacías del final no viajan: con el detalle abierto son la mitad.
+        for r in self.filas:
+            while r["v"] and r["v"][-1] is None:
+                r["v"].pop()
         return dict(clave=self.clave, titulo=self.titulo, grupo=self.grupo, sub=self.sub,
-                    cols=self.cols, filas=self.filas, vacia=self.vacia)
+                    cols=self.cols, filas=self.filas, vacia=self.vacia, niveles=self.niveles)
 
 
 # ── El contexto: todo lo que varias hojas necesitan, calculado una vez ───────
@@ -311,6 +333,10 @@ class Contexto:
             if v:
                 k = (x.get("seccion") or "", x.get("linea") or "", x.get("renglon") or "")
                 self.lineas.setdefault(k, dict(P=0.0, A=0.0, B=0.0, F=0.0))[col] += v
+
+    def ver_mes(self, col) -> str:
+        """«Pre-Cierre» o «Actual»: de dónde salió la columna del mes (A) o del mes pasado (P)."""
+        return "Pre-Cierre" if (self.i.version.get(col) or "").startswith("Pre-Cierre") else "Actual"
 
     def suma(self, col, cl=None, d=None, c=None) -> float:
         return sum(t[col] for (dd, k, cc), t in self.agg.items()

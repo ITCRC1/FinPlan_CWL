@@ -14,7 +14,9 @@ import re
 from dataclasses import dataclass
 
 from app.revision_mes.base import BASE_CCSS, Contexto, Hoja, Insumos, div, dnom, eq, m0, norm
+from app.revision_mes.estados import Estados
 from app.revision_mes.gastos import Gastos
+from app.revision_mes.reportes import Reportes
 from app.revision_mes.ingresos import DEP, TARIFA_SUSTAINABILITY, Ingresos
 
 TIPO = {"5": "5 · COSTO DE VENTAS", "6": "6 · PLANILLA", "7": "7 · OPEX", "8": "8 · GASTOS DE LA PROPIEDAD",
@@ -296,7 +298,7 @@ def h_hallazgos(cx, HH) -> Hoja:
     return H
 
 
-def controles(cx, I, G) -> list[dict]:
+def controles(cx, I, G, E) -> list[dict]:
     """Lo que tiene que calzar para que el resto del reporte valga."""
     C = []
 
@@ -327,6 +329,8 @@ def controles(cx, I, G) -> list[dict]:
     if getattr(G, "res", None):
         for x, t in (("A", cx.tA), ("P", cx.tP)):
             c(f"Cuentas sin línea en el P&L, {t}", G.sin_linea[x], 0.0)
+    for que, a, b, nota in E.controles():
+        c(que, a, b, nota=nota)
     return C
 
 
@@ -440,8 +444,10 @@ def armar(ins: Insumos) -> dict:
     I, G = Ingresos(cx), Gastos(cx)
     dep = G.hojas_depto()
     HH = buscar(cx, I, G)
-    C = controles(cx, I, G)
-    hojas = [h_resumen(cx, I, G, HH, C), h_hallazgos(cx, HH), *dep, *I.hojas(), *G.hojas(), h_controles(cx, C)]
+    E = Estados(cx, G.mayor)
+    est = E.hojas()
+    C = controles(cx, I, G, E)
+    hojas = [h_resumen(cx, I, G, HH, C), h_hallazgos(cx, HH), *dep, *est, *Reportes(cx, E, G.mayor).hojas(), *I.hojas(), *G.hojas(), h_controles(cx, C)]
     tres = lambda g: (g("A"), *(g(x) if cx.fuente.get(x) else None for x in "BF"))
     tarjeta = lambda t, g, f="usd", gasto=False: dict(zip(("t", "a", "b", "fc", "f", "gasto"), (t, *tres(g), f, gasto)))
     gas = lambda cl: lambda x: cx.suma(x, cl)

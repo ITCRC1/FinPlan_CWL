@@ -159,7 +159,7 @@ def test_con_los_archivos_sale_quien_y_se_controla():
     r = armar(_insumos(ajustes=AJ, saldos={"deposito": (5000.0, 4100.0), "guest": (None, 3.0), "ar": (10.0, 99.0)}))
     assert [f["v"][0] for f in hoja(r, "quien")["filas"]] == ["TOTAL", "BETO", "6706 Adjusment Sirena Tour"]
     assert any(f["v"][1] == "6706" and f["v"][6] == "BETO" for f in hoja(r, "ajustes")["filas"])
-    est = {f["v"][0]: (f["v"][3], f["v"][4]) for f in hoja(r, "controles")["filas"]}
+    est = {f["v"][0]: (f["v"][3], f["v"][4]) for f in hoja(r, "controles")["filas"] if len(f["v"]) > 4}
     assert est["Depósitos anticipados: saldo del mayor contra Opera"] == (0, "OK")
     assert est["Cuentas por cobrar: saldo del mayor contra Opera"] == (-89, "VER")
     assert est["Ajustes de ingreso: mayor contra el reporte de Opera"] == (0, "OK")

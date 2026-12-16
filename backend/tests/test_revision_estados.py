@@ -1,0 +1,157 @@
+# -*- coding: utf-8 -*-
+"""Estados financieros y reportes dentro de la Revisión del Mes.
+
+Owner, 2026-12-16: *«meté los tabs financieros acá, para tener todo y revisar en
+Pre-Cierre versus Forecast y Budget»* · *«acá ocupo máximo detalle, porque es
+revisión»* · *«P&L desde full picture hasta llegar al GL account, e inclusive
+transaction code»*.
+
+Lo que se cuida es lo que saldría mal **sin dar error**: que el detalle no sume
+lo que dice su cuenta, que el acumulado cuente dos veces el mes, o que una
+versión que no está se lea como presupuesto cero.
+
+Todos los datos son inventados.
+"""
+import pytest
+import pytest_asyncio  # noqa: F401  — la fixture `base`
+
+from app.revision_mes import Insumos, armar, movimientos
+from app.revision_mes.mayor import transaccion
+from tests.test_revision_del_mes import AM, L, _sembrar, base, hoja, mov  # noqa: F401
+
+TOURS, SUELDO, OPEX = "4400-0150-999-999-001-01-00", "6000-0111-501-013-015-00-00", "7065-0110-800-000-000-00-00"
+
+
+def c(dept, cuenta, seccion, linea, renglon, categoria, **meses):
+    v = [0.0] * 12
+    for m, x in meses.items():
+        v[int(m[1:]) - 1] = float(x)
+    return dict(dept=dept, cuenta=cuenta, nombre=renglon, seccion=seccion, linea=linea, renglon=renglon, categoria=categoria, meses=v)
+
+
+def cuentas(tours, sueldo, opex, m="m11"):
+    return [c("0150", "4400", "REVENUES", "REV_TOURS", "Tours", "REVENUE", **{m: -tours}),
+            c("0110", "6000", "OPERATING EXPENSES", "OPEX_ROOMS", "Rooms", "PAYROLL", **{m: sueldo}),
+            c("0110", "7065", "OPERATING EXPENSES", "OPEX_ROOMS", "Rooms", "OPERATING_EXPENSES", **{m: opex})]
+
+
+MAYOR = [L(TOURS, -600, prov="3400 - Corcovado Hike Tour", desc="COWLCR - Ingresos 05/11/2026"),
+         L(TOURS, -400, as_="2", prov="3407 - Night Walk Tour", desc="COWLCR - Ingresos 06/11/2026"),
+         L(SUELDO, 300, as_="3", prov="ORDINARIO", o="PLA"), L(OPEX, 200, as_="4", prov="Proveedor SA", o="CXP")]
+
+
+def correr(B=None, F=None, A=None, plazas=None, mayor=MAYOR, **pl):
+    a = A or cuentas(1000, 300, 200)
+    enero = cuentas(5000, 1000, 500, "m1")
+    datos = dict(C=enero + a, B=B or [], F=F or [], P=a, Y1=[], Y2=[], **pl)
+    return armar(Insumos(*AM, {AM: movimientos(mayor, AM, 450.0, {"0111": "0110"})}, gl=dict(A=a, P=a, B=B or [], F=F or []), pl=datos, plazas=plazas or {},
+                         version=dict(A="Pre-Cierre", P="Pre-Cierre")))
+
+
+def fila(h, nombre, i=0):
+    col = {x["t"]: j for j, x in enumerate(h["cols"])}
+    f = [f for f in h["filas"] if str(f["v"][0]).startswith(nombre)][i]
+    return lambda t: (f["v"] + [None] * 40)[col[t]]
+
+
+def test_el_acumulado_suma_lo_cerrado_y_el_pre_cierre_una_sola_vez():
+    r = correr(B=cuentas(900, 250, 250))
+    assert fila(hoja(r, "pl-mes"), "UTILIDAD NETA")("Pre-Cierre NOV") == pytest.approx(500)
+    assert fila(hoja(r, "pl-ytd"), "UTILIDAD NETA")("YTD 2026") == pytest.approx(3500 + 500)
+
+
+def test_por_linea_y_por_naturaleza_dan_la_misma_utilidad():
+    filas = [f["v"] for f in hoja(correr(), "pl-mes")["filas"] if f["v"] and f["v"][0] == "UTILIDAD NETA"]
+    assert len(filas) == 2 and filas[0] == filas[1]
+
+
+def test_sin_forecast_la_columna_sale_vacia_y_no_en_cero():
+    """Contra un cero que nadie presupuestó, todo parece desviación."""
+    f = fila(hoja(correr(B=cuentas(900, 250, 250)), "pl-mes"), "UTILIDAD NETA")
+    assert f("Forecast") is None and f("Var vs Forecast") is None
+    assert f("Budget") == pytest.approx(400) and f("Var vs Budget") == pytest.approx(100)
+
+
+def test_el_ano_no_se_compara_si_faltan_los_meses_que_siguen():
+    h = hoja(correr(B=cuentas(900, 250, 250)), "pl-meses")
+    f = fila(h, "UTILIDAD NETA")
+    assert f("DIC F") is None and f("Budget año") is None
+    assert any("No hay Forecast" in str(x["v"][0]) for x in h["filas"])
+
+
+@pytest.mark.parametrize("clave", ["pl-mes", "planilla", "opex", "costo", "puesto"])
+def test_lo_que_se_abre_suma_lo_que_dice_su_cuenta(clave):
+    """Cada fila, contra la suma de las que cuelgan de ella, en la columna del mes."""
+    h = hoja(correr(B=cuentas(900, 250, 250)), clave)
+    j = next(i for i, x in enumerate(h["cols"]) if x["t"] in ("Pre-Cierre NOV", "Total NOV"))
+    F, revisadas = h["filas"], 0
+    for i, f in enumerate(F):
+        hijos = []
+        for g in F[i + 1:]:
+            if g["n"] <= f["n"]:
+                break
+            if g["n"] == f["n"] + 1:
+                hijos.append((g["v"] + [None] * 40)[j] or 0)
+        if hijos and f["t"] not in ("sec", "tot"):
+            assert sum(hijos) == pytest.approx(f["v"][j]), f["v"][0]
+            revisadas += 1
+    assert revisadas or clave == "costo"
+
+
+def test_el_ingreso_baja_al_transaction_code():
+    nombres = [f["v"][0] for f in hoja(correr(), "pl-mes")["filas"] if f["t"] == "det"]
+    assert "3400 · Corcovado Hike Tour" in nombres and "3407 · Night Walk Tour" in nombres
+
+
+@pytest.mark.parametrize("linea, esperado", [
+    (L(TOURS, -1, prov="3400 - Corcovado Hike Tour"), ("3400", "Corcovado Hike Tour")),
+    (L(TOURS, -1, prov="1000 FVR - TAFIT - RETAIL"), ("1000", "FVR - TAFIT - RETAIL")),
+    # Lo que registra contabilidad no tiene código, aunque empiece con un número.
+    (L(TOURS, -1, prov="2026 ajuste", o="CXC"), ("", "2026 ajuste"))])
+def test_transaccion(linea, esperado):
+    assert transaccion(mov(linea)[0]) == esperado
+
+
+def test_lo_que_no_esta_en_el_mayor_se_dice():
+    """El Pre-Cierre dice 200 y el mayor subido 150: los 50 salen en su propia fila."""
+    r = correr(mayor=[*MAYOR[:3], L(OPEX, 150, as_="4", prov="Proveedor SA", o="CXP")])
+    for clave in ("opex", "pl-mes"):
+        assert fila(hoja(r, clave), "Diferencia con el mayor")("Pre-Cierre NOV") == pytest.approx(50)
+
+
+def test_budget_sin_costo_por_puesto_muestra_plazas_y_no_un_cero():
+    plaza = dict(dept="0111", depto="0110", codigo="501", puesto="Agente", fte=[1.0] * 12, costo=[0.0] * 12)
+    h = hoja(correr(B=cuentas(900, 250, 250), plazas={"B": [plaza, plaza]}), "puesto")
+    depto, puesto = fila(h, "Rooms"), next(f for f in h["filas"] if f["n"] == 2)
+    assert depto("Budget") == pytest.approx(250) and depto("Plazas Budget") == 2
+    col = [x["t"] for x in h["cols"]]
+    assert puesto["v"][col.index("Budget")] is None and puesto["v"][col.index("Plazas Budget")] == 2
+
+
+def test_budget_con_costo_por_puesto_lo_compara():
+    plaza = dict(dept="0111", depto="0110", codigo="501", puesto="Agente", fte=[1.0] * 12, costo=[125.0] * 12)
+    h = hoja(correr(B=cuentas(900, 250, 250), plazas={"B": [plaza, plaza]}), "puesto")
+    puesto = next(f for f in h["filas"] if f["n"] == 2)
+    assert puesto["v"][[x["t"] for x in h["cols"]].index("Budget")] == pytest.approx(250)
+
+
+@pytest.mark.asyncio
+async def test_el_acumulado_sale_de_los_meses_cerrados_y_avisa_los_que_faltan(base):  # noqa: F811
+    """Octubre está en el ACTUAL; enero a setiembre no están en ningún lado."""
+    from app.api import revision_mes_api as api
+    from app.hotel_actual import HOTEL_ID
+    from app.models.actual_entry import ActualEntry
+    from app.models.scenario import Scenario
+
+    await _sembrar(base)
+    # El espejo también trae octubre, con otra cifra: lo cerrado manda.
+    for id_, pc, oct_, nov in (("esc-a", False, 100, 0), ("esc-pc", True, 70, 40)):
+        base.add(Scenario(id=id_, hotel_id=HOTEL_ID, year=2026, type="ACTUAL", version=id_, status="draft",
+                          source_mode="imported", es_precierre=pc))
+        base.add(ActualEntry(scenario_id=id_, hotel_id=HOTEL_ID, dept_code="0110", account_code="7065",
+                             account_name="Cleaning", outlet="", oct=oct_, nov=nov))
+    await base.commit()
+    i = await api._insumos(base, 2026, 11, None, None, 500, .1)
+    assert sum(sum(x["meses"]) for x in i.pl["C"]) == pytest.approx(140)
+    assert i.meses_sin_cierre == list(range(1, 10))
+    assert any("acumulado" in a for a in i.avisos)

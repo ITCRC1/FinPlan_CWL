@@ -1,0 +1,266 @@
+# -*- coding: utf-8 -*-
+"""Los estados financieros del Cierre Mensual, dentro de la revisión.
+
+Owner, 2026-12-16, con el libro `CWL_Cierre_Mensual`: *«meté los tabs financieros
+acá, para tener todo y revisar en Pre-Cierre versus Forecast y Budget»*.
+
+Son sus tres pestañas, con el mismo orden: P&L del mes, P&L acumulado y P&L mes a
+mes. Cada renglón se abre a las cuentas que lo forman, que es lo que en el libro
+hay que ir a buscar a otra pestaña.
+
+Una sola cuenta, dos cortes: por **naturaleza** (ingreso, costo, planilla, opex,
+reparto) y por **línea del P&L**. Los dos tienen que dar la misma utilidad, y el
+control lo revisa.
+"""
+from __future__ import annotations
+
+import collections
+
+from app.revision_mes.base import MESES, Contexto, Hoja, div, dnom, eq
+from app.revision_mes.mayor import COLS_MOV, Mayor
+
+#: Sección del P&L (o dos, con `|`) → título. `=` es un subtotal corrido.
+SECCION = [
+    ("REVENUES", "INGRESOS"), ("COST OF SALES", "COSTO DE VENTAS"), ("OPERATING EXPENSES", "GASTOS DEPARTAMENTALES (planilla y opex)"),
+    ("=UTILIDAD DEPARTAMENTAL", ""), ("OVERHEAD COST OF SALES|OVERHEAD EXPENSES", "GASTOS NO DISTRIBUIDOS (costo, planilla y opex)"),
+    ("=GOP", ""), ("OWNER / NON-OP EXPENSES", "GASTOS DE LA PROPIEDAD"), ("=EBITDA ANTES DE CAPITAL", ""), ("CAPITAL", "CAPITAL"),
+    ("=EBITDA DESPUÉS DE CAPITAL", ""), ("FINANCIAL EXPENSES", "GASTOS FINANCIEROS"), ("DEPRECIATION", "DEPRECIACIÓN"),
+    ("=UTILIDAD ANTES DE IMPUESTO", ""), ("TAX / NET PROFIT", "IMPUESTO SOBRE LA RENTA"), ("=UTILIDAD NETA", "")]
+NATURALEZA = [("REVENUE", "Ingreso"), ("COST_OF_SALES", "Costo de ventas"), ("PAYROLL", "Planilla"),
+              ("OPERATING_EXPENSES", "Opex"), ("ALLOCATIONS", "Reparto de Cafetería y Lavandería"),
+              ("=GOP", ""), ("BELOW_GOP", "Bajo el GOP (propiedad, capital, financieros, impuesto)"), ("=UTILIDAD NETA", "")]
+GAN, GANP = "fav", "favp"         # de más es bueno
+GAS, GASP = "var", "varp"         # de más es malo
+
+
+class Estados:
+    """`pl` son las cuentas por año/versión, con sus doce meses y el signo del mayor:
+
+    `Y2` y `Y1` los dos años anteriores · `C` el año en curso: cerrado hasta el mes
+    pasado y Pre-Cierre del mes · `F` Forecast · `B` Budget.
+    """
+
+    def __init__(self, cx: Contexto, mayor: Mayor):
+        self.cx, self.m, self.mayor = cx, cx.i.mes, mayor
+        self.pl = cx.i.pl
+        self.hay = bool(self.pl.get("C")) and cx.fuente.get("A") == "gl"
+
+    # -- sumar ----------------------------------------------------------------
+    def _valores(self, columnas) -> list[tuple[dict, list[float]]]:
+        """Una fila por cuenta con sus columnas. `columnas`: `[(versión, [meses])]`."""
+        fuera = []
+        for j, (v, meses) in enumerate(columnas):
+            for x in self.pl.get(v) or []:
+                s = sum(x["meses"][m - 1] for m in meses)
+                if s:
+                    fuera.append((x, j, float(s)))
+        return fuera
+
+    def _tabla(self, columnas, llave):
+        """`{llave(fila): {"": totales, (depto, cuenta): totales}}`."""
+        n = len(columnas)
+        T = collections.defaultdict(lambda: collections.defaultdict(lambda: [0.0] * n))
+        for x, j, v in self._valores(columnas):
+            k = llave(x)
+            T[k][""][j] += v
+            T[k][eq(str(x["dept"]), str(x["cuenta"]))][j] += v
+        return T
+
+    @staticmethod
+    def _seccion(x) -> str:
+        return (x.get("seccion") or "").strip().upper()
+
+    def neta(self, columnas) -> list[float]:
+        """Utilidad neta de cada columna sumando TODAS las cuentas, tengan línea o no."""
+        s = [0.0] * len(columnas)
+        for x, j, v in self._valores(columnas):
+            s[j] -= v
+        return s
+
+    # -- dibujar --------------------------------------------------------------
+    def _bloques(self, H, columnas, fila, mayor=None):
+        """Escribe los dos cortes. `fila(H, nombre, valores, ganancia, **k)` arma las columnas.
+
+        `mayor`: en qué columna está el mes pasado; la siguiente es el mes. Con él,
+        cada cuenta se abre hasta la factura.
+        """
+        cx, n = self.cx, len(columnas)
+        vivo = lambda v: any(abs(x) >= .5 for x in v)   # noqa: E731
+
+        def cuentas(det, sg, nivel):
+            for (d, c), v in sorted(((k, v) for k, v in det.items() if k), key=lambda y: (y[0][1], y[0][0])):
+                w = [sg * x for x in v]
+                if not vivo(w):
+                    continue
+                fila(H, f"{c} {cx.cnom(d, c)} · {dnom(d)}", w, sg < 0, n=nivel)
+                if mayor is None or not (abs(w[mayor]) >= .5 or abs(w[mayor + 1]) >= .5):
+                    continue
+                abajo = self.mayor.abrir(d, c, sg)
+                dif = self.mayor.diferencia(d, c, w[mayor], w[mayor + 1], sg)
+                for baja, nom, p, q, txt in [*abajo, *([dif] if dif else [])]:
+                    H.fila([nom, *[None] * mayor, p, q, *[None] * (len(H.cols) - len(COLS_MOV) - mayor - 3), *txt],
+                           t="n" if baja else "det", n=nivel + 1 + baja)
+
+        def por_cuenta(det, sg):
+            """La cuenta sumando todo el hotel, y adentro sus departamentos."""
+            C = collections.defaultdict(dict)
+            for k, v in det.items():
+                if k:
+                    C[k[1]][k[0]] = v
+            for c, ds in sorted(C.items()):
+                w = [sg * sum(v[j] for v in ds.values()) for j in range(n)]
+                if vivo(w) or any(vivo(v) for v in ds.values()):
+                    fila(H, f"{c} {cx.cnom(max(ds, key=lambda d: (bool(cx.nom.get((d, c))), sum(map(abs, ds[d])))), c)}", w, sg < 0, n=2)
+                    for d, v in sorted(ds.items()):
+                        if vivo(v):
+                            fila(H, dnom(d), [sg * x for x in v], sg < 0, n=3)
+
+        T = self._tabla(columnas, lambda x: x.get("categoria") or "")
+        H.sec("RESUMEN POR NATURALEZA")
+        ac = [0.0] * n
+        for k, nom in NATURALEZA:
+            if k[0] == "=":
+                fila(H, k[1:], ac, True, t="tot")
+                continue
+            sg = -1 if k == "REVENUE" else 1
+            v = [sg * x for x in T[k][""]] if k in T else [0.0] * n
+            fila(H, nom, v, sg < 0, n=1, t="sub")
+            por_cuenta(T.get(k, {}), sg)
+            ac = [a - sg * x for a, x in zip(ac, v)]
+        por_naturaleza = ac
+
+        L = self._tabla(columnas, lambda x: (self._seccion(x), x.get("linea") or "", x.get("renglon") or ""))
+        orden = cx.i.orden_lineas
+        ac, vistas = [0.0] * n, set()
+        for s, nom in SECCION:
+            if s[0] == "=":
+                fila(H, s[1:], ac, True, t="tot")
+                continue
+            sg = -1 if s == "REVENUES" else 1
+            juntas = s.split("|")
+            ls = sorted((k for k in L if k[0] in juntas), key=lambda k: (juntas.index(k[0]), orden.get(k[1], 10 ** 6), k[2]))
+            vistas |= set(ls)
+            if not any(vivo(L[k][""]) for k in ls):
+                continue
+            H.sec(nom)
+            T_ = [0.0] * n
+            for k in ls:
+                v = [sg * x for x in L[k][""]]
+                T_ = [a + b for a, b in zip(T_, v)]
+                if vivo(v):
+                    fila(H, k[2] or k[1], v, sg < 0, n=1)
+                    cuentas(L[k], sg, 2)
+            fila(H, "Total " + nom.split(" (")[0].lower(), T_, sg < 0, t="sub")
+            ac = [a - sg * x for a, x in zip(ac, T_)]
+        sueltas = [k for k in L if k not in vistas]
+        resto = [sum(L[k][""][j] for k in sueltas) for j in range(n)]
+        if any(abs(x) >= .5 for x in resto):
+            H.sec("CUENTAS SIN LÍNEA EN EL P&L")
+            fila(H, "No entran en la utilidad neta por línea", resto, False, n=1)
+            for k in sueltas:
+                cuentas(L[k], 1, 2)
+        return por_naturaleza, ac, resto
+
+    def _comparado(self, H, nombre, v, ganancia, **k):
+        """… mes o acumulado real · Forecast · Budget · variaciones."""
+        *antes, real, fc, bu = v
+        a, b = (GAN, GANP) if ganancia else (GAS, GASP)
+        j = len(antes) + 4
+        cf, cb = self._hay
+        f = {**{i: "usd" for i in range(1, j)}, j: a, j + 1: b, j + 2: a, j + 3: b}
+        H.fila([nombre, *antes, real, fc if cf else None, bu if cb else None,
+                *((real - bu, div(real - bu, abs(bu))) if cb else (None, None)),
+                *((real - fc, div(real - fc, abs(fc))) if cf else (None, None))], f=f, **k)
+
+    def con(self, v) -> bool:
+        """¿Esa versión trae algo en los meses de la hoja? En cero no es un presupuesto
+        de cero: es que no está, y contra un vacío todo parece desviación."""
+        return self.tiene(v, self._ms)
+
+    def tiene(self, v, meses) -> bool:
+        return any(abs(x["meses"][m - 1]) > .004 for x in self.pl.get(v) or [] for m in meses)
+
+    _VAR = [("Var vs Budget", "fav"), ("%", "favp", 9), ("Var vs Forecast", "fav"), ("%", "favp", 9)]
+    _FALTA = "El mes no tiene Pre-Cierre ni Actual: sin él no hay estado de resultados. Subí el Pre-Cierre."
+    _PIE = "Abrí un renglón para ver sus cuentas. Verde = a favor, rojo = en contra."
+
+    def h_mes(self):
+        cx, m = self.cx, self.m
+        a = cx.i.anio
+        H = Hoja("pl-mes", "P&L del mes", "Estados financieros",
+                 f"Sólo {cx.nom_mes.lower()}: Pre-Cierre contra Forecast, Budget, el mes pasado y los dos años anteriores. USD. "
+                 f"Cada línea baja a la cuenta, al detalle o transaction code, y a la factura. Verde = a favor, rojo = en contra.",
+                 [("Línea / cuenta", "t", 50), (f"{cx.tA} {a - 2}", "usd"), (f"{cx.tA} {a - 1}", "usd"),
+                  (f"{cx.ver_mes('P')} {cx.tP}", "usd", 14), (f"{cx.ver_mes('A')} {cx.tA}", "usd", 14),
+                  ("Forecast", "usd"), ("Budget", "usd"), *self._VAR, *COLS_MOV])
+        H.niveles = ["Línea", "Cuenta GL", "Detalle o transaction code", "Factura y asiento"]
+        if not self.hay:
+            H.vacia = self._FALTA
+            return H
+        self._ms = [m]
+        self._hay = self.con("F"), self.con("B")
+        # El mes pasado de enero es del año anterior.
+        pas = ("P", [12 if m == 1 else m - 1])
+        self._mes = self._bloques(H, [("Y2", [m]), ("Y1", [m]), pas, ("C", [m]), ("F", [m]), ("B", [m])], self._comparado, mayor=2)
+        return H
+
+    def h_acumulado(self):
+        cx, m = self.cx, self.m
+        a, ms = cx.i.anio, list(range(1, m + 1))
+        H = Hoja("pl-ytd", "P&L acumulado", "Estados financieros",
+                 f"Enero a {cx.nom_mes.lower()}. {a} = meses cerrados en FinPlan más el Pre-Cierre de {cx.nom_mes.lower()}. "
+                 f"El Forecast trae lo real hasta el mes pasado y lo proyectado de {cx.nom_mes.lower()}. USD. {self._PIE}",
+                 [("Línea / cuenta", "t", 50), (f"YTD {a - 2}", "usd"), (f"YTD {a - 1}", "usd"), (f"YTD {a}", "usd", 14),
+                  ("Forecast YTD", "usd"), ("Budget YTD", "usd"), *self._VAR])
+        if not self.hay:
+            H.vacia = self._FALTA
+            return H
+        H.niveles = ["Línea", "Cuenta GL"]
+        self._ms = ms
+        self._hay = self.con("F"), self.con("B")
+        self._ytd = self._bloques(H, [(v, ms) for v in ("Y2", "Y1", "C", "F", "B")], self._comparado)
+        for x in cx.i.meses_sin_cierre:
+            H.nota(f"{MESES[x]} no está cerrado en FinPlan ni en Pre-Cierre: el acumulado de {a} no lo incluye.")
+        return H
+
+    def h_meses(self):
+        cx, m = self.cx, self.m
+        a = cx.i.anio
+        # Sin Forecast los meses que faltan quedan vacíos: no se inventa un cierre de año.
+        cols = [("C", [k]) if k <= m else ("F", [k]) for k in range(1, 13)]
+        rot = [f"{cx.ab((a, k))}{'' if k < m else ' PC' if k == m and cx.ver_mes('A') == 'Pre-Cierre' else '' if k == m else ' F'}" for k in range(1, 13)]
+        H = Hoja("pl-meses", "P&L mes a mes", "Estados financieros",
+                 f"{a}: real hasta {cx.nom_mes.lower()} y de ahí en adelante el Forecast (PC = Pre-Cierre, F = Forecast). "
+                 f"El total del año contra el Forecast y el Budget completos. USD. {self._PIE}",
+                 [("Línea / cuenta", "t", 50), *((r, "usd", 11) for r in rot), ("Total año", "usd", 14), ("Forecast año", "usd", 14),
+                  ("Budget año", "usd", 14), *self._VAR])
+        if not self.hay:
+            H.vacia = self._FALTA
+            return H
+        H.niveles = ["Línea", "Cuenta GL"]
+        self._ms = list(range(m + 1, 13))
+        faltan = bool(self._ms) and not self.con("F")
+        self._ms = todo = list(range(1, 13))
+        # Sin los meses que faltan, el «total del año» sería un año a medias: no se compara.
+        self._hay = (False, False) if faltan else (self.con("F"), self.con("B"))
+        if faltan:
+            H.nota(f"No hay Forecast de los meses que siguen: el total llega hasta {cx.nom_mes.lower()} y no se compara con el año completo.")
+
+        def fila(H, nombre, v, ganancia, **k):
+            w = [None if faltan and x >= m else z for x, z in enumerate(v[:12])]
+            self._comparado(H, nombre, [*w, sum(v[:12]), *v[12:]], ganancia, **k)
+        self._bloques(H, [*cols, ("F", todo), ("B", todo)], fila)
+        return H
+
+    def hojas(self) -> list[Hoja]:
+        return [self.h_mes(), self.h_acumulado(), self.h_meses()]
+
+    def controles(self) -> list[tuple]:
+        """El P&L por línea y por naturaleza tienen que dar la misma utilidad neta."""
+        if not self.hay:
+            return []
+        fuera = []
+        for t, r, j in ((f"P&L de {self.cx.tA}", self._mes, 3), ("P&L acumulado", self._ytd, 2)):
+            fuera.append((f"{t}: utilidad por línea contra la suma de las cuentas", r[1][j] - r[2][j], r[0][j],
+                          "La diferencia son cuentas sin categoría ni línea en el mapeo."))
+        return fuera

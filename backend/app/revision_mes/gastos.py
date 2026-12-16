@@ -15,7 +15,8 @@ import collections
 import re
 
 from app.revision_mes.base import (AB, BASE_CCSS, BEV_COST, BEV_REV, CLASE, CONCEPTO5, FOOD_COST,
-                                   FOOD_REV, SUBDEPTO, Contexto, Hoja, div, dnom, m0, norm)
+                                   FOOD_REV, Contexto, Hoja, div, dnom, m0, norm)
+from app.revision_mes.mayor import COLS_MOV, Mayor
 
 # ── Facturas rutinarias ──────────────────────────────────────────────────────
 ORDEN_GRUPO = ["Management fee", "Alquileres y rental cars", "Planilla facturada y outsourcing",
@@ -115,7 +116,7 @@ def rutinarias(cx: Contexto) -> list[dict]:
 
 class Gastos:
     def __init__(self, cx: Contexto):
-        self.cx = cx
+        self.cx, self.mayor = cx, Mayor(cx)
         self.rut = rutinarias(cx)
         # % de costo de F&B, por columna.
         rv = lambda cs, x: -cx.suma(x, "4", "0120", cs)
@@ -124,13 +125,15 @@ class Gastos:
                            mr=rv(("4132",), x), mc=co(("5161",), x), pr=-cx.suma(x, "4", "0121"), pk=cx.suma(x, "5", "0121")) for x in "PABF"}
 
     def hojas_depto(self):
-        return [self.h_resultados(), self.h_depto()]
+        # El del mes se lee en «Estados financieros» (`estados.py`), que además trae
+        # las cuentas y los años anteriores. Éste deja armadas las cifras del resumen.
+        self.h_resultados()
+        return [self.h_depto()]
 
     def hojas(self):
+        # Costo, planilla y opex por departamento están en «Reportes» (`reportes.py`).
         return [self.h_fb(), self.detalle("costo-tours", "Costo de tours y transporte", "Costo", "5", ["0150", "0152"], ratio=True),
-                self.detalle("costo", "Costo por departamento", "Costo", "5", None), self.h_planilla_cuenta(), self.h_planilla(), self.h_puesto(),
-                self.detalle("opex", "Opex: cuenta, detalle y factura", "Opex y propiedad", "7", None),
-                self.detalle("propiedad", "Gastos de la propiedad", "Opex y propiedad", "8", None), self.h_rutinarias()]
+                self.h_planilla_cuenta(), self.detalle("propiedad", "Gastos de la propiedad", "Opex y propiedad", "8", None), self.h_rutinarias()]
 
     # -- columnas comunes -----------------------------------------------------
     def cols(self, primera=40, extra=()):
@@ -277,12 +280,8 @@ class Gastos:
         """Departamento → cuenta → detalle → factura."""
         cx = self.cx
         H = Hoja(clave, titulo, grupo, "Se abre por departamento, cuenta, detalle y factura. Budget y Forecast llegan hasta la cuenta.",
-                 self.cols(48, [("Artículo o concepto", "t", 36), ("Fecha", "t", 11), ("Asiento", "t", 9), ("Factura", "t", 24), ("Descripción del asiento", "t", 46)]))
-        por = collections.defaultdict(list)
-        for ls in (cx.O, cx.N):
-            for l in ls:
-                if l.cl == cl:
-                    por[l.de].append(l)
+                 self.cols(48, COLS_MOV))
+        H.niveles = ["Cuenta", "Detalle", "Factura"]
         tot = []
         for d in (deptos or cx.deptos(cl)):
             ks = sorted(k for k in cx.agg if k[0] == d and k[1] == cl and cx.vivo(k))
@@ -294,23 +293,8 @@ class Gastos:
             for k in ks:
                 c = k[2]
                 H.fila([f"{c} {cx.cnom(d, c)}", *self.vals(cx.agg[k])], t="sub", n=1)
-                ls = por[(d, c)]
-                for kk in sorted({l.k for l in ls}):
-                    X = [l for l in ls if l.k == kk]
-                    u = lambda Y, m: sum(l.usd for l in Y if l.m == m)
-                    p, q = u(X, cx.ant), u(X, cx.am)
-                    H.fila([cx.detnom(kk), p, q, *[None] * 6, q - p, None, kk], t="det", n=2)
-                    G, pp = {}, collections.Counter()
-                    for l in X:
-                        z = G.setdefault((l.prov, l.as_, l.nd, l.f, l.m), [0.0, 0, collections.Counter(), l.desc])
-                        z[0] += l.usd
-                        z[1] += 1
-                        z[2][l.ref] += abs(l.usd) + 1e-6
-                        pp[l.prov] += abs(l.usd)
-                    for (pv, as_, nd, f, m), z in sorted(G.items(), key=lambda x: (-pp[x[0][0]], x[0][0], x[0][4], x[0][3][3:5] + x[0][3][:2])):
-                        if abs(z[0]) >= .005:
-                            rf = z[2].most_common(1)[0][0] + ("" if z[1] == 1 else f" (+{z[1] - 1} {'línea' if z[1] == 2 else 'líneas'})")
-                            H.fila([pv, z[0] if m == cx.ant else None, z[0] if m == cx.am else None, *[None] * 8, rf, f, as_, nd, z[3]], n=3)
+                for baja, nom, p, q, txt in self.mayor.abrir(d, c):
+                    H.fila([nom, p, q, *[None] * 6, q - p if not baja else None, None, *txt], t="n" if baja else "det", n=2 + baja)
             if ratio:
                 R = {x: -cx.suma(x, "4", d) for x in "PABF"}
                 H.fila([f"{dnom(d)}: ingreso", *self.vals(R, False)], n=1, f={4: "usd", 5: "pct", 7: "usd", 8: "pct", 9: "usd"})
@@ -354,57 +338,6 @@ class Gastos:
             r = lambda x: div(cx.suma(x, "6", None, (c,)), cx.suma(x, "6", None, BASE_CCSS))
             H.fila([nm, *[div(a, b) for a, b in zip(cg, base)], r("B"), None, None, r("F")], t="sub", f={j: "pct2" for j in range(1, n + 5)})
         H.nota("La CCSS puede dar menos de 26.83% cuando parte de los salarios entra por factura de proveedor, sin cargas. Ver Hallazgos.")
-        return H
-
-    def h_planilla(self):
-        cx = self.cx
-        H = Hoja("planilla", "Planilla por puesto y cuenta", "Planilla", "Departamento, cuenta y puesto. El mayor trae el puesto; Budget y Forecast se comparan por cuenta.",
-                 self.cols(50, [("Subdepartamento", "t", 20), ("Llave", "t", 15)]))
-        por = collections.defaultdict(lambda: collections.defaultdict(lambda: [0.0, 0.0]))
-        for j, ls in enumerate((cx.O, cx.N)):
-            for l in ls:
-                if l.cl == "6":
-                    por[l.de][l.k][j] += l.usd
-        tot = []
-        for d in cx.deptos("6"):
-            ks = sorted(k for k in cx.agg if k[0] == d and k[1] == "6" and cx.vivo(k))
-            if not ks:
-                continue
-            t = self.mas(*[cx.agg[k] for k in ks])
-            tot.append(t)
-            H.fila([dnom(d), *self.vals(t, False)], t="dep")
-            for k in ks:
-                H.fila([f"{k[2]} {cx.cnom(d, k[2])}", *self.vals(cx.agg[k])], t="sub", n=1)
-                for kk, (p, q) in sorted(por[(d, k[2])].items(), key=lambda x: (x[0].split("-")[1], -abs(x[1][1]))):
-                    if max(abs(p), abs(q)) >= .5:
-                        _, di, s3 = kk.split("-")
-                        H.fila([cx.pos(s3), p, q, *[None] * 6, q - p, None, SUBDEPTO.get(di, di), kk], n=2)
-        if tot:
-            H.fila(["TOTAL PLANILLA", *self.vals(self.mas(*tot), False)], t="tot")
-        return H
-
-    def h_puesto(self):
-        cx = self.cx
-        H = Hoja("puesto", "Costo total por puesto", "Planilla", "Suma todas las cuentas 6 de cada puesto, en orden de departamento. USD.",
-                 [("Puesto", "t", 42), ("Subdepartamento", "t", 20), ("Código", "t", 8), ("Salario bruto", "usd"), ("Horas extra", "usd"), ("Comisiones", "usd"), ("Cargas y provisiones", "usd"),
-                  ("Cafetería", "usd"), ("Otros", "usd"), (f"Total {cx.tA}", "usd"), (f"Total {cx.tP}", "usd"), (f"{cx.tA} − {cx.tP}", "var")])
-        B = {"6000": 0, "6001": 1, "6010": 2, "6020": 3, "6021": 3, "6022": 3, "6023": 3, "6025": 4}
-        G = collections.defaultdict(lambda: [0.0] * 7)
-        for j, ls in enumerate((cx.N, cx.O)):
-            for l in ls:
-                if l.cl == "6":
-                    G[(l.de[0], l.di, l.s3)][6 if j else B.get(l.a, 5)] += l.usd
-        S = [0.0] * 7
-        for d in cx.deptos("6"):
-            X = sorted(((k, v) for k, v in G.items() if k[0] == d), key=lambda x: (x[0][1], -sum(x[1][:6])))
-            if not X:
-                continue
-            s = [sum(v[j] for _, v in X) for j in range(7)]
-            S = [a + b for a, b in zip(S, s)]
-            H.fila([dnom(d), None, None, *s[:6], sum(s[:6]), s[6], sum(s[:6]) - s[6]], t="dep")
-            for (_, di, s3), v in X:
-                H.fila([cx.pos(s3), SUBDEPTO.get(di, di), s3, *v[:6], sum(v[:6]), v[6], sum(v[:6]) - v[6]], n=1)
-        H.fila(["TOTAL", None, None, *S[:6], sum(S[:6]), S[6], sum(S[:6]) - S[6]], t="tot")
         return H
 
     # -- rutinarias -----------------------------------------------------------

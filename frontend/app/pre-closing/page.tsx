@@ -22,8 +22,20 @@
  * El espejo es UNO por año y se sobreescribe: siempre es la ultima subida.
  * Nunca es el ACTUAL — «Pasar a Final» sigue escribiendo el de verdad.
  */
+import Link from "next/link";
+import { useTranslations } from "next-intl";
 import Pantalla from "../month-end/pl/Pantalla";
 
 export default function Page() {
-  return <Pantalla modo="pre-cierre" />;
+  const t = useTranslations("preClosingLink");
+  return (
+    <>
+      {/* Owner, 2026-12-16: «meté estos reportes en Pre-Cierre para poder revisar
+          ordenadamente». Viven en la Revisión del mes; desde acá se llega. */}
+      <div className="no-print" style={{ padding: "10px 28px 0", fontSize: 13 }}>
+        <Link href="/pre-cierre/revision" style={{ color: "var(--brand)", fontWeight: 600 }}>{t("revision")} →</Link>
+      </div>
+      <Pantalla modo="pre-cierre" />
+    </>
+  );
 }

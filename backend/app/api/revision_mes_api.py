@@ -42,6 +42,7 @@ from app.engine import auditoria_gl
 from app.errores import ErrorApi
 from app.hotel_actual import HOTEL_ID
 from app.models.deposit import DepositLoad
+from app.models.mapping import ReportLineConfig
 from app.models.mayor_movimiento import MayorMovimiento
 from app.models.opex_entry import OpexEntry
 from app.models.pacing import PacingReservation, PacingResvLoad, PacingSnapshot
@@ -58,6 +59,8 @@ router = APIRouter(tags=["revision-mes"])
 #: El mes y cuántos hacia atrás se miran: hacen falta tres para decir que una
 #: factura es rutinaria.
 MESES_ATRAS = 3
+#: El reporte de donde sale el ORDEN de los renglones del P&L.
+REPORTE_PL = "P&L_DETAIL_OWNERS"
 
 _CAMPOS = ("cuenta", "seg1", "seg2", "seg3", "asiento", "linea", "fecha",
            "descripcion", "desc_asiento", "origen", "referencia", "num_doc",
@@ -144,8 +147,8 @@ async def _elegir(db, anio: int, tipo: str, pedido: str | None) -> Scenario | No
     return _por_defecto(lista, tipo)
 
 
-def _sin_corte(esc: Scenario):
-    """El Forecast como se había PROYECTADO, sin los meses cerrados pisados por el real.
+def _corte_antes_de(esc: Scenario, mes: int):
+    """El Forecast con `mes` y lo que sigue como se había PROYECTADO, no pisado por el real.
 
     ⚠️ Al subir un Pre-Cierre o un Actual, `import_gl_detail` avanza el corte
     (`actuals_through`) del Forecast vigente, y desde ahí el mes cerrado se lee del
@@ -153,11 +156,52 @@ def _sin_corte(esc: Scenario):
     igual al real —o vacía, si el ACTUAL todavía no está— justo en el mes que se
     quiere comparar. Lo proyectado sigue guardado en el propio escenario.
 
-    Devuelve una copia suelta, y no el objeto de la sesión con el corte en cero:
-    tocar ése podría terminar escrito en la base.
+    Los meses anteriores quedan como los muestra FinPlan, con lo real: es lo que
+    hace que el Forecast acumulado sea «cerrado + proyección».
+
+    Devuelve una copia suelta, y no el objeto de la sesión con otro corte: tocar
+    ése podría terminar escrito en la base.
     """
     copia = {a.key: getattr(esc, a.key) for a in sa_inspect(esc).mapper.column_attrs}
-    return SimpleNamespace(**{**copia, "actuals_through": 0})
+    return SimpleNamespace(**{**copia, "actuals_through": min(esc.actuals_through or 0, mes - 1)})
+
+
+async def _estados(db, anio: int, mes: int, gl: dict, cache: dict) -> tuple[dict, list[int]]:
+    """Las cuentas de los estados financieros y qué meses del año no están cerrados.
+
+    El año en curso se arma mes por mes: hasta el mes pasado manda el ACTUAL y el
+    Pre-Cierre sólo suple al mes que todavía no se cerró; el mes que se revisa es
+    al revés, la misma columna que el resto del reporte.
+    """
+    async def de(e):
+        if e.id not in cache:
+            cache[e.id] = await _cuentas(db, e)
+        return cache[e.id]
+
+    def toca(filas, m):
+        return any(abs(r["meses"][m - 1]) > 0.005 for r in filas)
+
+    def solo(filas, meses):
+        return [{**r, "meses": [v if i + 1 in meses else 0.0 for i, v in enumerate(r["meses"])]} for r in filas]
+
+    pl = {"B": gl.get("B") or [], "F": gl.get("F") or [], "P": gl.get("P") or [], "Y1": [], "Y2": []}
+    for col, a in (("Y1", anio - 1), ("Y2", anio - 2)):
+        for e in await _escenarios(db, a, "ACTUAL"):
+            filas = [] if getattr(e, "es_precierre", False) else await de(e)
+            if any(toca(filas, m) for m in range(1, 13)):
+                pl[col] = filas
+                break
+    este = sorted(await _escenarios(db, anio, "ACTUAL"), key=lambda e: bool(getattr(e, "es_precierre", False)))
+    de_quien, faltan = {}, []
+    for m in range(1, mes):
+        for e in este:
+            if toca(await de(e), m):
+                de_quien.setdefault(e.id, set()).add(m)
+                break
+        else:
+            faltan.append(m)
+    pl["C"] = [r for id_, meses in de_quien.items() for r in solo(cache[id_], meses)] + solo(gl.get("A") or [], {mes})
+    return pl, faltan
 
 
 def _ya_trae_el_real(forecast: list[dict], real: list[dict] | None, mes: int) -> bool:
@@ -196,6 +240,20 @@ async def _cuentas(db, esc: Scenario) -> list[dict]:
              "linea": r["pl_line_code"], "renglon": r["pl_line_name"],
              "categoria": r["categoria"],
              "meses": [float(x or 0) for x in r["meses"]]} for r in grilla]
+
+
+async def _plazas(db, esc: Scenario, puente: dict[str, str]) -> list[dict]:
+    """Los puestos de esa versión con sus plazas y su costo por mes.
+
+    Sin el nombre de la persona ni su salario: para comparar no hacen falta. Las
+    filas `GL` son el total del departamento, no un puesto.
+    """
+    from app.api import payroll_position_report_api as rep
+
+    r = await rep.planilla_por_posicion(esc.id, "", db)
+    return [{"dept": f["dept_code"], "depto": puente.get(f["dept_code"], f["dept_code"]), "codigo": f["position_code"], "puesto": f["position_name"] or "",
+             "fte": f["fte"], "costo": [sum(v[m] for v in f["meses"].values()) for m in range(12)]}
+            for f in r["rows"] if f["position_code"] != rep.CODIGO_GL]
 
 
 async def _noches_del_plan(db, esc: Scenario, mes: int) -> dict:
@@ -355,7 +413,7 @@ async def _insumos(db: AsyncSession, anio: int, mes: int, budget: str | None,
         if e is None:
             avisos.append(f"No hay {que} {anio} en FinPlan.")
             continue
-        gl[col], version[col] = await _cuentas(db, _sin_corte(e)), _rotulo(que, e.version)
+        gl[col], version[col] = await _cuentas(db, _corte_antes_de(e, mes)), _rotulo(que, e.version)
         if col == "F":
             if _ya_trae_el_real(gl["F"], gl.get("A"), mes):
                 avisos.append(f"{version['F']} ya trae las cifras reales de {MESES_ES[mes - 1]}: comparar contra él "
@@ -364,11 +422,19 @@ async def _insumos(db: AsyncSession, anio: int, mes: int, budget: str | None,
                 avisos.append(f"{MESES_ES[mes - 1]} ya está cerrado en {version['F']}. "
                               "Se compara contra lo que ese Forecast había proyectado, no contra el real.")
 
+    pl, sin_cierre = await _estados(db, anio, mes, gl, cache)
+    if sin_cierre and gl.get("A"):
+        avisos.append(f"Sin cifras en FinPlan de {', '.join(MESES_ES[m - 1].lower() for m in sin_cierre)}: el P&L acumulado no los incluye.")
+    plazas = {col: await _plazas(db, e, puente) for col, e in (("B", esc_b), ("F", esc_f)) if e is not None}
+    orden = {c: n for c, n in (await db.execute(
+        select(ReportLineConfig.line_code, ReportLineConfig.display_order)
+        .where(ReportLineConfig.report_id == REPORTE_PL))).all()}
+
     # ── Noches ───────────────────────────────────────────────────────────────
     noches: dict = {}
     for col, e in (("B", esc_b), ("F", esc_f)):
         if e is not None:
-            noches[col] = await _noches_del_plan(db, _sin_corte(e), mes)
+            noches[col] = await _noches_del_plan(db, _corte_antes_de(e, mes), mes)
     for s, a in (await db.execute(
             select(ScenarioStat, Scenario.year)
             .join(Scenario, Scenario.id == ScenarioStat.scenario_id)
@@ -427,7 +493,8 @@ async def _insumos(db: AsyncSession, anio: int, mes: int, budget: str | None,
     crudos = await asyncio.to_thread(auditoria_gl.revisar, lineas[am], 5, periodo)
     motor = [{**h.dict(), "d": puente.get(h.dept, h.dept)} for h in crudos.hallazgos]
 
-    return Insumos(anio=anio, mes=mes, mayor=mayor, gl=gl, version=version, tc=tc,
+    return Insumos(anio=anio, mes=mes, mayor=mayor, gl=gl, pl=pl, plazas=plazas, orden_lineas=orden,
+                   meses_sin_cierre=sin_cierre, version=version, tc=tc,
                    noches=noches, tipos=tipos, villas=villas, rack=rack, comision=comision,
                    posiciones=_catalogo_de_posiciones() or {},
                    nombres_detalle=nombres_detalle, nombres_cuenta=nombres_cuenta,
