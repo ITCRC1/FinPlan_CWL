@@ -2725,6 +2725,8 @@
     "supNoConsumeLinea": "% que no consume · solo {linea}",
     "supNoConsumeLineaNota": "Vacío = el % general de ese mes.",
     "supTransporte": "Transporte",
+    "supToursHotel": "Tours vendidos en el hotel · % sobre el paquete",
+    "supToursHotelNota": "Se suma a Tours. No cambia la tarifa del paquete ni el costo de Tours.",
     "supNoConsumeNota": "Baja Food, Beverage, Tours y Transporte: no todo el mundo consume lo que lleva incluido.",
     "supSustNoPaga": "Sustainability % que no paga",
     "supSustNota": "Hoy se aplica {efectivo} % (vacío = semilla del hotel, {semilla} %). Se refleja en la tarifa del Paquete al recalcular.",

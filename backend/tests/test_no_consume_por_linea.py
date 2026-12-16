@@ -59,6 +59,15 @@ def test_cero_propio_es_cero_y_no_vacio():
     assert r[1].activities == D("91200") and r[1].food == D("85680.00")
 
 
+def test_tours_del_hotel_se_suma_al_paquete_y_solo_a_tours():
+    general = _m(no_consume_pct={1: 15}, no_consume_tours_pct={1: 3})
+    base, r = _aplica(general), _aplica({**general, **_m(tours_hotel_pct={1: 15})})
+    assert base[1].activities == D("88464.00") and r[1].activities == D("101733.60")
+    for m in range(1, 13):
+        a, b = rc.revenue_line_dict(base[m]), rc.revenue_line_dict(r[m])
+        assert {k for k in a if a[k] != b[k]} == ({"activities"} if m == 1 else set())
+
+
 def test_fuera_de_rango_se_rechaza():
     with pytest.raises(SI.SupuestoInvalido):
         SI.validar({"mensual": {"no_consume_tours_pct": [100] + [None] * 11}})
@@ -66,7 +75,7 @@ def test_fuera_de_rango_se_rechaza():
 
 def test_el_libro_de_excel_sigue_cuadrando():
     """El libro aplica UN % a las cuatro líneas; la diferencia le llega en la tarifa."""
-    sup = SI.validar({"mensual": _m(no_consume_pct={1: 15}, no_consume_tours_pct={1: 3},
+    sup = SI.validar({"mensual": _m(no_consume_pct={1: 15}, no_consume_tours_pct={1: 3}, tours_hotel_pct={1: 15},
                                     no_consume_food_pct={2: 5}, no_consume_bev_pct={2: 8})})
     r = _anio()
     SI.aplicar(r, sup)

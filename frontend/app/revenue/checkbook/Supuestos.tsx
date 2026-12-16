@@ -115,6 +115,7 @@ export default function Supuestos({ scenarioId, bloqueado, onGuardado }: {
       apagada: paq.food_rate == null, nota: notaTarifa },
     { clave: "tours_rate", etiqueta: t("supMesTours"), unidad: "$", anual: paq.tours_rate ?? null,
       apagada: paq.tours_rate == null },
+    { clave: "tours_hotel_pct", etiqueta: t("supToursHotel"), unidad: "%", anual: 0, nota: t("supToursHotelNota") },
     { clave: "transport_rate", etiqueta: t("supMesTransport"), unidad: "$", anual: paq.transport_rate ?? null,
       apagada: paq.transport_rate == null },
     { clave: "sust_rate", etiqueta: t("supMesSust"), unidad: "$", anual: paq.sust_rate ?? null,

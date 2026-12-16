@@ -2725,6 +2725,8 @@
     "supNoConsumeLinea": "% not consumed · {linea} only",
     "supNoConsumeLineaNota": "Blank = that month's general %.",
     "supTransporte": "Transportation",
+    "supToursHotel": "Tours sold at the hotel · % on top of the package",
+    "supToursHotelNota": "Added to Tours. It does not change the package rate or the Tours cost.",
     "supNoConsumeNota": "Lowers Food, Beverage, Tours and Transportation: not everyone consumes what is included.",
     "supSustNoPaga": "Sustainability % that doesn't pay",
     "supSustNota": "Today {efectivo} % is applied (empty = hotel seed, {semilla} %). Reflected in the Package rate on recalculation.",
