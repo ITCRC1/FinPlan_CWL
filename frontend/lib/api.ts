@@ -7139,7 +7139,7 @@ export async function guardarSupuestosIngreso(scenarioId: string, supuestos: Sup
 // subido. Ver `backend/app/api/revision_mes_api.py`.
 
 export type RevisionFormato =
-  "t" | "usd" | "usd2" | "pct" | "pct2" | "n" | "n1" | "var" | "varp" | "fav" | "favp" | "est";
+  "t" | "usd" | "usd2" | "pct" | "pct2" | "n" | "n1" | "var" | "varp" | "fav" | "favp" | "est" | "cero";
 export type RevisionCelda = string | number | null;
 export interface RevisionFila {
   /** sec sección · tot total · sub/dep subtotal · det detalle · n normal · nota · aire separador */

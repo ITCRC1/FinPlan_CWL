@@ -231,7 +231,8 @@ class Hoja:
 
     Formatos: `t` texto · `usd` · `usd2` · `pct` · `pct2` · `n` entero · `n1` ·
     `var` (gasto: de más = rojo) · `varp` (% de gasto) · `fav` y `favp` (ingreso o
-    utilidad: de más = verde) · `est` (estado, con color).
+    utilidad: de más = verde) · `est` (estado, con color) ·
+    `cero` (tiene que dar cero: si no, rojo).
     Tipos de fila: `sec` sección · `tot` total · `sub` subtotal · `n` normal · `nota`.
     """
 

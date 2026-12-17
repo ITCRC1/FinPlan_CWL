@@ -21,6 +21,7 @@ function texto(v: RevisionCelda, f: RevisionFormato): string {
   if (v === null || v === undefined) return "";
   if (typeof v === "string") return v;
   if (f === "usd" || f === "var" || f === "fav") return Math.abs(v) < 0.5 ? "–" : signo(v, N0);
+  if (f === "cero") return Math.abs(v) < 0.5 ? "0" : signo(v, N0);
   if (f === "usd2") return Math.abs(v) < 0.005 ? "–" : signo(v, N2);
   if (f === "pct" || f === "varp" || f === "favp") return Math.abs(v) < 0.0005 ? "–" : `${N1.format(v * 100)}%`;
   if (f === "pct2") return Math.abs(v) < 0.00005 ? "–" : `${N2.format(v * 100)}%`;
@@ -146,6 +147,7 @@ export function Hoja({ hoja }: { hoja: RevisionHoja }) {
       color = v > 0 ? "var(--negative)" : "var(--positive)";
     else if (numero && (fmt === "fav" || fmt === "favp") && Math.abs(v) >= (fmt === "fav" ? 0.5 : 0.0005))
       color = v > 0 ? "var(--positive)" : "var(--negative)";
+    else if (numero && fmt === "cero") color = Math.abs(v) >= 0.5 ? "var(--negative)" : "var(--positive)";
     const est = fmt === "est" && typeof v === "string" && v !== "" && f.t !== "sec";
     return (
       <td key={j} style={{

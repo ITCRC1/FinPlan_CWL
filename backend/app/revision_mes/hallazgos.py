@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from app.revision_mes.base import BASE_CCSS, Contexto, Hoja, Insumos, div, dnom, eq, m0, marcar_versiones, norm
 from app.revision_mes.estados import Estados
 from app.revision_mes.gastos import Gastos
+from app.revision_mes.repartos import Repartos
 from app.revision_mes.reportes import Reportes
 from app.revision_mes.ingresos import DEP, TARIFA_SUSTAINABILITY, Ingresos
 
@@ -298,7 +299,7 @@ def h_hallazgos(cx, HH) -> Hoja:
     return H
 
 
-def controles(cx, I, G, E) -> list[dict]:
+def controles(cx, I, G, E, R=None) -> list[dict]:
     """Lo que tiene que calzar para que el resto del reporte valga."""
     C = []
 
@@ -329,7 +330,7 @@ def controles(cx, I, G, E) -> list[dict]:
     if getattr(G, "res", None):
         for x, t in (("A", cx.tA), ("P", cx.tP)):
             c(f"Cuentas sin línea en el P&L, {t}", G.sin_linea[x], 0.0)
-    for que, a, b, nota in E.controles():
+    for que, a, b, nota in [*E.controles(), *(R.controles() if R else [])]:
         c(que, a, b, nota=nota)
     return C
 
@@ -446,8 +447,10 @@ def armar(ins: Insumos) -> dict:
     HH = buscar(cx, I, G)
     E = Estados(cx, G.mayor)
     est = E.hojas()
-    C = controles(cx, I, G, E)
-    hojas = [h_resumen(cx, I, G, HH, C), h_hallazgos(cx, HH), *dep, *est, *Reportes(cx, E, G.mayor).hojas(), *I.hojas(), *G.hojas(), h_controles(cx, C)]
+    R = Repartos(cx, E, G.mayor)
+    rep = R.hojas()
+    C = controles(cx, I, G, E, R)
+    hojas = [h_resumen(cx, I, G, HH, C), h_hallazgos(cx, HH), *dep, *est, *Reportes(cx, E, G.mayor).hojas(), *rep, *I.hojas(), *G.hojas(), h_controles(cx, C)]
     tres = lambda g: (g("A"), *(g(x) if cx.fuente.get(x) else None for x in "BF"))
     tarjeta = lambda t, g, f="usd", gasto=False: dict(zip(("t", "a", "b", "fc", "f", "gasto"), (t, *tres(g), f, gasto)))
     gas = lambda cl: lambda x: cx.suma(x, cl)
@@ -460,6 +463,7 @@ def armar(ins: Insumos) -> dict:
                   tarjeta("Ocupación pagada", lambda x: None if x == "A" and not ins.reservas and not I.noc[cx.am]
                           else div(I.noc[col[x]], I.disp[col[x]]), "pct")],
         hallazgos=dict(total=len(HH), alta=sum(x.pr == "ALTA" for x in HH), media=sum(x.pr == "MEDIA" for x in HH)),
+        repartos=R.resumen(),
         controles=dict(total=len(C), ver=sum(x["est"] != "OK" for x in C)),
         umbral=dict(usd=ins.umbral_usd, pct=ins.umbral_pct), version=ins.version, avisos=ins.avisos,
         hojas=[marcar_versiones(h.json(), cx.tA, ins.anio) for h in hojas],

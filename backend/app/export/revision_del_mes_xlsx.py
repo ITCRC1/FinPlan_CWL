@@ -35,14 +35,14 @@ from app.hotel_actual import HOTEL_NAME
 
 _FUENTE = "Arial"
 _TINTA = {"sec": "1F3A4D", "tot": "D9E4EA", "sub": "EEF3F6", "dep": "DDE7ED"}
-_GRUPO = {"Resumen": "1F3A4D", "Estados financieros": "2B5C8A", "Reportes": "3F6F8F", "Ingresos": "1E6B52", "Costo": "9A5B13",
+_GRUPO = {"Resumen": "1F3A4D", "Estados financieros": "2B5C8A", "Reportes": "3F6F8F", "Repartos": "0F766E", "Ingresos": "1E6B52", "Costo": "9A5B13",
           "Planilla": "5B4B8A", "Opex y propiedad": "8B3A3A"}
 _FORMATO = {
     "usd": '#,##0;(#,##0);"-"', "usd2": '#,##0.00;(#,##0.00);"-"',
     "pct": '0.0%;-0.0%;"-"', "pct2": '0.00%;-0.00%;"-"',
     "n": '#,##0;-#,##0;"-"', "n1": '#,##0.0;-#,##0.0;"-"',
     "var": '#,##0;(#,##0);"-"', "varp": '0.0%;-0.0%;"-"',
-    "fav": '#,##0;(#,##0);"-"', "favp": '0.0%;-0.0%;"-"',
+    "fav": '#,##0;(#,##0);"-"', "favp": '0.0%;-0.0%;"-"', "cero": '#,##0;(#,##0);0',
 }
 #: El mes que se revisa, el Forecast y el Budget: encabezado, fila normal, fila de total.
 #: Los mismos colores que la pantalla (`Hoja.tsx`, `VERSION`).
@@ -190,6 +190,8 @@ def _dibujar(ws, h: dict, r: dict, lugares: dict) -> None:
                 x.number_format = _PCT_ENORME if fmt in ("varp", "favp") and abs(v) >= 10 else _FORMATO.get(fmt, "General")
                 if fmt in ("var", "varp") and t != "sec":
                     color = "B42318" if v > 0 else "14532D" if v < 0 else color
+                elif fmt == "cero":
+                    color = "B42318" if abs(v) >= .5 else "14532D"
                 elif fmt in ("fav", "favp") and t != "sec":
                     color = "14532D" if v > 0 else "B42318" if v < 0 else color
             x.font = _fuente(name=_FUENTE, size=10, bold=negrita, italic=t == "nota", color=color)
@@ -449,6 +451,14 @@ def _inicio(ws, r: dict, nombres: dict, fin_hallazgos: int) -> None:
             texto(i, 2, "    Tu avance", color="5B6670")
             x = texto(i, 3, None, bold=True, color="0F766E", horizontal="left")
             x.value = f'=COUNTIF({rango},"Sí")&" de {ha["total"]} revisados · "&COUNTIF({rango},"Preguntar")&" por preguntar"'
+
+    if r.get("repartos"):
+        i += 2
+        titulo(i, "Repartos: tienen que quedar en cero")
+        for z in r["repartos"]:
+            i += 1
+            _enlace(texto(i, 2, z["titulo"], 11, True), nombres[z["clave"]])
+            largo(i, z["texto"], color="14532D" if z["ok"] else "B42318")
 
     i += 2
     titulo(i, "Cómo se usa")
