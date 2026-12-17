@@ -22,7 +22,7 @@ from __future__ import annotations
 import collections
 import re
 
-from app.revision_mes.base import SUBDEPTO, Contexto, norm
+from app.revision_mes.base import REPARTO, SUBDEPTO, Contexto, dnom, norm
 
 #: Las columnas de texto que acompañan a un movimiento.
 COLS_MOV = [("Artículo o concepto", "t", 36), ("Fecha", "t", 11), ("Asiento", "t", 9), ("Factura", "t", 24),
@@ -51,6 +51,23 @@ class Mayor:
             for l in ls:
                 if l.cl in "45678":
                     self.por[l.de].append(l)
+
+    def planos(self) -> list[tuple]:
+        """Todos los movimientos, uno por línea del mayor, para filtrar en Excel.
+
+        `(clase, departamento, cuenta, nombre, detalle, proveedor, artículo, fecha,
+        asiento, factura, descripción, mes, USD)`. El ingreso va en positivo y el reparto
+        de Cafetería y Lavandería (4999) en su propia clase, «R», como en el P&L.
+        """
+        cx, fuera = self.cx, []
+        for (d, c), ls in sorted(self.por.items(), key=lambda x: (x[0][1], x[0][0])):
+            cl = c[:1]
+            for (k, X) in self._grupos(ls, cl).items():
+                nom = self._nombre(k, X, cl)[0]
+                for l in X:
+                    fuera.append(("R" if c in REPARTO else cl, dnom(d), c, cx.cnom(d, c), nom, l.prov, l.ref, l.f, l.as_, l.nd, l.desc,
+                                  f"{l.m[0]}-{l.m[1]:02d}", round(-l.usd if cl == "4" and c not in REPARTO else l.usd, 2)))
+        return fuera
 
     def _grupos(self, ls, cl):
         G = collections.defaultdict(list)

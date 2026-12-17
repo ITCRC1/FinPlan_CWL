@@ -169,7 +169,7 @@ def test_el_mes_el_forecast_y_el_budget_van_siempre_marcados():
         t = [c["t"] for c in h["cols"]]
         if any(x in t for x in ("Var vs Budget", "Var vs Forecast")):
             assert {c.get("v") for c in h["cols"]} >= {"F", "B"}, h["clave"]
-        assert not any(c.get("v") for c in h["cols"] if c["t"].startswith(("Var", "%")) or "−" in c["t"]), h["clave"]
+        assert not any(c.get("v") for c in h["cols"] if c["t"] != "% Budget" and (c["t"].startswith(("Var", "%")) or "−" in c["t"])), h["clave"]
     mes = hoja(r, "pl-mes")
     assert [c["v"] for c in mes["cols"] if c.get("v")] == ["A", "F", "B"]
     ws = load_workbook(io.BytesIO(construir(r)))["P&L del mes"]

@@ -462,4 +462,6 @@ def armar(ins: Insumos) -> dict:
         hallazgos=dict(total=len(HH), alta=sum(x.pr == "ALTA" for x in HH), media=sum(x.pr == "MEDIA" for x in HH)),
         controles=dict(total=len(C), ver=sum(x["est"] != "OK" for x in C)),
         umbral=dict(usd=ins.umbral_usd, pct=ins.umbral_pct), version=ins.version, avisos=ins.avisos,
-        hojas=[marcar_versiones(h.json(), cx.tA, ins.anio) for h in hojas])
+        hojas=[marcar_versiones(h.json(), cx.tA, ins.anio) for h in hojas],
+        # Sólo para el Excel: la API no lo manda a la pantalla, que ya lo tiene adentro de cada cuenta.
+        movimientos=G.mayor.planos())

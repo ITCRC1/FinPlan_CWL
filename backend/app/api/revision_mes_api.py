@@ -625,7 +625,9 @@ async def correr(anio: int, mes: int,
                  umbral_usd: float = _Q_USD, umbral_pct: float = _Q_PCT,
                  db: AsyncSession = Depends(get_db), _=Depends(get_current_user)):
     """Corre la revisión del mes con lo que haya subido."""
-    return await _correr(db, anio, mes, budget, forecast, umbral_usd, umbral_pct)
+    r = await _correr(db, anio, mes, budget, forecast, umbral_usd, umbral_pct)
+    r.pop("movimientos", None)
+    return r
 
 
 @router.get("/revision-mes/{anio}/{mes}/excel/")
