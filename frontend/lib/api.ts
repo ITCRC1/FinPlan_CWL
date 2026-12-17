@@ -5962,12 +5962,18 @@ export interface PrecierreFilaHoja {
 }
 export interface PrecierreResumen {
   id: string; anio: number; mes: number; estado: string; tc: number;
-  archivo: string; subido_por: string; creado_en: string | null;
+  moneda?: MonedaArchivo; archivo: string; subido_por: string; creado_en: string | null;
   hallazgos_abiertos: number;
 }
 
+/** En qué moneda vienen los montos del archivo. La elige quien lo sube. */
+export type MonedaArchivo = "CRC" | "USD";
+
+/** Si la moneda elegida no cuadra con la escala de los otros meses, el servidor no
+ *  guarda y avisa; acá se pregunta, y con el sí se sube igual. */
 export async function subirPrecierre(
-  archivo: File, opts: { tc: string; mes: number; anio: number },
+  archivo: File, opts: { tc: string; mes: number; anio: number; moneda: MonedaArchivo },
+  confirmado = false,
 ): Promise<{ id: string; filas: number; vuelta: number;
              reemplaza_a: { archivo: string; subido_en: string } | null;
              sin_mapeo: { depto: string; mes_usd: number }[];
@@ -5979,11 +5985,19 @@ export async function subirPrecierre(
   const form = new FormData();
   form.append("file", archivo);
   const q = new URLSearchParams({ tc: opts.tc, mes: String(opts.mes),
-                                  anio: String(opts.anio) });
+                                  anio: String(opts.anio), moneda: opts.moneda });
+  if (confirmado) q.set("confirmar_moneda", "true");
   const res = await fetch(`${BASE}/precierre/?${q}`, {
     method: "POST", body: form, headers: authHeaders(),
   });
-  if (!res.ok) throw await errorLegible(res);
+  if (!res.ok) {
+    const e = await errorLegible(res);
+    const pregunta = readLocaleCookie() === "en" ? "Upload it anyway?" : "¿Subirlo igual?";
+    if ((e as { clave?: string }).clave === "precierre.moneda_dudosa"
+        && window.confirm(`${e.message}\n\n${pregunta}`))
+      return subirPrecierre(archivo, opts, true);
+    throw e;
+  }
   return res.json();
 }
 
@@ -5996,7 +6010,7 @@ export interface PrecierreCambio {
   fila: number; mes_usd: number; mes_usd_antes: number | null; delta?: number;
 }
 export interface PrecierreVuelta {
-  id: string; archivo: string; estado: string; tc: number;
+  id: string; archivo: string; estado: string; tc: number; moneda?: MonedaArchivo;
   creado_en: string | null;
 }
 export interface PrecierreCambios {
@@ -6011,6 +6025,7 @@ export interface PrecierreCambios {
            antes: number | null; ahora: number | null;
            var: number | null; var_pct: number | null }[];
   tc_cambio?: boolean;
+  moneda_cambio?: boolean;
   movidas: PrecierreCambio[];
   nuevas: PrecierreCambio[];
   ausentes: PrecierreCambio[];
@@ -6061,7 +6076,7 @@ export function listarPrecierres(): Promise<{ precierres: PrecierreResumen[] }> 
  */
 export function verPrecierre(id: string, moneda: "USD" | "CRC" = "USD"): Promise<{
   id: string; anio: number; mes: number; estado: string; tc: number;
-  moneda: "USD" | "CRC"; hay_crc: boolean;
+  moneda: "USD" | "CRC"; hay_crc: boolean; moneda_archivo?: MonedaArchivo;
   hoja: PrecierreFilaHoja[]; filas: number;
 }> {
   return api.get(`/precierre/${id}/?moneda=${moneda}`);

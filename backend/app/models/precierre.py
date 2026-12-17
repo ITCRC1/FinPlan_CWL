@@ -61,6 +61,11 @@ class Precierre(Base):
     #: forma de reproducir lo que se revisó.
     tc: Mapped[Decimal] = mapped_column(Numeric(12, 4))
 
+    #: En qué moneda venían los montos del archivo: `CRC` o `USD`. La elige quien lo
+    #: sube (owner, 2026-12-17) porque el estado de resultados de Integrity no la dice.
+    #: Con `USD` el dólar entra tal cual y el colón se calcula con `tc`.
+    moneda: Mapped[str] = mapped_column(String(3), default="CRC", server_default="CRC")
+
     archivo_nombre: Mapped[str] = mapped_column(String(255), default="")
     #: Del contenido, no del nombre. Es lo que permite decir «este es el mismo
     #: archivo que ya subiste» aunque lo hayan renombrado.

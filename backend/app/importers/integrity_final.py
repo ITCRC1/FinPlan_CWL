@@ -80,8 +80,16 @@ def monto_mes(cuenta: str, mes_crudo, acumulado_crudo) -> Decimal:
     return signo_de(cuenta) * (-r if u < ZERO else r)
 
 
+#: Cuánto pueden diferir el archivo y el mayor cuando alguno viene en dólares. Cada
+#: asiento se convierte con el tipo de cambio de SU día, así que el mismo monto no da
+#: exacto: en noviembre 2026, comparando al centavo, sólo se reconocían 3 de las 7
+#: reversas y el GOP quedaba $13.000 mejor. Dentro de un mes el TC no se mueve 3%.
+HOLGURA_CAMBIARIA = Decimal("0.03")
+
+
 def corregir_signos(filas: list[dict], mayor: dict, tc,
-                    tolerancia: Decimal = Decimal("1")) -> list[dict]:
+                    tolerancia: Decimal = Decimal("1"), moneda: str = "CRC",
+                    holgura: Decimal = ZERO) -> list[dict]:
     """El signo del MES, verificado contra el mayor del mismo mes.
 
     ⚠️ `monto_mes` le pone al mes el signo del ACUMULADO porque Integrity entrega
@@ -93,12 +101,13 @@ def corregir_signos(filas: list[dict], mayor: dict, tc,
 
     El mayor (Auditoría del mayor) trae débito y crédito, o sea el signo de
     verdad. Por cada fila se suma débito − crédito de esa cuenta y sus hijas; si
-    el MONTO coincide con el del archivo (± `tolerancia` colones) y el signo no,
+    el MONTO coincide con el del archivo (± `tolerancia`) y el signo no,
     manda el del mayor. Si el monto no coincide no se toca nada: no es el mismo
     corte y no hay cómo saber cuál tiene razón.
 
-    `filas`: dicts con `cuenta`, `mes_crc` (y se reescribe `mes_usd`); se
-    modifican en el lugar. `mayor`: {cuenta completa: débito − crédito en ₡}.
+    `filas`: dicts con `cuenta`, `mes_crc` y `mes_usd`; se modifican en el lugar.
+    `mayor`: {cuenta completa: débito − crédito}, en `moneda`, que es la del archivo.
+    `holgura` es la diferencia relativa que se admite por el tipo de cambio.
     Devuelve una entrada por fila corregida. Volver a correrla no cambia nada.
     """
     sumas: dict[str, Decimal] = {}
@@ -107,24 +116,24 @@ def corregir_signos(filas: list[dict], mayor: dict, tc,
         for k in range(1, len(partes) + 1):
             pref = "-".join(partes[:k])
             sumas[pref] = sumas.get(pref, ZERO) + Decimal(str(v or 0))
-    tol = Decimal(str(tolerancia))
+    tol, holgura = Decimal(str(tolerancia)), Decimal(str(holgura))
+    campo = "mes_usd" if moneda == "USD" else "mes_crc"
     corregidas = []
     for f in filas:
         cuenta = (f.get("cuenta") or "").strip()
-        m = f.get("mes_crc")
+        m = f.get(campo)
         if not cuenta or m is None:
             continue
         m = Decimal(str(m))
         firmado = signo_de(cuenta) * sumas.get(cuenta, ZERO)
         if m == ZERO or firmado == ZERO:
             continue
-        if abs(abs(firmado) - abs(m)) <= tol and (firmado > ZERO) != (m > ZERO):
-            antes_usd = f.get("mes_usd")
-            f["mes_crc"] = -m
-            f["mes_usd"] = a_dolares(-m, tc)
+        if abs(abs(firmado) - abs(m)) <= max(tol, abs(m) * holgura) and (firmado > ZERO) != (m > ZERO):
+            antes_usd, antes_crc = f.get("mes_usd"), f.get("mes_crc")
+            f["mes_crc"], f["mes_usd"] = en_las_dos(-m, tc, moneda)
             corregidas.append({"cuenta": cuenta, "depto": f.get("depto", ""),
                                "descripcion": f.get("descripcion", ""),
-                               "antes_crc": m, "despues_crc": -m,
+                               "antes_crc": antes_crc, "despues_crc": f["mes_crc"],
                                "antes_usd": antes_usd, "despues_usd": f["mes_usd"],
                                "fila": f})
     return corregidas
@@ -145,6 +154,16 @@ def a_dolares(monto_crc: Decimal, tc: Decimal) -> Decimal:
     if tc is None or Decimal(str(tc)) <= ZERO:
         raise ValueError("El tipo de cambio es obligatorio y tiene que ser mayor que cero.")
     return monto_crc / Decimal(str(tc))
+
+
+def en_las_dos(monto: Decimal, tc, moneda: str = "CRC") -> tuple[Decimal, Decimal]:
+    """`(colones, dólares)` de un monto que viene en `moneda`. El que trajo el archivo
+    queda intacto; el otro se calcula con el TC del mes."""
+    if moneda == "USD":
+        if tc is None or Decimal(str(tc)) <= ZERO:
+            raise ValueError("El tipo de cambio es obligatorio y tiene que ser mayor que cero.")
+        return monto * Decimal(str(tc)), monto
+    return monto, a_dolares(monto, tc)
 
 
 def cuenta_base(cuenta: str) -> int | None:
@@ -346,7 +365,7 @@ def ubicar_encabezados(filas: list[tuple]) -> dict:
 
 
 def mapear_filas(filas: list[tuple], cols: dict, tc, puente: dict,
-                 grupo_de=None) -> dict:
+                 grupo_de=None, moneda: str = "CRC") -> dict:
     """Las filas ya traducidas, más los departamentos que nadie mapeó.
 
     `puente` = {codigo_integrity: {nombre_integrity, destino_finplan}} — la
@@ -397,7 +416,7 @@ def mapear_filas(filas: list[tuple], cols: dict, tc, puente: dict,
             # no en la de detalle. Sin este filtro, todos los meses aparecerían
             # dos hallazgos criticos falsos y la lista se aprenderia a ignorar.
             if _dec(crudo_m) != ZERO and desc:
-                sin_cuenta.append({"fila": n, "monto_crc": _dec(crudo_m),
+                sin_cuenta.append({"fila": n, "monto_crc": en_las_dos(_dec(crudo_m), tc, moneda)[0],
                                    "texto": desc})
             continue
         base = cuenta_base(cuenta)
@@ -406,9 +425,10 @@ def mapear_filas(filas: list[tuple], cols: dict, tc, puente: dict,
             # totales: el padre ya lo suma. El subdetalle se guarda aparte.
             if cuenta.count("-") == 2:
                 padre = cuenta.rsplit("-", 1)[0]
-                m_crc = monto_mes(cuenta, crudo_m, f[cols["acumulado"]]
-                                  if cols["acumulado"] < len(f) else None)
-                subdetalle[padre] = subdetalle.get(padre, ZERO) + m_crc
+                m_crc, m_usd = en_las_dos(
+                    monto_mes(cuenta, crudo_m, f[cols["acumulado"]]
+                              if cols["acumulado"] < len(f) else None), tc, moneda)
+                subdetalle[padre] = subdetalle.get(padre, ZERO) + m_usd
                 # ⚠️ Este nivel es el TERCER SEGMENTO, y se guarda entero.
                 #
                 # `6000-0111-501` = concepto 6000, depto 0111, posición 501
@@ -446,12 +466,12 @@ def mapear_filas(filas: list[tuple], cols: dict, tc, puente: dict,
                             if cols["descripcion"] is not None
                             and cols["descripcion"] < len(f) else ""),
                         "mes_crc": m_crc,
-                        "mes_usd": a_dolares(m_crc, tc),
+                        "mes_usd": m_usd,
                     })
             continue
         crudo_acum = f[cols["acumulado"]] if cols["acumulado"] < len(f) else None
-        mes_crc = monto_mes(cuenta, crudo_m, crudo_acum)
-        acum_crc = monto_acumulado(cuenta, crudo_acum)
+        mes_crc, mes_usd = en_las_dos(monto_mes(cuenta, crudo_m, crudo_acum), tc, moneda)
+        acum_crc, acum_usd = en_las_dos(monto_acumulado(cuenta, crudo_acum), tc, moneda)
         depto = depto_de(cuenta)
         m = puente.get(depto)
         destino = (m or {}).get("destino_finplan", "")
@@ -469,8 +489,8 @@ def mapear_filas(filas: list[tuple], cols: dict, tc, puente: dict,
             "nombre_integrity": (m or {}).get("nombre_integrity", ""),
             "mes_crc": mes_crc,
             "acumulado_crc": acum_crc,
-            "mes_usd": a_dolares(mes_crc, tc),
-            "acumulado_usd": a_dolares(acum_crc, tc),
+            "mes_usd": mes_usd,
+            "acumulado_usd": acum_usd,
         }
         salida.append(fila)
         if m is None:
@@ -481,7 +501,7 @@ def mapear_filas(filas: list[tuple], cols: dict, tc, puente: dict,
     return {"filas": salida,
             "sin_mapeo": sorted(sin_mapeo.values(), key=lambda x: -abs(x["mes_usd"])),
             "sin_cuenta": sin_cuenta,
-            "subdetalle": {k: v / tc for k, v in subdetalle.items()},
+            "subdetalle": subdetalle,
             "posiciones": posiciones}
 
 
@@ -510,8 +530,12 @@ def _por_que_no_abrio(data: bytes) -> str:
             "descarga cortada: bajalo de nuevo de Integrity y reintentá.")
 
 
-def leer(data: bytes, tc, puente: dict, grupo_de=None) -> dict:
-    """El archivo crudo de Integrity → filas traducidas. Es la puerta del módulo."""
+def leer(data: bytes, tc, puente: dict, grupo_de=None, moneda: str = "CRC") -> dict:
+    """El archivo crudo de Integrity → filas traducidas. Es la puerta del módulo.
+
+    La `moneda` la dice quien lo sube: el estado de resultados de Integrity no la trae
+    escrita en ninguna parte (el mayor sí, en su encabezado). Cada fila sale con las dos.
+    """
     import io as _io
     import openpyxl
     if tc is None:
@@ -530,5 +554,5 @@ def leer(data: bytes, tc, puente: dict, grupo_de=None) -> dict:
         raise FormatoInesperado(_por_que_no_abrio(data)) from e
     nombre_hoja, filas = _elegir_hoja(wb)
     cols = ubicar_encabezados(filas)
-    return {**mapear_filas(filas, cols, tc, puente, grupo_de),
+    return {**mapear_filas(filas, cols, tc, puente, grupo_de, moneda),
             "columnas": cols, "hoja": nombre_hoja}

@@ -135,9 +135,9 @@ def listado(precierres: list[dict]) -> bytes:
     """Las vueltas del mes: quién subió qué, cuándo, y en qué quedó."""
     wb = Workbook()
     _hoja(wb, "Pre-cierres",
-          ["Año", "Mes", "Estado", "Tipo de cambio", "Archivo", "Subido por",
+          ["Año", "Mes", "Estado", "Tipo de cambio", "Moneda del archivo", "Archivo", "Subido por",
            "Subido en", "Hallazgos abiertos"],
-          [[p["anio"], p["mes"], p["estado"], Decimal(str(p["tc"])), p["archivo"],
+          [[p["anio"], p["mes"], p["estado"], Decimal(str(p["tc"])), p["moneda"], p["archivo"],
             p["subido_por"], p["creado_en"] or "", p["hallazgos_abiertos"]]
            for p in precierres])
     buf = io.BytesIO()

@@ -109,6 +109,18 @@ async def _tipos_de_cambio(db: AsyncSession, meses: list[tuple[int, int]]) -> di
             if (p.anio, p.mes) in meses and p.tc}
 
 
+async def _monedas_distintas(db: AsyncSession, lineas: dict) -> list[str]:
+    """Los meses donde el Pre-Cierre vigente y el mayor no vienen en la misma moneda."""
+    filas = (await db.execute(
+        select(Precierre).where(Precierre.hotel_id == HOTEL_ID,
+                                Precierre.anio.in_({a for a, _ in lineas}),
+                                Precierre.estado != "descartado")
+        .order_by(Precierre.creado_en))).scalars().all()
+    del_pc = {(p.anio, p.mes): p.moneda for p in filas}
+    return [f"{m:02d}/{a}" for (a, m), ls in lineas.items() if ls and (a, m) in del_pc
+            and (del_pc[(a, m)] == "USD") != (ls[0].moneda_archivo or "COL").upper().startswith("DOL")]
+
+
 async def _escenarios(db: AsyncSession, anio: int, tipo: str) -> list[Scenario]:
     return list((await db.execute(
         select(Scenario).where(Scenario.hotel_id == HOTEL_ID, Scenario.year == anio,
@@ -386,6 +398,10 @@ async def _insumos(db: AsyncSession, anio: int, mes: int, budget: str | None,
     if sin_tc:
         avisos.append(f"Sin Pre-Cierre en {', '.join(sin_tc)}: los colones se convierten con el tipo de cambio de cada línea, y puede no calzar al centavo.")
 
+    mezclados = await _monedas_distintas(db, lineas)
+    if mezclados:
+        avisos.append(f"En {', '.join(mezclados)} el Pre-Cierre y el Audit Report se subieron en monedas distintas: uno se convierte con el tipo de cambio del mes y no calza al centavo. Conviene subir los dos en la misma moneda.")
+
     esc_b = await _elegir(db, anio, "BUDGET", budget)
     esc_f = await _elegir(db, anio, "FORECAST", forecast)
 
@@ -553,7 +569,7 @@ async def estado(anio: int, mes: int, db: AsyncSession = Depends(get_db),
     r("mayor", "contabilidad", True, "ok" if n else "falta", f"{n:,} movimientos" if n else "", arch, sub)
     pc = await pc_de(am)
     r("precierre", "contabilidad", False, "ok" if pc else "falta",
-      f"TC {float(pc.tc):,.2f}" if pc else "", pc.archivo_nombre if pc else None, iso(pc.creado_en) if pc else None)
+      f"TC {float(pc.tc):,.2f} · archivo en {'dólares' if pc.moneda == 'USD' else 'colones'}" if pc else "", pc.archivo_nombre if pc else None, iso(pc.creado_en) if pc else None)
     ant = mes_menos(am, 1)
     pca = await pc_de(ant)
     r("precierre_anterior", "contabilidad", False, "ok" if pca else "falta",

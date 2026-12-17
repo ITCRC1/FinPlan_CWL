@@ -39,7 +39,7 @@ from decimal import Decimal
 from fastapi import APIRouter, Depends, File, Query, UploadFile
 from fastapi.responses import StreamingResponse
 import sqlalchemy as sa
-from sqlalchemy import func, select
+from sqlalchemy import case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth import get_current_user
@@ -183,22 +183,61 @@ class EspejoNoCuadra(Exception):
 CLAVE_SIGNOS = "signo_corregido_con_el_mayor"
 
 
-async def _mayor_del_mes(db: AsyncSession, anio: int, mes: int) -> dict | None:
-    """{cuenta: débito − crédito en ₡} del mayor guardado de ese mes, o None.
+EN_PALABRAS = {"CRC": "colones", "USD": "USD"}      # se lee igual en los dos idiomas
 
-    Solo si el mayor está en colones: el Pre-Cierre compara en colones, y un
-    mayor en dólares daría montos que no se pueden aparear.
+
+async def _mayor_del_mes(db: AsyncSession, anio: int, mes: int,
+                         moneda: str = "CRC") -> tuple[dict, bool] | None:
+    """`({cuenta: débito − crédito en `moneda`}, exacto)` del mayor guardado, o None.
+
+    `exacto` es que los dos reportes están en colones. Si alguno viene en dólares hay
+    una conversión de por medio —la de Integrity o la de acá, con el TC de cada línea—
+    y el mismo asiento no da el mismo monto al centavo.
     """
-    from app.models.mayor_movimiento import MayorMovimiento
+    from app.models.mayor_movimiento import MayorMovimiento as M
+    neto = M.debito - M.credito
+    en_dolares = func.upper(func.coalesce(M.moneda_archivo, "COL")).like("DOL%")
+    tc = func.nullif(M.tc, 0)
+    monto = (case((en_dolares, neto), else_=neto / tc) if moneda == "USD"
+             else case((en_dolares, neto * tc), else_=neto))
     filas = (await db.execute(select(
-        MayorMovimiento.cuenta,
-        func.sum(MayorMovimiento.debito - MayorMovimiento.credito),
-        func.max(MayorMovimiento.moneda_archivo)).where(
-        MayorMovimiento.hotel_id == HOTEL_ID, MayorMovimiento.anio == anio,
-        MayorMovimiento.mes == mes).group_by(MayorMovimiento.cuenta))).all()
-    if not filas or any((mon or "COL") != "COL" for _c, _v, mon in filas):
+        M.cuenta, func.sum(monto), func.max(case((en_dolares, 1), else_=0))).where(
+        M.hotel_id == HOTEL_ID, M.anio == anio, M.mes == mes).group_by(M.cuenta))).all()
+    if not filas:
         return None
-    return {c: Decimal(str(v or 0)) for c, v, _mon in filas}
+    return ({c: Decimal(str(v or 0)) for c, v, _d in filas},
+            moneda == "CRC" and not any(d for _c, _v, d in filas))
+
+
+#: Cuántas veces más grande o más chico que el último mes subido se vuelve sospechoso.
+#: Equivocarse de moneda es ~450 veces; un mes malo contra uno bueno no llega a diez.
+ESCALA_DUDOSA = 20
+
+
+async def _moneda_dudosa(db: AsyncSession, anio: int, mes: int, filas: list[dict],
+                         moneda: str) -> dict | None:
+    """Los datos del aviso si el mes queda fuera de escala contra el último subido, o None.
+
+    Elegir mal la moneda no da error: da un P&L 450 veces más grande o más chico, que
+    además cuadra consigo mismo. Sin otro mes contra qué medir, no se opina.
+    """
+    nuevo = sum((abs(f["mes_usd"]) for f in filas), Decimal(0))
+    otro = (await db.execute(select(Precierre).where(
+        Precierre.hotel_id == HOTEL_ID, Precierre.estado != "descartado",
+        ~((Precierre.anio == anio) & (Precierre.mes == mes)))
+        .order_by(Precierre.anio.desc(), Precierre.mes.desc(),
+                  Precierre.creado_en.desc()))).scalars().first()
+    if otro is None or not nuevo:
+        return None
+    previo = Decimal(str((await db.execute(select(
+        func.sum(func.abs(PrecierreFila.mes_usd))).where(
+        PrecierreFila.precierre_id == otro.id))).scalar() or 0))
+    if not previo or previo / ESCALA_DUDOSA <= nuevo <= previo * ESCALA_DUDOSA:
+        return None
+    return {"elegida": EN_PALABRAS[moneda],
+            "parece": EN_PALABRAS["USD" if moneda == "CRC" else "CRC"],
+            "nuevo": f"{nuevo:,.0f}", "previo": f"{previo:,.0f}",
+            "mes_previo": f"{otro.mes:02d}/{otro.anio}"}
 
 
 async def corregir_signos_del_borrador(db: AsyncSession, pc: Precierre) -> dict:
@@ -216,9 +255,11 @@ async def corregir_signos_del_borrador(db: AsyncSession, pc: Precierre) -> dict:
     se vea en la revisión, y lo reemplaza en cada vuelta (no se duplica). NO
     escribe el espejo: eso lo hace quien llama, después.
     """
-    mayor = await _mayor_del_mes(db, pc.anio, pc.mes)
-    if mayor is None:
+    leido = await _mayor_del_mes(db, pc.anio, pc.mes, pc.moneda)
+    if leido is None:
         return {"verificado": False, "motivo": "sin_mayor_del_mes", "corregidas": 0}
+    mayor, exacto = leido
+    holgura = Decimal(0) if exacto else integrity_final.HOLGURA_CAMBIARIA
     tc = Decimal(str(pc.tc))
     corregidas: list[dict] = []
     for modelo in (PrecierreFila, PrecierrePosicion):
@@ -228,7 +269,8 @@ async def corregir_signos_del_borrador(db: AsyncSession, pc: Precierre) -> dict:
                   "depto": getattr(o, "depto", ""), "descripcion": getattr(o, "descripcion", ""),
                   "_o": o, "_total": modelo is PrecierreFila and getattr(o, "cuenta_base", None) is not None}
                  for o in objs if o.mes_crc is not None]
-        for c in integrity_final.corregir_signos(vista, mayor, tc):
+        for c in integrity_final.corregir_signos(
+                vista, mayor, tc, moneda=pc.moneda, holgura=holgura):
             v = c["fila"]
             v["_o"].mes_crc = v["mes_crc"]
             v["_o"].mes_usd = v["mes_usd"]
@@ -335,6 +377,9 @@ async def _reflejar(db: AsyncSession, pc: Precierre, idioma: str) -> dict:
 async def crear(
     file: UploadFile = File(...),
     tc: Decimal = Query(..., gt=0, description="Tipo de cambio CRC/USD del mes"),
+    moneda: str = Query("CRC", pattern="^(CRC|USD)$",
+                        description="En qué moneda vienen los montos del archivo"),
+    confirmar_moneda: bool = Query(False, description="Subirlo aunque la moneda parezca otra"),
     mes: int = Query(..., ge=1, le=12),
     anio: int = Query(...),
     db: AsyncSession = Depends(get_db),
@@ -349,6 +394,9 @@ async def crear(
     acordado. Por eso cada subida **reemplaza** el borrador anterior sin
     preguntar — pedir confirmación en cada vuelta convertiría el camino principal
     en una molestia, y a la quinta nadie lee el aviso.
+
+    La **moneda** la elige quien sube (owner, 2026-12-17). Con `USD` los dólares entran
+    tal cual y el TC sólo sirve para calcular los colones y convertir el mayor.
 
     No se pierde nada: el borrador anterior queda `descartado`, con su archivo y
     su hora, y la respuesta dice a cuál reemplazó. La cuenta de vueltas es parte
@@ -384,9 +432,13 @@ async def crear(
     puente = await _puente()
     grupo_de = await _clasificador(db)
     try:
-        leido = integrity_final.leer(data, tc, puente, grupo_de)
+        leido = integrity_final.leer(data, tc, puente, grupo_de, moneda)
     except integrity_final.FormatoInesperado as e:
         raise ErrorApi(422, "precierre.formato", detalle=str(e))
+    if not confirmar_moneda:
+        duda = await _moneda_dudosa(db, anio, mes, leido["filas"], moneda)
+        if duda:
+            raise ErrorApi(409, "precierre.moneda_dudosa", **duda)
 
     # El archivo nuevo se leyó: ahora sí el anterior queda reemplazado.
     if ya is not None:
@@ -432,7 +484,7 @@ async def crear(
                                     subdetalle=leido["subdetalle"],
                                     fuentes_de_reparto=fuentes))
 
-    pc = Precierre(hotel_id=HOTEL_ID, anio=anio, mes=mes, tc=tc,
+    pc = Precierre(hotel_id=HOTEL_ID, anio=anio, mes=mes, tc=tc, moneda=moneda,
                    hallazgos_archivo=json.dumps(
                        [h.como_dict() for h in del_archivo], ensure_ascii=False),
                    archivo_nombre=(file.filename or "")[:255],
@@ -476,6 +528,7 @@ async def crear(
         await db.commit()
     except Exception as e:            # noqa: BLE001 — no puede tumbar la subida
         await db.rollback()
+        await db.refresh(pc)          # el rollback lo vence, y abajo se vuelve a leer
         signos = {"verificado": False, "motivo": "error", "error": str(e)[:300], "corregidas": 0}
 
     # El espejo, para que los 19 sub-tabs puedan mirar este mes sin pasarlo a
@@ -486,6 +539,7 @@ async def crear(
         await db.commit()
     except Exception as e:            # noqa: BLE001 — ver docstring de _reflejar
         await db.rollback()
+        await db.refresh(pc)          # sin esto la respuesta moría en 500 y el aviso no llegaba
         espejo = {"escrito": False, "error": str(e)[:300]}
 
     # Control del Budget: con el gasto del día ya cargado, avisar a los
@@ -493,7 +547,7 @@ async def crear(
     from app.api.control_budget_api import lanzar_avisos
     lanzar_avisos(anio)
 
-    return {"id": pc.id, "anio": anio, "mes": mes, "tc": float(tc),
+    return {"id": pc.id, "anio": anio, "mes": mes, "tc": float(tc), "moneda": moneda,
             "filas": len(leido["filas"]), "espejo": espejo,
             # A cuál reemplazó y cuántas vueltas lleva el mes. Reemplazar sin
             # decirlo sería pisar en silencio; decirlo lo vuelve historia.
@@ -547,7 +601,7 @@ async def listar(db: AsyncSession = Depends(get_db), _=Depends(get_current_user)
         Precierre.creado_en.desc(), Precierre.id.desc()))).scalars().all()
     return {"precierres": [
         {"id": p.id, "anio": p.anio, "mes": p.mes, "estado": p.estado,
-         "tc": float(p.tc), "archivo": p.archivo_nombre,
+         "tc": float(p.tc), "moneda": p.moneda, "archivo": p.archivo_nombre,
          "subido_por": p.subido_por,
          "creado_en": p.creado_en.isoformat() if p.creado_en else None,
          "hallazgos_abiertos": p.hallazgos_abiertos} for p in filas]}
@@ -583,6 +637,8 @@ async def detalle(precierre_id: str,
     return {
         "id": pc.id, "anio": pc.anio, "mes": pc.mes, "estado": pc.estado,
         "tc": float(pc.tc),
+        # La que trajo el archivo. Si fue USD, los colones de la hoja son calculados.
+        "moneda_archivo": pc.moneda,
         "moneda": moneda,
         # ⚠️ Con `moneda=CRC` y `hay_crc=false` la hoja viene en CERO. No es un
         # error ni un mes vacío: es una vuelta subida antes de que hubiera dónde
@@ -715,7 +771,7 @@ async def cambios(precierre_id: str,
                Precierre.mes == pc.mes, Precierre.id != pc.id)
         .order_by(Precierre.creado_en.desc(), Precierre.id.desc()))).scalars().all()
     vueltas = [{"id": h.id, "archivo": h.archivo_nombre, "estado": h.estado,
-                "tc": h.tc,
+                "tc": h.tc, "moneda": h.moneda,
                 "creado_en": h.creado_en.isoformat() if h.creado_en else None}
                for h in hermanas]
 
@@ -805,6 +861,7 @@ async def cambios(precierre_id: str,
                      "estado": prev.estado, "tc": prev.tc,
                      "creado_en": prev.creado_en.isoformat() if prev.creado_en else None},
         "tc_cambio": (pc.tc != prev.tc),
+        "moneda_cambio": (pc.moneda != prev.moneda),
         "movidas": movidas, "nuevas": nuevas, "ausentes": ausentes,
         "total_antes": total_antes, "total_ahora": total_ahora,
         "delta_total": total_ahora - total_antes,
@@ -1003,7 +1060,7 @@ async def listado_xlsx(db: AsyncSession = Depends(get_db),
         Precierre.anio.desc(), Precierre.mes.desc(),
         Precierre.creado_en.desc()))).scalars().all()
     datos = precierre_xlsx.listado([
-        {"anio": p.anio, "mes": p.mes, "estado": p.estado, "tc": p.tc,
+        {"anio": p.anio, "mes": p.mes, "estado": p.estado, "tc": p.tc, "moneda": p.moneda,
          "archivo": p.archivo_nombre, "subido_por": p.subido_por,
          "creado_en": p.creado_en.strftime("%Y-%m-%d %H:%M") if p.creado_en else "",
          "hallazgos_abiertos": p.hallazgos_abiertos} for p in filas])

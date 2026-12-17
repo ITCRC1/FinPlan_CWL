@@ -34,7 +34,7 @@ import {
   ErrorDeVerificacion, type VerificacionBloqueada,
   hallazgosPrecierre, listarPrecierres,
   pasarPrecierreAFinal, subirPrecierre, verPrecierre,
-  type PrecierreCambios, type PrecierreFilaHoja, type PrecierreHallazgo,
+  type MonedaArchivo, type PrecierreCambios, type PrecierreFilaHoja, type PrecierreHallazgo,
   type PrecierreResumen,
   cotejarPrecierre, type Cotejo,
 } from "@/lib/api";
@@ -64,6 +64,9 @@ export default function PreCierrePage() {
 
   const [archivo, setArchivo] = useState<File | null>(null);
   const [tc, setTc] = useState("");
+  /** En qué moneda viene el archivo. Nace vacía a propósito: hay que elegirla, porque
+   *  equivocarse no da error, da otro P&L (owner, 2026-12-17). */
+  const [monedaArchivo, setMonedaArchivo] = useState<MonedaArchivo | "">("");
   const [mes, setMes] = useState(hoy.getMonth() || 12);
   const [anio, setAnio] = useState(hoy.getFullYear());
   const [subiendo, setSubiendo] = useState(false);
@@ -80,6 +83,7 @@ export default function PreCierrePage() {
    */
   const [moneda, setMoneda] = useState<"USD" | "CRC">("USD");
   const [hayCrc, setHayCrc] = useState(true);
+  const [vinoEnUsd, setVinoEnUsd] = useState(false);
   const [estado, setEstado] = useState<string>("");
   const [hallazgos, setHallazgos] = useState<PrecierreHallazgo[]>([]);
   const [cambios, setCambios] = useState<PrecierreCambios | null>(null);
@@ -135,6 +139,7 @@ export default function PreCierrePage() {
       ]);
       setHoja(d.hoja);
       setHayCrc(d.hay_crc !== false);
+      setVinoEnUsd(d.moneda_archivo === "USD");
       setEstado(d.estado);
       setHallazgos(h.hallazgos);
       setCambios(c);
@@ -148,10 +153,10 @@ export default function PreCierrePage() {
   useEffect(() => { if (id) void cargar(id); }, [id, cargar]);
 
   async function subir() {
-    if (!archivo || !tc) return;
+    if (!archivo || !tc || !monedaArchivo) return;
     setSubiendo(true); setError(null); setAviso(null);
     try {
-      const r = await subirPrecierre(archivo, { tc, mes, anio });
+      const r = await subirPrecierre(archivo, { tc, mes, anio, moneda: monedaArchivo });
       setId(r.id);
       // ⚠️ El espejo, DICHO. Hasta el 2026-09-11 la respuesta traía
       // `{escrito: false, error: "..."}` y el frontend no leía ese campo en
@@ -210,7 +215,8 @@ export default function PreCierrePage() {
   }
 
   //: Qué le falta al formulario, en el orden en que se llena. `null` = listo.
-  const falta = !archivo ? t("faltaArchivo") : !tc ? t("faltaTc") : null;
+  const falta = !archivo ? t("faltaArchivo") : !monedaArchivo ? t("faltaMoneda")
+              : !tc ? t("faltaTc") : null;
   const criticos = hallazgos.filter(h => h.gravedad === "critico").length;
   const dl = id ? precierreExcelUrl(id) : null;
 
@@ -228,9 +234,17 @@ export default function PreCierrePage() {
             <input type="file" accept=".xlsx"
                    onChange={e => setArchivo(e.target.files?.[0] ?? null)} />
           </Campo>
-          <Campo etiqueta={t("tc")} ayuda={t("tcAyuda")}>
-            <input value={tc} onChange={e => setTc(e.target.value)}
-                   placeholder="454.75" inputMode="decimal" style={input} />
+          <Campo etiqueta={t("monedaArchivo")}>
+            <select value={monedaArchivo} style={input}
+                    onChange={e => setMonedaArchivo(e.target.value as MonedaArchivo | "")}>
+              <option value="" disabled>{t("elegiMoneda")}</option>
+              <option value="CRC">{t("enColones")}</option>
+              <option value="USD">{t("enDolares")}</option>
+            </select>
+          </Campo>
+          <Campo etiqueta={t("tc")} ayuda={t(monedaArchivo === "USD" ? "tcAyudaUsd" : "tcAyuda")}>
+            <input value={tc} onChange={e => setTc(e.target.value.replace(",", "."))}
+                   inputMode="decimal" style={input} />
           </Campo>
           <Campo etiqueta={t("mes")}>
             <select value={mes} onChange={e => setMes(Number(e.target.value))} style={input}>
@@ -273,6 +287,7 @@ export default function PreCierrePage() {
                 {p.creado_en ? " · " + new Date(p.creado_en).toLocaleTimeString(
                   undefined, { hour: "2-digit", minute: "2-digit" }) : ""}
                 {p.tc ? ` · ${p.tc}` : ""}
+                {p.moneda === "USD" ? " · USD" : ""}
                 {" · "}{t(`estado.${p.estado}`)}
               </button>
             ))}
@@ -321,7 +336,7 @@ export default function PreCierrePage() {
           )}
           {pestana === "hoja" && dl && (
             <Hoja filas={hoja} hojaExcelUrl={dl.hoja} t={t}
-                  moneda={moneda} setMoneda={setMoneda} hayCrc={hayCrc} />
+                  moneda={moneda} setMoneda={setMoneda} hayCrc={hayCrc} vinoEnUsd={vinoEnUsd} />
           )}
           {/* El mes contra el Budget y el Forecast, cuenta por cuenta. No
               depende de `dl`: lee el espejo, no el borrador. */}
@@ -569,10 +584,10 @@ function Hallazgos({ hallazgos, sinRevisar, comparativos, umbralMonto, umbralPct
 
 /* ── La hoja de revisión ───────────────────────────────────────────────────── */
 
-function Hoja({ filas, hojaExcelUrl, t, moneda, setMoneda, hayCrc }: {
+function Hoja({ filas, hojaExcelUrl, t, moneda, setMoneda, hayCrc, vinoEnUsd }: {
   filas: PrecierreFilaHoja[]; hojaExcelUrl: string;
   t: ReturnType<typeof useTranslations>;
-  moneda: "USD" | "CRC"; setMoneda: (m: "USD" | "CRC") => void; hayCrc: boolean;
+  moneda: "USD" | "CRC"; setMoneda: (m: "USD" | "CRC") => void; hayCrc: boolean; vinoEnUsd: boolean;
 }) {
   /** Los colones NO llevan decimales ni el signo de dólar. Un `$` delante de
    *  un monto en colones es exactamente el error que hace que alguien lea
@@ -621,6 +636,11 @@ function Hoja({ filas, hojaExcelUrl, t, moneda, setMoneda, hayCrc }: {
       {/* ⚠️ Una vuelta vieja no tiene los colones guardados y la hoja sale en
           CERO. Decirlo importa: un cero en una hoja de cierre se lee como «no
           hubo movimiento», que es lo contrario de lo que pasa. */}
+      {moneda === "CRC" && vinoEnUsd && (
+        <p style={{ fontSize: 12.5, color: "var(--text-secondary)", marginBottom: 10 }}>
+          {t("colonesCalculados")}
+        </p>
+      )}
       {moneda === "CRC" && !hayCrc && (
         <div style={{ padding: "8px 12px", borderRadius: 6, marginBottom: 10,
                       background: "var(--bg-warning, #FFFAEB)", fontSize: 12.5 }}>
@@ -669,10 +689,10 @@ function ElegirVuelta({ datos, contra, setContra }: {
 }) {
   const vueltas = datos.vueltas ?? [];
   if (!vueltas.length) return null;
-  const rotulo = (v: { creado_en: string | null; tc: number; estado: string }) =>
+  const rotulo = (v: { creado_en: string | null; tc: number; estado: string; moneda?: string }) =>
     `${v.creado_en ? new Date(v.creado_en).toLocaleString(
       undefined, { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })
-      : "—"} · TC ${v.tc}`;
+      : "—"} · TC ${v.tc}${v.moneda === "USD" ? " · USD" : ""}`;
   return (
     <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 10,
                   flexWrap: "wrap", fontSize: 12.5 }}>
@@ -865,6 +885,11 @@ function Cambios({ datos, t, contra, setContra }: {
           {t("cambios.tcCambio")}
         </p>
       )}
+      {datos.moneda_cambio && (
+        <p style={{ fontSize: 12, color: COLOR.aviso, marginBottom: 8 }}>
+          {t("cambios.monedaCambio")}
+        </p>
+      )}
       {/* ⚠️ NO es un total contable. Es la suma cruda de los renglones
           —ingresos y gastos juntos— y sirve para detectar que algo se movió,
           nada más. El rótulo lo dice y la nota de abajo lo repite: un número
@@ -1019,8 +1044,8 @@ const caja: React.CSSProperties = {
   borderRadius: 10, padding: 16,
 };
 const input: React.CSSProperties = {
-  padding: "6px 9px", border: "1px solid var(--border)", borderRadius: 6,
-  fontSize: 14, background: "var(--surface)", color: "var(--text-primary)",
+  padding: "6px 9px", border: "1px solid var(--border-medium)", borderRadius: 6,
+  fontSize: 14, background: "var(--bg-input)", color: "var(--text-primary)",
 };
 const boton: React.CSSProperties = {
   padding: "8px 16px", borderRadius: 7, border: "none", cursor: "pointer",

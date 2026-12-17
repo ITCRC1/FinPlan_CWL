@@ -17,7 +17,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   auditarMayor, bajarRevisionExcel, correrRevision, pacingUpload, revisionEstado, revisionOpciones,
   subirAjustesOpera, subirDepositLedger, subirPrecierre, subirTrialBalance,
-  type RevisionEstado, type RevisionMes, type RevisionReporte,
+  type MonedaArchivo, type RevisionEstado, type RevisionMes, type RevisionReporte,
 } from "@/lib/api";
 import { Hoja } from "./Hoja";
 
@@ -101,6 +101,7 @@ export default function RevisionDelMes() {
   const [umbralUsd, setUmbralUsd] = useState("500");
   const [umbralPct, setUmbralPct] = useState("10");
   const [tc, setTc] = useState("");
+  const [moneda, setMoneda] = useState<MonedaArchivo | "">("");   // la del archivo del Pre-Cierre
   const [ocupado, setOcupado] = useState("");
   const [err, setErr] = useState("");
   const [aviso, setAviso] = useState("");
@@ -167,7 +168,8 @@ export default function RevisionDelMes() {
             (g.mes !== mes || g.anio !== anio ? `, no como ${MESES[mes - 1]} ${anio}.` : "."));
         }
       } else if (que === "precierre") {
-        const r = await subirPrecierre(lista[0], { tc, mes, anio });
+        if (!moneda) return;
+        const r = await subirPrecierre(lista[0], { tc, mes, anio, moneda });
         setAviso(`Pre-Cierre guardado: ${r.filas.toLocaleString("en-US")} filas.` +
           (r.espejo && !r.espejo.escrito ? " No se pudo escribir el espejo: revisalo en Pre-Cierre." : ""));
       } else if (que === "pacing") {
@@ -204,7 +206,7 @@ export default function RevisionDelMes() {
     ...Array.from(conDatos).map(k => Number(k.split("-")[0]))])).sort();
 
   const botonSubir = (que: Subida) => {
-    const bloqueado = ocupado !== "" || (que === "precierre" && !(Number(tc) > 0));
+    const bloqueado = ocupado !== "" || (que === "precierre" && !(Number(tc) > 0 && moneda));
     return (
       <label style={{ ...control, fontSize: 12, padding: "4px 10px", whiteSpace: "nowrap",
         cursor: bloqueado ? "not-allowed" : "pointer", opacity: bloqueado ? 0.55 : 1 }}>
@@ -270,6 +272,15 @@ export default function RevisionDelMes() {
                           {r.subido_en && ` · ${new Date(r.subido_en).toLocaleDateString("es-CR")}`}</div>}
                       </td>
                       <td style={{ padding: "7px 8px", textAlign: "right", whiteSpace: "nowrap" }}>
+                        {q?.subir === "precierre" && (
+                          <select value={moneda} onChange={x => setMoneda(x.target.value as MonedaArchivo | "")}
+                                  aria-label="Moneda del archivo del Pre-Cierre"
+                                  style={{ ...control, fontSize: 12, padding: "4px 8px", marginRight: 6 }}>
+                            <option value="" disabled>Moneda del archivo</option>
+                            <option value="CRC">Colones</option>
+                            <option value="USD">Dólares (USD)</option>
+                          </select>
+                        )}
                         {q?.subir === "precierre" && (
                           <input value={tc} onChange={x => setTc(x.target.value.replace(",", "."))} inputMode="decimal"
                                  placeholder="TC del mes" aria-label="Tipo de cambio del mes para el Pre-Cierre"

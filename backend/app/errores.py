@@ -355,6 +355,9 @@ MENSAJES: dict[str, dict[str, str]] = {
     "precierre.formato": {
         "es": "No se pudo leer el estado de resultados de Integrity: {detalle}",
         "en": "Integrity's income statement could not be read: {detalle}"},
+    "precierre.moneda_dudosa": {
+        "es": "Elegiste {elegida}, pero el archivo parece estar en {parece}: sus montos suman ${nuevo} y los de {mes_previo} sumaron ${previo}. No se guardó nada.",
+        "en": "You chose {elegida}, but the file looks like it is in {parece}: its amounts add up to ${nuevo} and those of {mes_previo} added up to ${previo}. Nothing was saved."},
     "precierre.sin_escenario_destino": {
         "es": "No hay un escenario ACTUAL de {anio} al que escribir, así que no se escribió nada y el mes sigue en revisión. Bloques del archivo: {bloques}.",
         "en": "There is no ACTUAL scenario for {anio} to write into, so nothing was written and the month stays under review. File blocks: {bloques}."},
