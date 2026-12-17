@@ -56,7 +56,7 @@ const boton: React.CSSProperties = {
   border: "1px solid var(--border-medium)", background: "var(--bg-surface)", color: "var(--text-primary)",
 };
 
-/** Cuántas filas se dibujan de una vez: abierta hasta la factura, una hoja pasa de 4,000. */
+/** Cuántas filas se dibujan de una vez: abierta hasta el artículo, una hoja pasa de 15,000. */
 const TANDA = 800;
 
 export function Hoja({ hoja }: { hoja: RevisionHoja }) {
@@ -84,12 +84,13 @@ export function Hoja({ hoja }: { hoja: RevisionHoja }) {
 
   /** De qué encabezado cuelga cada fila, y cuáles tienen detalle para abrir. */
   const { padre, conDetalle } = useMemo(() => {
-    const p: number[] = [], h = new Set<number>(), pila: number[] = [];
+    // `h`: de cada fila que se abre, con qué botón de nivel aparecen sus hijas.
+    const p: number[] = [], h = new Map<number, number>(), pila: number[] = [];
     filas.forEach((f, i) => {
       while (pila.length && filas[pila[pila.length - 1]].n >= f.n) pila.pop();
       const x = pila.length ? pila[pila.length - 1] : -1;
       p.push(x);
-      if (x >= 0 && f.n > 1) h.add(x);
+      if (x >= 0 && f.n > 1 && !h.has(x)) h.set(x, f.h ?? f.n);
       pila.push(i);
     });
     return { padre: p, conDetalle: h };
@@ -103,7 +104,7 @@ export function Hoja({ hoja }: { hoja: RevisionHoja }) {
       : [];
   }, [filas, hoja.niveles, todoAbierto]);
   /** ¿Se ven los hijos de la fila `i`? */
-  const abierta = (i: number) => (filas[i].n < nivel) !== abiertas.has(i);
+  const abierta = (i: number) => (conDetalle.get(i) ?? 99) <= nivel !== abiertas.has(i);
 
   const filtrando = buscar.trim() !== "" || estado !== "";
   const visibles = useMemo(() => {
@@ -123,11 +124,11 @@ export function Hoja({ hoja }: { hoja: RevisionHoja }) {
     filas.forEach((f, i) => {
       const p = padre[i];
       // El primer nivel siempre se ve; de ahí para abajo, si se abrió.
-      ve[i] = p < 0 || (ve[p] && (f.n <= 1 || (filas[p].n < nivel) !== abiertas.has(p)));
+      ve[i] = p < 0 || (ve[p] && (f.n <= 1 || (conDetalle.get(p) ?? 99) <= nivel !== abiertas.has(p)));
       if (ve[i]) fuera.push(i);
     });
     return fuera;
-  }, [filas, padre, filtrando, buscar, estado, colEstado, nivel, abiertas]);
+  }, [filas, padre, conDetalle, filtrando, buscar, estado, colEstado, nivel, abiertas]);
 
   const abrible = (i: number) => !filtrando && !todoAbierto && conDetalle.has(i);
   const alternar = (i: number) => setAbiertas(a => {

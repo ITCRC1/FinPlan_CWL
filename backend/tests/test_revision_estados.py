@@ -177,3 +177,31 @@ def test_el_mes_el_forecast_y_el_budget_van_siempre_marcados():
         if c.get("v"):
             assert ws.cell(4, j).fill.fgColor.rgb[-6:] == _VERSION[c["v"]][0]
             assert ws.cell(6, j).fill.fgColor.rgb[-6:] in _VERSION[c["v"]][1:]
+
+
+def test_el_resumen_por_naturaleza_tambien_baja_a_la_factura():
+    """Owner, 2026-12-17: «¿por qué no seguir bajando hasta el último detalle?»."""
+    otra = c("0120", "7065", "OPERATING EXPENSES", "OPEX_FB", "F&B", "OPERATING_EXPENSES", m11=50)
+    r = correr(A=cuentas(1000, 300, 200) + [otra],
+               mayor=[*MAYOR, L("7065-0120-801-000-000-00-00", 50, as_="5", prov="Otro SA", o="CXP")])
+    F = hoja(r, "pl-mes")["filas"]
+    F = F[:next(i for i, f in enumerate(F) if f["v"] and f["v"][0] == "INGRESOS")]
+    # Un departamento: cuenta → detalle → factura. Dos: con el departamento en el medio.
+    i = next(i for i, f in enumerate(F) if str(f["v"][0]).startswith("4400"))
+    assert [f["n"] for f in F[i:i + 3]] == [2, 3, 4] and F[i + 1]["v"][0].startswith("3400")
+    i = next(i for i, f in enumerate(F) if str(f["v"][0]).startswith("7065"))
+    assert [f["n"] for f in F[i:i + 7]] == [2, 3, 4, 5, 3, 4, 5]
+    assert F[i + 3]["v"][0] == "Proveedor SA" and F[i + 6]["v"][0] == "Otro SA"
+
+
+@pytest.mark.parametrize("clave", ["pl-mes", "opex"])
+def test_una_factura_con_varias_lineas_se_abre_en_sus_articulos(clave):
+    """Owner, 2026-12-17: ver los movimientos «para no ir a otra pantalla»."""
+    lineas = [L(OPEX, m, as_="4", prov="Proveedor SA", o="CXP", ref=a) for a, m in (("Jabón", 120), ("Cloro", 80))]
+    F = hoja(correr(mayor=MAYOR[:3] + lineas), clave)["filas"]
+    i = next(i for i, f in enumerate(F) if f["v"] and f["v"][0] == "Proveedor SA")
+    cab, *arts = F[i:i + 3]
+    assert "2 líneas: Jabón…" in cab["v"]
+    assert [(a["v"][0], a["n"] - cab["n"]) for a in arts] == [("Jabón", 1), ("Cloro", 1)]
+    j = next(j for j, x in enumerate(cab["v"]) if x == 200)
+    assert [a["v"][j] for a in arts] == [120, 80]

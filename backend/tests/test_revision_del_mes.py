@@ -29,11 +29,11 @@ BAC = "1000-0001-002-001-006-02-00"
 ROOMS, FOOD = "4000-0110-002-000-000-01-00", "4110-0120-001-000-000-00-00"
 
 
-def L(cta, monto, as_="1", prov="", desc="", o="CON", f="05/11/26"):
+def L(cta, monto, as_="1", prov="", desc="", o="CON", f="05/11/26", ref=""):
     """Una línea en dólares. Monto positivo = débito, como la trae Integrity."""
     s = cta.split("-")
     return Linea(cuenta=cta, seg1=s[0], seg2=s[1], seg3=s[2], asiento=as_, linea="1", fecha=f,
-                 descripcion=prov, desc_asiento=desc, origen=o, referencia="", num_doc="", tc=450.0,
+                 descripcion=prov, desc_asiento=desc, origen=o, referencia=ref, num_doc="", tc=450.0,
                  moneda="DOL", debito=max(monto, 0.0), credito=max(-monto, 0.0), moneda_archivo="DOL")
 
 

@@ -279,9 +279,9 @@ class Gastos:
     def detalle(self, clave, titulo, grupo, cl, deptos, ratio=False):
         """Departamento → cuenta → detalle → factura."""
         cx = self.cx
-        H = Hoja(clave, titulo, grupo, "Se abre por departamento, cuenta, detalle y factura. Budget y Forecast llegan hasta la cuenta.",
+        H = Hoja(clave, titulo, grupo, "Se abre por departamento, cuenta, detalle, factura y artículo. Budget y Forecast llegan hasta la cuenta.",
                  self.cols(48, COLS_MOV))
-        H.niveles = ["Cuenta", "Detalle", "Factura"]
+        H.niveles = ["Cuenta", "Detalle", "Factura", "Artículo"]
         tot = []
         for d in (deptos or cx.deptos(cl)):
             ks = sorted(k for k in cx.agg if k[0] == d and k[1] == cl and cx.vivo(k))

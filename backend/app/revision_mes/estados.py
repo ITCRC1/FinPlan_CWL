@@ -87,33 +87,50 @@ class Estados:
         cx, n = self.cx, len(columnas)
         vivo = lambda v: any(abs(x) >= .5 for x in v)   # noqa: E731
 
+        def bajar(d, c, w, sg, nivel):
+            """Lo que cuelga de una cuenta de un departamento: detalle, factura y artículo."""
+            if mayor is None or not (abs(w[mayor]) >= .5 or abs(w[mayor + 1]) >= .5):
+                return
+            abajo = self.mayor.abrir(d, c, sg)
+            dif = self.mayor.diferencia(d, c, w[mayor], w[mayor + 1], sg)
+            for baja, nom, p, q, txt in [*abajo, *([dif] if dif else [])]:
+                H.fila([nom, *[None] * mayor, p, q, *[None] * (len(H.cols) - len(COLS_MOV) - mayor - 3), *txt],
+                       t="n" if baja else "det", n=nivel + baja, h=3 + baja)
+
         def cuentas(det, sg, nivel):
             for (d, c), v in sorted(((k, v) for k, v in det.items() if k), key=lambda y: (y[0][1], y[0][0])):
                 w = [sg * x for x in v]
                 if not vivo(w):
                     continue
                 fila(H, f"{c} {cx.cnom(d, c)} · {dnom(d)}", w, sg < 0, n=nivel)
-                if mayor is None or not (abs(w[mayor]) >= .5 or abs(w[mayor + 1]) >= .5):
-                    continue
-                abajo = self.mayor.abrir(d, c, sg)
-                dif = self.mayor.diferencia(d, c, w[mayor], w[mayor + 1], sg)
-                for baja, nom, p, q, txt in [*abajo, *([dif] if dif else [])]:
-                    H.fila([nom, *[None] * mayor, p, q, *[None] * (len(H.cols) - len(COLS_MOV) - mayor - 3), *txt],
-                           t="n" if baja else "det", n=nivel + 1 + baja)
+                bajar(d, c, w, sg, nivel + 1)
 
         def por_cuenta(det, sg):
-            """La cuenta sumando todo el hotel, y adentro sus departamentos."""
+            """La cuenta sumando todo el hotel, adentro sus departamentos, y de ahí a la factura.
+
+            Con un solo departamento no hay qué sumar: va en el mismo renglón y la
+            cuenta abre directo al detalle (owner, 2026-12-17: «¿por qué no seguir
+            bajando hasta el último detalle?… para no ir a otra pantalla»).
+            """
             C = collections.defaultdict(dict)
             for k, v in det.items():
                 if k:
                     C[k[1]][k[0]] = v
             for c, ds in sorted(C.items()):
                 w = [sg * sum(v[j] for v in ds.values()) for j in range(n)]
-                if vivo(w) or any(vivo(v) for v in ds.values()):
-                    fila(H, f"{c} {cx.cnom(max(ds, key=lambda d: (bool(cx.nom.get((d, c))), sum(map(abs, ds[d])))), c)}", w, sg < 0, n=2)
-                    for d, v in sorted(ds.items()):
-                        if vivo(v):
-                            fila(H, dnom(d), [sg * x for x in v], sg < 0, n=3)
+                vivos = [d for d in sorted(ds) if vivo(ds[d])]
+                if not vivo(w) and not vivos:
+                    continue
+                nom = cx.cnom(max(ds, key=lambda d: (bool(cx.nom.get((d, c))), sum(map(abs, ds[d])))), c)
+                if len(vivos) == 1:
+                    fila(H, f"{c} {nom} · {dnom(vivos[0])}", w, sg < 0, n=2)
+                    bajar(vivos[0], c, [sg * x for x in ds[vivos[0]]], sg, 3)
+                    continue
+                fila(H, f"{c} {nom}", w, sg < 0, n=2)
+                for d in vivos:
+                    v = [sg * x for x in ds[d]]
+                    fila(H, dnom(d), v, sg < 0, n=3)
+                    bajar(d, c, v, sg, 4)
 
         T = self._tabla(columnas, lambda x: x.get("categoria") or "")
         H.sec("RESUMEN POR NATURALEZA")
@@ -189,11 +206,11 @@ class Estados:
         a = cx.i.anio
         H = Hoja("pl-mes", "P&L del mes", "Estados financieros",
                  f"Sólo {cx.nom_mes.lower()}: Pre-Cierre contra Forecast, Budget, el mes pasado y los dos años anteriores. USD. "
-                 f"Cada línea baja a la cuenta, al detalle o transaction code, y a la factura. Verde = a favor, rojo = en contra.",
+                 f"Cada línea baja a la cuenta, al detalle o transaction code, a la factura y a cada artículo. Verde = a favor, rojo = en contra.",
                  [("Línea / cuenta", "t", 50), (f"{cx.tA} {a - 2}", "usd"), (f"{cx.tA} {a - 1}", "usd"),
                   (f"{cx.ver_mes('P')} {cx.tP}", "usd", 14), (f"{cx.ver_mes('A')} {cx.tA}", "usd", 14),
                   ("Forecast", "usd"), ("Budget", "usd"), *self._VAR, *COLS_MOV])
-        H.niveles = ["Línea", "Cuenta GL", "Detalle o transaction code", "Factura y asiento"]
+        H.niveles = ["Línea", "Cuenta GL", "Detalle o transaction code", "Factura y asiento", "Artículo"]
         if not self.hay:
             H.vacia = self._FALTA
             return H

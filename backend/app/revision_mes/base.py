@@ -243,8 +243,13 @@ class Hoja:
         #: Cómo se llama cada nivel que se abre: `["Línea", "Cuenta GL", …]`.
         self.niveles: list[str] = []
 
-    def fila(self, v, t="n", n=0, f=None, k=None) -> dict:
-        """`f`: formatos que cambian en esta fila, `{columna: formato}` o uno para todas."""
+    def fila(self, v, t="n", n=0, f=None, k=None, h=None) -> dict:
+        """`f`: formatos que cambian en esta fila, `{columna: formato}` o uno para todas.
+
+        `h`: con qué botón de nivel aparece, cuando no es el de su sangría: si una
+        cuenta tiene el departamento en el medio y otra no, la factura de las dos
+        sale con el mismo botón.
+        """
         w = len(self.cols)
         v = list(v)[:w] + [None] * (w - len(v))
         r = dict(t=t, n=n, v=[round(x, 6) if isinstance(x, float) else x for x in v])
@@ -254,6 +259,8 @@ class Hoja:
             r["f"] = f
         if k:
             r["k"] = k
+        if h is not None and h != n:
+            r["h"] = h
         self.filas.append(r)
         return r
 

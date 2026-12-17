@@ -45,7 +45,7 @@ class Reportes:
                  [("Departamento / cuenta", "t", 46), (f"{cx.ver_mes('P')} {cx.tP}", "usd", 14), (f"{cx.ver_mes('A')} {cx.tA}", "usd", 14),
                   ("Forecast", "usd"), ("Budget", "usd"), *var, (f"{cx.tA} − {cx.tP}", "var"), ("Estado", "est", 17), *COLS_MOV,
                   (f"YTD {cx.i.anio}", "usd", 14), ("Forecast YTD", "usd"), ("Budget YTD", "usd"), *var])
-        H.niveles = ["Departamento", "Cuenta GL", detalle, "Factura y asiento"]
+        H.niveles = ["Departamento", "Cuenta GL", detalle, "Factura y asiento", "Artículo"]
         hay = {x: bool(cx.fuente.get(x)) for x in "FB"}
         Y = collections.defaultdict(lambda: [0.0] * 3)
         if E.hay:
@@ -106,7 +106,7 @@ class Reportes:
                   ("Comisiones", "usd"), ("Cargas y provisiones", "usd"), ("Cafetería", "usd"), ("Otros", "usd"),
                   (f"Total {cx.tA}", "usd"), (f"Total {cx.tP}", "usd"), (f"{cx.tA} − {cx.tP}", "var"), ("Forecast", "usd"), ("Budget", "usd"),
                   ("Var vs Budget", "var"), ("%", "varp", 9), ("Var vs Forecast", "var"), ("%", "varp", 9), ("Plazas Budget", "n1", 10), *COLS_MOV])
-        H.niveles = ["Departamento", "Puesto", "Cuenta GL", "Asiento"]
+        H.niveles = ["Departamento", "Puesto", "Cuenta GL", "Asiento", "Línea del asiento"]
         B = {"6000": 0, "6001": 1, "6010": 2, "6020": 3, "6021": 3, "6022": 3, "6023": 3, "6025": 4}
         G = collections.defaultdict(lambda: [0.0] * 7)
         lineas = collections.defaultdict(lambda: collections.defaultdict(list))
@@ -155,8 +155,8 @@ class Reportes:
                 for c, ls in sorted(lineas[k].items()):
                     q, p = (sum(l.usd for l in ls if l.m == m) for m in (cx.am, cx.ant))
                     H.fila([f"{c} {cx.cnom('', c)}", None, None, *[None] * 6, q, p, q - p], t="det", n=3)
-                    for nom, p, q, txt in self.mayor.movimientos(ls):
-                        H.fila([nom, None, None, *[None] * 6, q, p, *[None] * 8, *txt], n=4)
+                    for baja, nom, p, q, txt in self.mayor.movimientos(ls):
+                        H.fila([nom, None, None, *[None] * 6, q, p, *[None] * 8, *txt], n=4 + baja)
         fila(["TOTAL", None, None], S, SF, SB, hay["F"], hay["B"], SP, t="tot")
         faltan = [cx.i.version.get(x) or t for x, t in (("F", "Forecast"), ("B", "Budget")) if hay[x] and not con_costo[x]]
         if faltan:

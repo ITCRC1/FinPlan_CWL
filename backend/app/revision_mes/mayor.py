@@ -13,7 +13,9 @@ El segundo nivel depende de la clase:
 * **planilla** → el puesto;
 * **costo, opex y propiedad** → el detalle de la cuenta (`7065-0120-801`).
 
-Abajo de cada uno, los movimientos: proveedor, fecha, asiento y factura.
+Abajo de cada uno, los movimientos: proveedor, fecha, asiento y factura. Y adentro
+de una factura con varias líneas, cada artículo (owner, 2026-12-17: «ver el detalle
+de los movimientos, para no ir a otra pantalla»).
 """
 from __future__ import annotations
 
@@ -72,7 +74,7 @@ class Mayor:
     def abrir(self, d, c, sg=1) -> list[tuple]:
         """Las filas que cuelgan de una cuenta: `(baja, rótulo, mes pasado, mes, textos)`.
 
-        `baja` es 0 en el detalle y 1 en el movimiento. `sg` = -1 para el ingreso,
+        `baja` es 0 en el detalle, 1 en el movimiento y 2 en el artículo. `sg` = -1 para el ingreso,
         que en el mayor es crédito.
         """
         cx, cl, fuera = self.cx, c[:1], []
@@ -82,23 +84,29 @@ class Mayor:
         for k, X in sorted(grupos.items(), key=orden):
             nom, que = self._nombre(k, X, cl)
             fuera.append((0, nom, s(X, cx.ant), s(X, cx.am), [que]))
-            fuera += [(1, *f) for f in self.movimientos(X, sg)]
+            fuera += [(1 + b, *f) for b, *f in self.movimientos(X, sg)]
         return fuera
 
     def movimientos(self, X, sg=1) -> list[tuple]:
-        """Una fila por proveedor, asiento y factura; las líneas de una misma factura se juntan."""
+        """`(baja, rótulo, mes pasado, mes, textos)`: una fila por proveedor, asiento y
+        factura, y si trae varias líneas, cada una debajo (`baja` = 1)."""
         cx, G, peso = self.cx, {}, collections.Counter()
         for l in X:
-            z = G.setdefault((l.prov, l.as_, l.nd, l.f, l.m), [0.0, 0, collections.Counter(), l.desc])
+            z = G.setdefault((l.prov, l.as_, l.nd, l.f, l.m), [0.0, [], collections.Counter(), l.desc])
             z[0] += sg * l.usd
-            z[1] += 1
+            z[1].append(l)
             z[2][l.ref] += abs(l.usd) + 1e-6
             peso[l.prov] += abs(l.usd)
         fuera = []
         for (pv, as_, nd, f, m), z in sorted(G.items(), key=lambda x: (-peso[x[0][0]], x[0][0], x[0][4], x[0][3][3:5] + x[0][3][:2])):
             if abs(z[0]) >= .005:
-                ref = z[2].most_common(1)[0][0] + ("" if z[1] == 1 else f" (+{z[1] - 1} {'línea' if z[1] == 2 else 'líneas'})")
-                fuera.append((pv or "Sin descripción", z[0] if m == cx.ant else None, z[0] if m == cx.am else None, [ref, f, as_, nd, z[3]]))
+                en = lambda v: (v if m == cx.ant else None, v if m == cx.am else None)   # noqa: E731
+                ls = z[1]
+                ref = ls[0].ref if len(ls) == 1 else f"{len(ls)} líneas: {z[2].most_common(1)[0][0] or ls[0].desc}…"
+                fuera.append((0, pv or "Sin descripción", *en(z[0]), [ref, f, as_, nd, z[3]]))
+                if len(ls) > 1:
+                    fuera += [(1, l.ref or l.desc or "Sin descripción", *en(sg * l.usd), [None, f, as_, nd, l.desc])
+                              for l in sorted(ls, key=lambda l: -abs(l.usd)) if abs(l.usd) >= .005]
         return fuera
 
     def diferencia(self, d, c, p, q, sg=1) -> tuple | None:

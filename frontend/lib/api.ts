@@ -7146,6 +7146,8 @@ export interface RevisionFila {
   t: "sec" | "tot" | "sub" | "dep" | "det" | "n" | "nota" | "aire";
   /** Nivel: una fila con otra de nivel mayor debajo se puede abrir. */
   n: number;
+  /** Con qué botón de nivel aparece, cuando no es el de su sangría. */
+  h?: number;
   v: RevisionCelda[];
   /** Formato de una celda cuando no es el de su columna. */
   f?: Record<string, RevisionFormato>;
