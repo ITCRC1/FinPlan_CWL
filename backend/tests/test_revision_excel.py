@@ -63,6 +63,19 @@ def test_los_movimientos_suman_lo_que_dice_el_pl(libro):
     assert suma == {"4": 1000, "6": 300, "7": 5200, "R": -70}      # el reparto no es ingreso
 
 
+def test_por_puesto_abre_en_los_puestos_y_de_ahi_a_la_cuenta_y_al_detalle(libro):
+    """Owner, 2026-12-17: «debería ser puesto, más abajo detalle por GL y más abajo detalle»."""
+    _, wb = libro
+    ws = wb["Payroll por puesto"]
+    filas = [(ws.cell(row=i, column=1), ws.row_dimensions[i]) for i in range(5, ws.max_row + 1)]
+    rooms, puesto, cuenta, detalle = filas[:4]
+    assert [d.outlineLevel or 0 for _, d in filas[:4]] == [0, 1, 2, 3]
+    assert [bool(d.hidden) for _, d in filas[:4]] == [False, False, True, True]
+    assert puesto[0].font.b and not cuenta[0].font.b
+    assert cuenta[0].value.startswith("6000") and ws.cell(row=7, column=4).value == 300
+    assert detalle[0].value == "ORDINARIO · 05/11/26"
+
+
 def test_cada_mas_abre_un_solo_nivel(libro):
     """Un renglón con hijos escondidos va marcado como cerrado; si no, al abrirlo Excel despliega hasta el fondo."""
     _, wb = libro

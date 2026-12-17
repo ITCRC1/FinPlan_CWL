@@ -70,6 +70,16 @@ def _poner(ws, fila: int, col: int, v):
 
 
 _COMO_ABRIR = "Se abre con el + de la izquierda; los números 1, 2, 3… de arriba abren todo un nivel."
+
+
+def _como_abrir(h: dict) -> str:
+    """Qué abre cada número de la esquina, con su nombre, cuando la hoja tiene un nivel por número."""
+    ns = h.get("niveles") or []
+    if not ns or max(f["n"] for f in h["filas"]) > len(ns):
+        return _COMO_ABRIR
+    return "Se abre con el + de la izquierda, o con los números de arriba: " + " · ".join(f"{i} {x}" for i, x in enumerate(ns, 1)) + "."
+
+
 _MOV = ("Artículo o concepto", "Descripción del asiento")
 
 
@@ -146,7 +156,7 @@ def _dibujar(ws, h: dict, r: dict, lugares: dict) -> None:
     periodo = f"{r['nombre_mes']} {r['anio']}"
     _poner(ws, 1, 1, h["titulo"] if periodo.lower() in h["titulo"].lower() else f"{h['titulo']} · {periodo}")
     ws["A1"].font = _fuente(name=_FUENTE, size=14, bold=True, color="1F3A4D")
-    _poner(ws, 2, 1, " ".join(x for x in (h.get("sub"), _COMO_ABRIR if plegable else "") if x))
+    _poner(ws, 2, 1, " ".join(x for x in (h.get("sub"), _como_abrir(h) if plegable else "") if x))
     ws["A2"].font = _fuente(name=_FUENTE, size=10, color="5B6670")
     ws["A3"] = "← Inicio"
     _enlace(ws["A3"], "Inicio", ayuda="Volver a la portada")
@@ -165,7 +175,8 @@ def _dibujar(ws, h: dict, r: dict, lugares: dict) -> None:
     for f in h["filas"]:
         i += 1
         n, t = f["n"], "n" if con_depto and f["t"] == "sub" else f["t"]
-        negrita = t in ("sec", "tot", "sub", "dep")
+        # En «por puesto» el puesto es lo que se busca: va en negrita para no perderse entre sus cuentas.
+        negrita = t in ("sec", "tot", "sub", "dep") or (h["clave"] == "puesto" and f["t"] == "sub")
         for j, c in enumerate(cols, 1):
             v = f["v"][j - 1] if j - 1 < len(f["v"]) else None
             pinta = _VERSION[c["v"]] if c.get("v") and t not in ("sec", "nota", "aire") else None

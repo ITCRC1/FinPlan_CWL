@@ -100,13 +100,19 @@ class Reportes:
         return fuera
 
     def por_puesto(self):
+        """Departamento → puesto → cuenta GL → detalle.
+
+        Owner, 2026-12-17: «este tab habla de posiciones… debería ser puesto, más abajo
+        detalle por GL y más abajo detalle». El puesto va resaltado para que siga
+        mandando cuando se abre, y la cuenta pone su monto en la columna que le toca.
+        """
         cx = self.cx
-        H = Hoja("puesto", "Payroll por puesto", GRUPO, "Todas las cuentas 6 de cada puesto, según el mayor. USD.",
+        H = Hoja("puesto", "Payroll por puesto", GRUPO, "Qué costó cada puesto, según el mayor. USD. Adentro de cada puesto, sus cuentas GL; adentro de cada cuenta, el detalle.",
                  [("Puesto", "t", 42), ("Subdepartamento", "t", 20), ("Código", "t", 9), ("Salario bruto", "usd"), ("Horas extra", "usd"),
                   ("Comisiones", "usd"), ("Cargas y provisiones", "usd"), ("Cafetería", "usd"), ("Otros", "usd"),
                   (f"Total {cx.tA}", "usd"), (f"Total {cx.tP}", "usd"), (f"{cx.tA} − {cx.tP}", "var"), ("Forecast", "usd"), ("Budget", "usd"),
                   ("Var vs Budget", "var"), ("%", "varp", 9), ("Var vs Forecast", "var"), ("%", "varp", 9), ("Plazas Budget", "n1", 10), *COLS_MOV])
-        H.niveles = ["Departamento", "Puesto", "Cuenta GL", "Asiento", "Línea del asiento"]
+        H.niveles = ["Departamento", "Puesto", "Cuenta GL", "Detalle", "Línea del asiento"]
         B = {"6000": 0, "6001": 1, "6010": 2, "6020": 3, "6021": 3, "6022": 3, "6023": 3, "6025": 4}
         G = collections.defaultdict(lambda: [0.0] * 7)
         lineas = collections.defaultdict(lambda: collections.defaultdict(list))
@@ -151,12 +157,13 @@ class Reportes:
             fila([dnom(d), None, None], s, f, b, hay["F"], hay["B"], pl, t="dep", n=1)
             for k, v in X:
                 z = de[k] if k in de else dict(F=0.0, B=0.0, plazas=0.0)
-                fila([nombre.get(k) or cx.pos(k[2]), SUBDEPTO.get(k[1], k[1]), k[2]], v, z["F"], z["B"], con_costo["F"], con_costo["B"], z["plazas"], n=2)
+                fila([nombre.get(k) or cx.pos(k[2]), SUBDEPTO.get(k[1], k[1]), k[2]], v, z["F"], z["B"], con_costo["F"], con_costo["B"], z["plazas"], t="sub", n=2)
                 for c, ls in sorted(lineas[k].items()):
                     q, p = (sum(l.usd for l in ls if l.m == m) for m in (cx.am, cx.ant))
-                    H.fila([f"{c} {cx.cnom('', c)}", None, None, *[None] * 6, q, p, q - p], t="det", n=3)
+                    H.fila([f"{c} {cx.cnom('', c)}", None, None, *[q if j == B.get(c, 5) else None for j in range(6)], q, p, q - p], t="det", n=3)
                     for baja, nom, p, q, txt in self.mayor.movimientos(ls):
-                        H.fila([nom, None, None, *[None] * 6, q, p, *[None] * 8, *txt], n=4 + baja)
+                        # «ORDINARIO» se repite por quincena: con la fecha se sabe cuál es cuál.
+                        H.fila([nom if baja or not txt[1] else f"{nom} · {txt[1]}", None, None, *[None] * 6, q, p, *[None] * 8, *txt], n=4 + baja)
         fila(["TOTAL", None, None], S, SF, SB, hay["F"], hay["B"], SP, t="tot")
         faltan = [cx.i.version.get(x) or t for x, t in (("F", "Forecast"), ("B", "Budget")) if hay[x] and not con_costo[x]]
         if faltan:
