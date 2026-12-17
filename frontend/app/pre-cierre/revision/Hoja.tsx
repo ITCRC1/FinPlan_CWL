@@ -42,6 +42,15 @@ const esNumero = (f: RevisionFormato) => f !== "t" && f !== "est";
 const FUERTE = new Set(["sec", "tot", "sub", "dep"]);
 const sinTilde = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
+/**
+ * Las tres columnas que se comparan van siempre pintadas (owner, 2026-12-17): el mes
+ * que se revisa, el Forecast y el Budget. Ni verde ni rojo: ésos dicen a favor o en contra.
+ * Los mismos tres colores están en el Excel (`revision_del_mes_xlsx.py`, `_VERSION`).
+ */
+const VERSION = { A: "#2453C4", F: "#9C6412", B: "#6B4FA0" } as const;
+const tinte = (v: keyof typeof VERSION, fuerte: boolean) =>
+  `color-mix(in srgb, ${VERSION[v]} ${fuerte ? 24 : 11}%, transparent)`;
+
 const boton: React.CSSProperties = {
   padding: "5px 10px", fontSize: 12, borderRadius: 5, cursor: "pointer",
   border: "1px solid var(--border-medium)", background: "var(--bg-surface)", color: "var(--text-primary)",
@@ -147,6 +156,7 @@ export function Hoja({ hoja }: { hoja: RevisionHoja }) {
         borderBottom: "1px solid var(--border-subtle)",
         minWidth: c.f === "t" && c.w >= 40 ? Math.min(c.w * 6, 420) : undefined,
         paddingLeft: j === 0 ? 8 + Math.min(f.n, 6) * 14 : 8,
+        background: c.v ? tinte(c.v, f.t === "sec" || f.t === "tot") : undefined,
         ...(j === 0 ? { position: "sticky", left: 0, background: "inherit", zIndex: 1 } : {}),
       }}>
         {j === 0 && abrible(i) && (
@@ -200,8 +210,8 @@ export function Hoja({ hoja }: { hoja: RevisionHoja }) {
               <tr>{cols.map((c, j) => (
                 <th key={j} style={{
                   position: "sticky", top: 0, zIndex: j === 0 ? 3 : 2, left: j === 0 ? 0 : undefined,
-                  background: "var(--bg-elevated)", padding: "7px 8px", fontSize: 11, fontWeight: 600,
-                  textAlign: esNumero(c.f) ? "right" : "left", color: "var(--text-secondary)",
+                  background: c.v ? VERSION[c.v] : "var(--bg-elevated)", padding: "7px 8px", fontSize: 11, fontWeight: 600,
+                  textAlign: esNumero(c.f) ? "right" : "left", color: c.v ? "#fff" : "var(--text-secondary)",
                   borderBottom: "1px solid var(--border-medium)", maxWidth: esNumero(c.f) ? 110 : undefined,
                 }}>{c.t}</th>
               ))}</tr>

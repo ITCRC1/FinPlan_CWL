@@ -13,7 +13,7 @@ import collections
 import re
 from dataclasses import dataclass
 
-from app.revision_mes.base import BASE_CCSS, Contexto, Hoja, Insumos, div, dnom, eq, m0, norm
+from app.revision_mes.base import BASE_CCSS, Contexto, Hoja, Insumos, div, dnom, eq, m0, marcar_versiones, norm
 from app.revision_mes.estados import Estados
 from app.revision_mes.gastos import Gastos
 from app.revision_mes.reportes import Reportes
@@ -462,4 +462,4 @@ def armar(ins: Insumos) -> dict:
         hallazgos=dict(total=len(HH), alta=sum(x.pr == "ALTA" for x in HH), media=sum(x.pr == "MEDIA" for x in HH)),
         controles=dict(total=len(C), ver=sum(x["est"] != "OK" for x in C)),
         umbral=dict(usd=ins.umbral_usd, pct=ins.umbral_pct), version=ins.version, avisos=ins.avisos,
-        hojas=[h.json() for h in hojas])
+        hojas=[marcar_versiones(h.json(), cx.tA, ins.anio) for h in hojas])

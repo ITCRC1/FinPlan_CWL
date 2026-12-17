@@ -7154,7 +7154,8 @@ export interface RevisionHoja {
   clave: string; titulo: string; grupo: string; sub: string; vacia: string;
   /** Cómo se llama cada nivel que se abre: línea, cuenta, detalle, factura. */
   niveles?: string[];
-  cols: { t: string; f: RevisionFormato; w: number }[];
+  /** v = de qué versión es la columna: A el mes que se revisa, F Forecast, B Budget. */
+  cols: { t: string; f: RevisionFormato; w: number; v?: "A" | "F" | "B" }[];
   filas: RevisionFila[];
 }
 export interface RevisionMes {

@@ -275,6 +275,23 @@ class Hoja:
                     cols=self.cols, filas=self.filas, vacia=self.vacia, niveles=self.niveles)
 
 
+def marcar_versiones(hoja: dict, mes: str, anio: int) -> dict:
+    """Dice qué columnas son el mes que se revisa («A»), el Forecast y el Budget.
+
+    Owner, 2026-12-17: «en esta sección siempre coloreá noviembre Pre-Cierre, Forecast
+    y Budget». Se decide acá, una vez, para que la pantalla y el Excel pinten lo mismo
+    y una hoja nueva salga pintada sin que nadie se acuerde. Las variaciones no llevan
+    fondo: su color ya dice si es a favor o en contra.
+    """
+    del_mes = {mes, f"Pre-Cierre {mes}", f"Actual {mes}", f"Total {mes}", f"{mes} PC", f"YTD {anio}",
+               f"{mes} USD", f"{mes} por noche", f"{mes} por pax"}
+    for c in hoja["cols"]:
+        v = "A" if c["t"] in del_mes else "F" if c["t"].startswith("Forecast") else "B" if c["t"].startswith("Budget") else None
+        if v:
+            c["v"] = v
+    return hoja
+
+
 # ── El contexto: todo lo que varias hojas necesitan, calculado una vez ───────
 
 class Contexto:

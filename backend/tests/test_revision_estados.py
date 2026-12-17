@@ -155,3 +155,25 @@ async def test_el_acumulado_sale_de_los_meses_cerrados_y_avisa_los_que_faltan(ba
     assert sum(sum(x["meses"]) for x in i.pl["C"]) == pytest.approx(140)
     assert i.meses_sin_cierre == list(range(1, 10))
     assert any("acumulado" in a for a in i.avisos)
+
+
+def test_el_mes_el_forecast_y_el_budget_van_siempre_marcados():
+    """Owner, 2026-12-17: «siempre coloreá noviembre Pre-Cierre, Forecast y Budget»."""
+    import io
+
+    from openpyxl import load_workbook
+
+    from app.export.revision_del_mes_xlsx import _VERSION, construir
+    r = correr()
+    for h in r["hojas"]:
+        t = [c["t"] for c in h["cols"]]
+        if any(x in t for x in ("Var vs Budget", "Var vs Forecast")):
+            assert {c.get("v") for c in h["cols"]} >= {"F", "B"}, h["clave"]
+        assert not any(c.get("v") for c in h["cols"] if c["t"].startswith(("Var", "%")) or "−" in c["t"]), h["clave"]
+    mes = hoja(r, "pl-mes")
+    assert [c["v"] for c in mes["cols"] if c.get("v")] == ["A", "F", "B"]
+    ws = load_workbook(io.BytesIO(construir(r)))["P&L del mes"]
+    for j, c in enumerate(mes["cols"], 1):
+        if c.get("v"):
+            assert ws.cell(4, j).fill.fgColor.rgb[-6:] == _VERSION[c["v"]][0]
+            assert ws.cell(6, j).fill.fgColor.rgb[-6:] in _VERSION[c["v"]][1:]

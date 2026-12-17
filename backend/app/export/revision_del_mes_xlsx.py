@@ -29,6 +29,9 @@ _FORMATO = {
     "var": '#,##0;(#,##0);"-"', "varp": '0.0%;-0.0%;"-"',
     "fav": '#,##0;(#,##0);"-"', "favp": '0.0%;-0.0%;"-"',
 }
+#: El mes que se revisa, el Forecast y el Budget: encabezado, fila normal, fila de total.
+#: Los mismos colores que la pantalla (`Hoja.tsx`, `VERSION`).
+_VERSION = {"A": ("2453C4", "E7ECF9", "CAD5F2"), "F": ("9C6412", "F5EEE5", "E7D9C6"), "B": ("6B4FA0", "EFECF5", "DBD4E8")}
 #: El color de un estado se decide por cómo EMPIEZA: «SE PASÓ» y «SE PASÓ DE
 #: UNO» son la misma familia.
 _ESTADO = (
@@ -86,7 +89,7 @@ def _dibujar(ws, h: dict, r: dict) -> None:
     for j, c in enumerate(cols, 1):
         x = ws.cell(row=4, column=j, value=c["t"])
         x.font = _fuente(name=_FUENTE, size=9, bold=True, color="FFFFFF")
-        x.fill = _fondo("1F3A4D")
+        x.fill = _fondo(_VERSION[c["v"]][0] if c.get("v") else "1F3A4D")
         x.alignment = _alinear(horizontal="left" if c["f"] in ("t", "est") else "right",
                                 vertical="center", wrap_text=True)
         ws.column_dimensions[get_column_letter(j)].width = max(6, min(c.get("w") or 12, 70))
@@ -97,7 +100,8 @@ def _dibujar(ws, h: dict, r: dict) -> None:
         t, n, negrita = f["t"], f["n"], f["t"] in ("sec", "tot", "sub", "dep")
         for j, c in enumerate(cols, 1):
             v = f["v"][j - 1] if j - 1 < len(f["v"]) else None
-            if v is None and t not in _TINTA:
+            pinta = _VERSION[c["v"]] if c.get("v") and t not in ("sec", "nota", "aire") else None
+            if v is None and t not in _TINTA and not pinta:
                 continue
             x = _poner(ws, i, j, v)
             fmt = (f.get("f") or {}).get(str(j - 1), (f.get("f") or {}).get(j - 1, c["f"]))
@@ -110,7 +114,9 @@ def _dibujar(ws, h: dict, r: dict) -> None:
                 elif fmt in ("fav", "favp") and t != "sec":
                     color = "14532D" if v > 0 else "B42318" if v < 0 else color
             x.font = _fuente(name=_FUENTE, size=9, bold=negrita, italic=t == "nota", color=color)
-            if t in _TINTA:
+            if pinta:
+                x.fill = _fondo(pinta[2 if t in _TINTA else 1])
+            elif t in _TINTA:
                 x.fill = _fondo(_TINTA[t])
             if t == "tot":
                 x.border = borde
