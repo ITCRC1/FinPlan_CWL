@@ -137,7 +137,7 @@ def _fondo(color: str) -> PatternFill:
 
 #: Hasta qué nivel se ve cada hoja al abrirla (las demás, la línea). En los reportes
 #: conviene ver ya la cuenta: es lo que se revisa, y a donde llevan los hallazgos.
-_ABIERTA = {"planilla": 2, "opex": 2, "costo": 2, "puesto": 2, "propiedad": 1}
+_ABIERTA = {"planilla": 2, "opex": 2, "costo": 2, "puesto": 3, "propiedad": 1}
 #: De dónde sale el renglón de cada cuenta, para enlazar los hallazgos: `clase → hoja`.
 _HOJA_CUENTA = {"5": "costo", "6": "planilla", "7": "opex", "8": "propiedad"}
 

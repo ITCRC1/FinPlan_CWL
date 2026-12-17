@@ -17,6 +17,7 @@ from app.revision_mes.base import BASE_CCSS, Contexto, Hoja, Insumos, div, dnom,
 from app.revision_mes.desvios import marcar
 from app.revision_mes.estados import Estados
 from app.revision_mes.gastos import Gastos
+from app.revision_mes.profit import Profit
 from app.revision_mes.repartos import Repartos
 from app.revision_mes.reportes import Reportes
 from app.revision_mes.ingresos import DEP, TARIFA_SUSTAINABILITY, Ingresos
@@ -300,7 +301,7 @@ def h_hallazgos(cx, HH) -> Hoja:
     return H
 
 
-def controles(cx, I, G, E, R=None) -> list[dict]:
+def controles(cx, I, G, E, *mas) -> list[dict]:
     """Lo que tiene que calzar para que el resto del reporte valga."""
     C = []
 
@@ -331,7 +332,7 @@ def controles(cx, I, G, E, R=None) -> list[dict]:
     if getattr(G, "res", None):
         for x, t in (("A", cx.tA), ("P", cx.tP)):
             c(f"Cuentas sin línea en el P&L, {t}", G.sin_linea[x], 0.0)
-    for que, a, b, nota in [*E.controles(), *(R.controles() if R else [])]:
+    for que, a, b, nota in [*E.controles(), *(x for z in mas for x in z.controles())]:
         c(que, a, b, nota=nota)
     return C
 
@@ -450,7 +451,9 @@ def armar(ins: Insumos) -> dict:
     est = E.hojas()
     R = Repartos(cx, E, G.mayor)
     rep = R.hojas()
-    C = controles(cx, I, G, E, R)
+    Pf = Profit(cx, G.mayor)
+    est.insert(1, Pf.hoja())         # al lado del P&L del mes
+    C = controles(cx, I, G, E, R, Pf)
     hojas = [h_resumen(cx, I, G, HH, C), h_hallazgos(cx, HH), *dep, *est, *Reportes(cx, E, G.mayor).hojas(), *rep, *I.hojas(), *G.hojas(), h_controles(cx, C)]
     tres = lambda g: (g("A"), *(g(x) if cx.fuente.get(x) else None for x in "BF"))
     tarjeta = lambda t, g, f="usd", gasto=False: dict(zip(("t", "a", "b", "fc", "f", "gasto"), (t, *tres(g), f, gasto)))

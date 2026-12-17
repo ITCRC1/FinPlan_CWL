@@ -122,8 +122,9 @@ def test_lo_que_no_esta_en_el_mayor_se_dice():
 def test_budget_sin_costo_por_puesto_muestra_plazas_y_no_un_cero():
     plaza = dict(dept="0111", depto="0110", codigo="501", puesto="Agente", fte=[1.0] * 12, costo=[0.0] * 12)
     h = hoja(correr(B=cuentas(900, 250, 250), plazas={"B": [plaza, plaza]}), "puesto")
-    depto, puesto = fila(h, "Rooms"), next(f for f in h["filas"] if f["n"] == 2)
+    depto, sub, puesto = fila(h, "Rooms (0110)"), fila(h, "Front Desk"), next(f for f in h["filas"] if f["n"] == 3)
     assert depto("Budget") == pytest.approx(250) and depto("Plazas Budget") == 2
+    assert sub("Budget") is None and sub("Plazas Budget") == 2
     col = [x["t"] for x in h["cols"]]
     assert puesto["v"][col.index("Budget")] is None and puesto["v"][col.index("Plazas Budget")] == 2
 
@@ -131,8 +132,9 @@ def test_budget_sin_costo_por_puesto_muestra_plazas_y_no_un_cero():
 def test_budget_con_costo_por_puesto_lo_compara():
     plaza = dict(dept="0111", depto="0110", codigo="501", puesto="Agente", fte=[1.0] * 12, costo=[125.0] * 12)
     h = hoja(correr(B=cuentas(900, 250, 250), plazas={"B": [plaza, plaza]}), "puesto")
-    puesto = next(f for f in h["filas"] if f["n"] == 2)
+    puesto = next(f for f in h["filas"] if f["n"] == 3)
     assert puesto["v"][[x["t"] for x in h["cols"]].index("Budget")] == pytest.approx(250)
+    assert fila(h, "Front Desk")("Budget") == pytest.approx(250)
 
 
 @pytest.mark.asyncio

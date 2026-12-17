@@ -68,11 +68,15 @@ def test_por_puesto_abre_en_los_puestos_y_de_ahi_a_la_cuenta_y_al_detalle(libro)
     _, wb = libro
     ws = wb["Payroll por puesto"]
     filas = [(ws.cell(row=i, column=1), ws.row_dimensions[i]) for i in range(5, ws.max_row + 1)]
-    rooms, puesto, cuenta, detalle = filas[:4]
-    assert [d.outlineLevel or 0 for _, d in filas[:4]] == [0, 1, 2, 3]
-    assert [bool(d.hidden) for _, d in filas[:4]] == [False, False, True, True]
+    _, sub, puesto, cuenta, detalle = filas[:5]
+    assert sub[0].value == "Front Desk"
+    assert [d.outlineLevel or 0 for _, d in filas[:5]] == [0, 1, 2, 3, 4]
+    assert [bool(d.hidden) for _, d in filas[:5]] == [False, False, False, True, True]
     assert puesto[0].font.b and not cuenta[0].font.b
-    assert cuenta[0].value.startswith("6000") and ws.cell(row=7, column=4).value == 300
+    assert cuenta[0].value.startswith("6000")
+    cols = [c.value for c in ws[4]]
+    assert ws.cell(row=8, column=cols.index("Salario bruto") + 1).value == ws.cell(row=8, column=cols.index("Total NOV") + 1).value == 300
+    assert cols[:4] == ["Puesto", "Código", "Subdepartamento", "Plazas Budget"] and ws.cell(row=7, column=2).value == "0111-501"
     assert detalle[0].value == "ORDINARIO · 05/11/26"
 
 
