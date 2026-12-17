@@ -45,10 +45,15 @@ const sinTilde = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLow
 
 /**
  * Las tres columnas que se comparan van siempre pintadas (owner, 2026-12-17): el mes
- * que se revisa, el Forecast y el Budget. Ni verde ni rojo: ésos dicen a favor o en contra.
+ * que se revisa, el Forecast y el Budget. Ni amarillo ni rojo: ésos dicen que se pasó y que es negativo.
  * Los mismos tres colores están en el Excel (`revision_del_mes_xlsx.py`, `_VERSION`).
  */
 const VERSION = { A: "#2453C4", F: "#9C6412", B: "#6B4FA0" } as const;
+/** La celda del mes que se pasó y la de lo que no llegó. Los decide `revision_mes/desvios.py`; `_MARCA` en el Excel. */
+const MARCA = {
+  x: { fondo: "color-mix(in srgb, #F5C400 42%, transparent)", dice: "Se pasó de Forecast y Budget (o el ingreso quedó por debajo de los dos)" },
+  f: { fondo: "color-mix(in srgb, #14B8A6 34%, transparent)", dice: "Se esperaba y casi no llegó: puede ser una factura pendiente" },
+} as const;
 const tinte = (v: keyof typeof VERSION, fuerte: boolean) =>
   `color-mix(in srgb, ${VERSION[v]} ${fuerte ? 24 : 11}%, transparent)`;
 
@@ -143,14 +148,13 @@ export function Hoja({ hoja }: { hoja: RevisionHoja }) {
     const numero = typeof v === "number";
     let color: string | undefined;
     if (f.t === "nota") color = "var(--text-secondary)";
-    else if (numero && (fmt === "var" || fmt === "varp") && Math.abs(v) >= (fmt === "var" ? 0.5 : 0.0005))
-      color = v > 0 ? "var(--negative)" : "var(--positive)";
-    else if (numero && (fmt === "fav" || fmt === "favp") && Math.abs(v) >= (fmt === "fav" ? 0.5 : 0.0005))
-      color = v > 0 ? "var(--positive)" : "var(--negative)";
     else if (numero && fmt === "cero") color = Math.abs(v) >= 0.5 ? "var(--negative)" : "var(--positive)";
+    // Todo número negativo va en rojo. Si se pasó o no, lo dice el fondo de la celda.
+    else if (numero && v < 0 && texto(v, fmt) !== "–") color = "var(--negative)";
+    const marca = f.m?.[String(j)];
     const est = fmt === "est" && typeof v === "string" && v !== "" && f.t !== "sec";
     return (
-      <td key={j} style={{
+      <td key={j} title={marca ? MARCA[marca].dice : undefined} style={{
         padding: "5px 8px", fontSize: 12, verticalAlign: "top", color,
         textAlign: numero || (f.t === "sec" && esNumero(c.f)) ? "right" : "left",
         whiteSpace: c.f === "t" && c.w >= 40 ? "normal" : "nowrap",
@@ -159,7 +163,7 @@ export function Hoja({ hoja }: { hoja: RevisionHoja }) {
         borderBottom: "1px solid var(--border-subtle)",
         minWidth: c.f === "t" && c.w >= 40 ? Math.min(c.w * 6, 420) : undefined,
         paddingLeft: j === 0 ? 8 + Math.min(f.n, 6) * 14 : 8,
-        background: c.v ? tinte(c.v, f.t === "sec" || f.t === "tot") : undefined,
+        background: marca ? MARCA[marca].fondo : c.v ? tinte(c.v, f.t === "sec" || f.t === "tot") : undefined,
         ...(j === 0 ? { position: "sticky", left: 0, background: "inherit", zIndex: 1 } : {}),
       }}>
         {j === 0 && abrible(i) && (

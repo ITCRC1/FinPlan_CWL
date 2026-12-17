@@ -7151,6 +7151,8 @@ export interface RevisionFila {
   v: RevisionCelda[];
   /** Formato de una celda cuando no es el de su columna. */
   f?: Record<string, RevisionFormato>;
+  /** Celda pintada: x se pasó del Forecast y del Budget, f falta algo que se esperaba. */
+  m?: Record<string, "x" | "f">;
 }
 export interface RevisionHoja {
   clave: string; titulo: string; grupo: string; sub: string; vacia: string;

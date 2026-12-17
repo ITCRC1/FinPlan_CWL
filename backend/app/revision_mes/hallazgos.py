@@ -14,6 +14,7 @@ import re
 from dataclasses import dataclass
 
 from app.revision_mes.base import BASE_CCSS, Contexto, Hoja, Insumos, div, dnom, eq, m0, marcar_versiones, norm
+from app.revision_mes.desvios import marcar
 from app.revision_mes.estados import Estados
 from app.revision_mes.gastos import Gastos
 from app.revision_mes.repartos import Repartos
@@ -455,6 +456,7 @@ def armar(ins: Insumos) -> dict:
     tarjeta = lambda t, g, f="usd", gasto=False: dict(zip(("t", "a", "b", "fc", "f", "gasto"), (t, *tres(g), f, gasto)))
     gas = lambda cl: lambda x: cx.suma(x, cl)
     col = {"A": cx.am, "B": "B", "F": "F"}
+    hay = {x: bool(cx.fuente.get(x)) for x in "FB"}
     return dict(
         anio=ins.anio, mes=ins.mes, nombre_mes=cx.nom_mes, hotel=ins.hotel,
         tarjetas=[tarjeta("Ingresos", lambda x: I.total[x]), tarjeta("Costo", gas("5"), gasto=True),
@@ -466,6 +468,6 @@ def armar(ins: Insumos) -> dict:
         repartos=R.resumen(),
         controles=dict(total=len(C), ver=sum(x["est"] != "OK" for x in C)),
         umbral=dict(usd=ins.umbral_usd, pct=ins.umbral_pct), version=ins.version, avisos=ins.avisos,
-        hojas=[marcar_versiones(h.json(), cx.tA, ins.anio) for h in hojas],
+        hojas=[marcar(marcar_versiones(h.json(), cx.tA, ins.anio), cx.tP, hay, ins.umbral_usd) for h in hojas],
         # Sólo para el Excel: la API no lo manda a la pantalla, que ya lo tiene adentro de cada cuenta.
         movimientos=G.mayor.planos())

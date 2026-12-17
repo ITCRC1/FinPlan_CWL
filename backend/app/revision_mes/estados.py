@@ -199,14 +199,14 @@ class Estados:
 
     _VAR = [("Var vs Budget", "fav"), ("%", "favp", 9), ("Var vs Forecast", "fav"), ("%", "favp", 9)]
     _FALTA = "El mes no tiene Pre-Cierre ni Actual: sin él no hay estado de resultados. Subí el Pre-Cierre."
-    _PIE = "Abrí un renglón para ver sus cuentas. Verde = a favor, rojo = en contra."
+    _PIE = "Abrí un renglón para ver sus cuentas. Celda amarilla = se pasó; rojo = negativo."
 
     def h_mes(self):
         cx, m = self.cx, self.m
         a = cx.i.anio
         H = Hoja("pl-mes", "P&L del mes", "Estados financieros",
                  f"Sólo {cx.nom_mes.lower()}: Pre-Cierre contra Forecast, Budget, el mes pasado y los dos años anteriores. USD. "
-                 f"Cada línea baja a la cuenta, al detalle o transaction code, a la factura y a cada artículo. Verde = a favor, rojo = en contra.",
+                 f"Cada línea baja a la cuenta, al detalle o transaction code, a la factura y a cada artículo. Celda amarilla = se pasó; rojo = negativo.",
                  [("Línea / cuenta", "t", 50), (f"{cx.tA} {a - 2}", "usd"), (f"{cx.tA} {a - 1}", "usd"),
                   (f"{cx.ver_mes('P')} {cx.tP}", "usd", 14), (f"{cx.ver_mes('A')} {cx.tA}", "usd", 14),
                   ("Forecast", "usd"), ("Budget", "usd"), *self._VAR, *COLS_MOV])

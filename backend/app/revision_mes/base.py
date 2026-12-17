@@ -230,8 +230,8 @@ class Hoja:
     """Una pestaña: encabezado, columnas y filas. La pantalla y el Excel la dibujan igual.
 
     Formatos: `t` texto · `usd` · `usd2` · `pct` · `pct2` · `n` entero · `n1` ·
-    `var` (gasto: de más = rojo) · `varp` (% de gasto) · `fav` y `favp` (ingreso o
-    utilidad: de más = verde) · `est` (estado, con color) ·
+    `var` (gasto: de más es malo) · `varp` (% de gasto) · `fav` y `favp` (ingreso o
+    utilidad: de más es bueno) · `est` (estado, con color) ·
     `cero` (tiene que dar cero: si no, rojo).
     Tipos de fila: `sec` sección · `tot` total · `sub` subtotal · `n` normal · `nota`.
     """
@@ -288,8 +288,8 @@ def marcar_versiones(hoja: dict, mes: str, anio: int) -> dict:
 
     Owner, 2026-12-17: «en esta sección siempre coloreá noviembre Pre-Cierre, Forecast
     y Budget». Se decide acá, una vez, para que la pantalla y el Excel pinten lo mismo
-    y una hoja nueva salga pintada sin que nadie se acuerde. Las variaciones no llevan
-    fondo: su color ya dice si es a favor o en contra.
+    y una hoja nueva salga pintada sin que nadie se acuerde. Qué celda del mes
+    se pasó lo decide `desvios.marcar`.
     """
     del_mes = {mes, f"Pre-Cierre {mes}", f"Actual {mes}", f"Total {mes}", f"{mes} PC", f"YTD {anio}",
                f"{mes} USD", f"{mes} por noche", f"{mes} por pax"}

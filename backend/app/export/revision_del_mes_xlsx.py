@@ -47,6 +47,11 @@ _FORMATO = {
 #: El mes que se revisa, el Forecast y el Budget: encabezado, fila normal, fila de total.
 #: Los mismos colores que la pantalla (`Hoja.tsx`, `VERSION`).
 _VERSION = {"A": ("2453C4", "E7ECF9", "CAD5F2"), "F": ("9C6412", "F5EEE5", "E7D9C6"), "B": ("6B4FA0", "EFECF5", "DBD4E8")}
+#: La celda del mes que se pasó, y la de lo que se esperaba y no llegó (`revision_mes/desvios.py`).
+#: Claros, para que el número se lea encima, y distintos de los tres de arriba.
+_MARCA = {"x": "FFE58A", "f": "A9E3DC"}
+#: Todo número negativo va en rojo, en todas las hojas (owner, 2026-12-17).
+_NEGATIVO = "C00000"
 #: El color de un estado se decide por cómo EMPIEZA: «SE PASÓ» y «SE PASÓ DE
 #: UNO» son la misma familia.
 _ESTADO = (
@@ -180,7 +185,9 @@ def _dibujar(ws, h: dict, r: dict, lugares: dict) -> None:
         for j, c in enumerate(cols, 1):
             v = f["v"][j - 1] if j - 1 < len(f["v"]) else None
             pinta = _VERSION[c["v"]] if c.get("v") and t not in ("sec", "nota", "aire") else None
-            if v is None and t not in _TINTA and not pinta:
+            m = f.get("m") or {}
+            marca = m.get(j - 1) or m.get(str(j - 1))
+            if v is None and t not in _TINTA and not pinta and not marca:
                 continue
             x = _poner(ws, i, j, _codigo(v) if c["f"] == "t" and j > 1 else v)
             v, fmt = x.value, (f.get("f") or {}).get(str(j - 1), (f.get("f") or {}).get(j - 1, c["f"]))
@@ -188,14 +195,14 @@ def _dibujar(ws, h: dict, r: dict, lugares: dict) -> None:
             numero = isinstance(v, (int, float)) and not isinstance(v, bool) and fmt != "t"
             if numero:
                 x.number_format = _PCT_ENORME if fmt in ("varp", "favp") and abs(v) >= 10 else _FORMATO.get(fmt, "General")
-                if fmt in ("var", "varp") and t != "sec":
-                    color = "B42318" if v > 0 else "14532D" if v < 0 else color
-                elif fmt == "cero":
-                    color = "B42318" if abs(v) >= .5 else "14532D"
-                elif fmt in ("fav", "favp") and t != "sec":
-                    color = "14532D" if v > 0 else "B42318" if v < 0 else color
+                if fmt == "cero":
+                    color = _NEGATIVO if abs(v) >= .5 else "14532D"
+                elif v < 0 and t != "sec":
+                    color = _NEGATIVO
             x.font = _fuente(name=_FUENTE, size=10, bold=negrita, italic=t == "nota", color=color)
-            if pinta:
+            if marca:
+                x.fill = _fondo(_MARCA[marca])
+            elif pinta:
                 x.fill = _fondo(pinta[2 if t in _TINTA else 1])
             elif t in _TINTA:
                 x.fill = _fondo(_TINTA[t])
@@ -276,7 +283,7 @@ def _hallazgos(ws, h: dict, r: dict, lugares: dict) -> int:
         que, pr, depto, cuenta, usd, pasa, hacer, ev = (list(f["v"]) + [None] * 8)[:8]
         for j, v in enumerate((None, pr, tipo, que, depto, _codigo(cuenta), usd, pasa, hacer, None, ev), 1):
             x = _poner(ws, i, j, v)
-            x.font = _fuente(name=_FUENTE, size=10, bold=j == 7, color="111827" if j < 10 else "4B5563")
+            x.font = _fuente(name=_FUENTE, size=10, bold=j == 7, color=_NEGATIVO if j == 7 and (v or 0) < 0 else "111827" if j < 10 else "4B5563")
             x.alignment = _alinear(horizontal="right" if j == 7 else "left", vertical="top", wrap_text=j > 2 and j != 7)
             x.border = linea
             if j == 7:
@@ -341,6 +348,7 @@ def _movimientos(ws, r: dict) -> None:
         x.alignment = _alinear(horizontal="right" if t == "Monto USD" else "left", vertical="center", wrap_text=True)
         ws.column_dimensions[get_column_letter(j)].width = w
     ws.row_dimensions[4].height = 30
+    rojo = _fuente(name=_FUENTE, size=10, color=_NEGATIVO)
     letra, izq, der = _fuente(name=_FUENTE, size=10, color="111827"), _alinear(horizontal="left"), _alinear(horizontal="right")
     actual = f"{r['anio']}-{r['mes']:02d}"
     i = 4
@@ -351,7 +359,7 @@ def _movimientos(ws, r: dict) -> None:
             if v in (None, ""):
                 continue
             x = _poner(ws, i, j, v)
-            x.font, x.alignment = letra, der if j == 9 else izq
+            x.font, x.alignment = rojo if j == 9 and v < 0 else letra, der if j == 9 else izq
             if j == 9:
                 x.number_format = _FORMATO["usd2"]
             elif j == 10 and isinstance(v, datetime.datetime):
@@ -418,17 +426,19 @@ def _inicio(ws, r: dict, nombres: dict, fin_hallazgos: int) -> None:
         i += 1
         a, fc, b = k["a"], k["fc"], k["b"]
         var = a - b if a is not None and b is not None else None
-        bien = None if not var else (var < 0) == bool(k["gasto"])
+        # Se pasó: más gasto que los dos, o menos ingreso que los dos. La misma regla que en las hojas.
+        plan = [z for z in (fc, b) if z is not None]
+        paso = a is not None and plan and all((a > z) if k["gasto"] else (a < z) for z in plan)
         fmt = _FORMATO[k["f"]]
         texto(i, 2, k["t"], bold=k["t"] == "GOP")
         for j, (x_, c) in enumerate(((a, "A"), (fc, "F"), (b, "B"), (var, None), (var / abs(b) if var is not None and b and k["f"] == "usd" else None, None)), 3):
             x = texto(i, j, x_, bold=k["t"] == "GOP" or j == 3, horizontal="right",
-                      color="111827" if c or bien is None else "14532D" if bien else "B42318")
+                      color=_NEGATIVO if x_ is not None and x_ < 0 else "111827")
             x.number_format = _FORMATO["pct"] if j == 7 else fmt
             if j == 6 and k["f"] == "pct" and x_ is not None:      # una diferencia de porcentajes son puntos
                 x.value, x.number_format = x_ * 100, '0.0" pts";-0.0" pts"'
             if c:
-                x.fill = _fondo(_VERSION[c][1])
+                x.fill = _fondo(_MARCA["x"] if c == "A" and paso else _VERSION[c][1])
         ws.row_dimensions[i].height = 18
 
     i += 2
@@ -465,9 +475,17 @@ def _inicio(ws, r: dict, nombres: dict, fin_hallazgos: int) -> None:
     for t, d in (("Si dice «Vista protegida»", "Tocá «Habilitar edición»; sin eso no se puede abrir el detalle ni filtrar."),
                  ("Abrir el detalle", "Con el + del margen izquierdo. Los números 1, 2, 3… de la esquina abren o cierran todo un nivel."),
                  ("Volver", "En cada hoja, «← Inicio» en la celda A3."),
-                 ("Verde y rojo", "Verde está a favor del resultado y rojo en contra.")):
+                 ("Rojo", "Todo número negativo.")):
         i += 1
         texto(i, 2, t, bold=True)
+        largo(i, d)
+    for t, marca, d in (("Celda amarilla", "x", "El mes se pasó: gasto más alto que Forecast y Budget, o ingreso más bajo que los dos. Aunque sea por poco; «OK» en Estado quiere decir que está dentro de la tolerancia."),
+                        ("Celda turquesa", "f", "Falta: se esperaba un gasto y casi no llegó. Puede ser una factura pendiente."),
+                        ("Al abrir una celda pintada", None, "Sigue pintado lo que causó el desvío. El puesto y la factura no tienen presupuesto propio: ahí se pinta lo que más subió contra el mes pasado.")):
+        i += 1
+        x = texto(i, 2, t, bold=True)
+        if marca:
+            x.fill = _fondo(_MARCA[marca])
         largo(i, d)
     i += 1
     texto(i, 2, "Colores de las columnas", bold=True)
