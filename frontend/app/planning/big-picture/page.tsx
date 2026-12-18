@@ -510,7 +510,7 @@ export default function BigPicturePage() {
             {SecHead({ t: t("secDrivers") })}
             {(() => {
               const num = (v: number) => Math.round(v).toLocaleString("en-US");
-              const usd = (v: number) => v ? "$" + Math.round(v).toLocaleString() : "—";
+              const usd = (v: number) => v ? "$" + (v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "—";
               const pn = (v: number) => v.toFixed(2);
               const pc = (v: number) => (v * 100).toFixed(1) + "%";
               // valores por columna

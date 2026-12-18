@@ -23,7 +23,7 @@ const MESES_Q = [
 
 const conteo = (v: number) => Math.round(v).toLocaleString("en-US");
 const pct1 = (v: number) => v.toFixed(1) + "%";
-const dinero0 = (v: number) => "$" + Math.round(v).toLocaleString("en-US");
+const dinero0 = (v: number) => "$" + (v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 const th: React.CSSProperties = { padding: "7px 9px", fontSize: 10, fontWeight: 800, color: "var(--text-secondary)", textTransform: "uppercase", letterSpacing: 0.3, textAlign: "right", whiteSpace: "nowrap" };
 const thL: React.CSSProperties = { ...th, textAlign: "left" };

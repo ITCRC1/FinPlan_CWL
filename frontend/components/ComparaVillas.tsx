@@ -8,7 +8,7 @@ const num = (n: number, fuerte = false): CSSProperties => ({
   padding: "6px 12px", textAlign: "right", fontWeight: fuerte ? 700 : 500,
   color: n < 0 ? "var(--negative)" : "var(--text-primary)",
 });
-const usd = (n: number) => `${n < 0 ? "-" : ""}$${Math.round(Math.abs(n)).toLocaleString("en-US")}`;
+const usd = (n: number) => `${n < 0 ? "-" : ""}$${(Math.abs(n)).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 /** `con` y `sin`: la caja al cierre de cada mes. */
 export default function ComparaVillas({ con, sin }: { con: number[]; sin: number[] }) {

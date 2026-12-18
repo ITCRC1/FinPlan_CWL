@@ -414,7 +414,7 @@ export default function SimplifiedPLPage() {
               const p  = d !== null && v2 && Math.abs(v2) > 0.5 ? d / Math.abs(v2) : null;
               const isPct = kpi.code === "occ";
               const isAmt = kpi.code === "adr" || kpi.code === "revpar";
-              const fmt = (v: number) => isPct ? fmtPct(v) : isAmt ? "$" + Math.round(v).toLocaleString() : Math.round(v).toLocaleString();
+              const fmt = (v: number) => isPct ? fmtPct(v) : isAmt ? "$" + (v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : Math.round(v).toLocaleString();
               const dColor = d === null || Math.abs(d) < 0.001 ? "var(--text-secondary)" : (d > 0 ? "var(--positive)" : "var(--negative)");
               return (
                 <tr key={kpi.code}>

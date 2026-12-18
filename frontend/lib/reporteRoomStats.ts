@@ -110,7 +110,7 @@ export function htmlReporteRoomStats(d: DatosReporte): string {
   const barras = filas.map(f =>
     `<div class=br><div class=brl>${esc(f.room_type_name)}</div>`
     + `<div class=brt><div class=brb style="width:${(f.revenue / tope * 100).toFixed(2)}%"></div>`
-    + `<span class=brv>${usd(f.revenue, 0)}</span></div></div>`).join("");
+    + `<span class=brv>${usd(f.revenue)}</span></div></div>`).join("");
   const ejes = [0, 1, 2, 3, 4].map(i => {
     const v = tope * i / 4;
     return `<span>${v === 0 ? "$0" : "$" + (v / 1000).toLocaleString("en-US") + "K"}</span>`;
@@ -195,7 +195,7 @@ export function htmlReporteRoomStats(d: DatosReporte): string {
     bloque("OCCUPANCY %",
       r => (n(r, "nights_available") ? n(r, "nights_occupied") / n(r, "nights_available") : 0),
       v => (v * 100).toFixed(1) + "%"),
-    bloque("REVENUE (USD)", r => n(r, "revenue"), v => usd(v, 0)),
+    bloque("REVENUE (USD)", r => n(r, "revenue"), v => usd(v)),
     bloque("ADR (USD)",
       r => (n(r, "nights_occupied") ? n(r, "revenue") / n(r, "nights_occupied") : 0),
       v => usd(v)),

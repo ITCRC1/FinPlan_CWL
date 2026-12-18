@@ -144,7 +144,7 @@ function totalDe(filas: RevenueCheckbookRow[]): number {
 }
 /** $6,764,610 — para los avisos, sin centavos. */
 function usd(n: number): string {
-  return "$" + Math.round(n).toLocaleString("en-US");
+  return "$" + (n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 /** +$11,431 / −$208,052 */
 function usdSigno(n: number): string {

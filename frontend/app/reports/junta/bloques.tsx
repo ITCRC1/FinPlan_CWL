@@ -240,8 +240,8 @@ export function Estacionalidad({ mensuales, vs, modo }: {
       { lab: tc("guests"), val: (m: Mes) => m.kpis.guests ?? 0, fmt: conteo },
     ]
     : [
-      { lab: "ADR", val: (m: Mes) => m.kpis.adr ?? 0, fmt: (v: number) => "$" + Math.round(v).toLocaleString("en-US") },
-      { lab: "RevPAR", val: (m: Mes) => m.kpis.revpar ?? 0, fmt: (v: number) => "$" + Math.round(v).toLocaleString("en-US") },
+      { lab: "ADR", val: (m: Mes) => m.kpis.adr ?? 0, fmt: (v: number) => "$" + (v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) },
+      { lab: "RevPAR", val: (m: Mes) => m.kpis.revpar ?? 0, fmt: (v: number) => "$" + (v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) },
     ];
   return (
     <>

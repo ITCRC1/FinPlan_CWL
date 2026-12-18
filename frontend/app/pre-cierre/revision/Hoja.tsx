@@ -20,8 +20,8 @@ const signo = (v: number, f: Intl.NumberFormat) => (v < 0 ? `(${f.format(-v)})` 
 function texto(v: RevisionCelda, f: RevisionFormato): string {
   if (v === null || v === undefined) return "";
   if (typeof v === "string") return v;
-  if (f === "usd" || f === "var" || f === "fav") return Math.abs(v) < 0.5 ? "–" : signo(v, N0);
-  if (f === "cero") return Math.abs(v) < 0.5 ? "0" : signo(v, N0);
+  if (f === "usd" || f === "var" || f === "fav") return Math.abs(v) < 0.005 ? "–" : signo(v, N2);
+  if (f === "cero") return Math.abs(v) < 0.005 ? "0.00" : signo(v, N2);
   if (f === "usd2") return Math.abs(v) < 0.005 ? "–" : signo(v, N2);
   if (f === "pct" || f === "varp" || f === "favp") return Math.abs(v) < 0.0005 ? "–" : `${N1.format(v * 100)}%`;
   if (f === "pct2") return Math.abs(v) < 0.00005 ? "–" : `${N2.format(v * 100)}%`;

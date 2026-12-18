@@ -736,8 +736,8 @@ export default function PLFullPage() {
                   <div style={{ fontSize: 12, fontWeight: 600, color: "var(--text)", padding: "3px 0" }}>{k.rooms_available.toLocaleString()}</div>
                   <div style={{ fontSize: 12, fontWeight: 600, color: "var(--text)", padding: "3px 0" }}>{k.rooms_occupied > 0 ? Math.round(k.rooms_occupied).toLocaleString() : "—"}</div>
                   <div style={{ fontSize: 12, fontWeight: 600, color: "var(--positive)", padding: "3px 0" }}>{fmtPct(k.occupancy_pct)}</div>
-                  <div style={{ fontSize: 12, fontWeight: 600, color: "var(--text)", padding: "3px 0" }}>{k.adr > 0 ? "$" + Math.round(k.adr).toLocaleString() : "—"}</div>
-                  <div style={{ fontSize: 12, fontWeight: 600, color: "var(--text)", padding: "3px 0" }}>{k.revpar > 0 ? "$" + Math.round(k.revpar).toLocaleString() : "—"}</div>
+                  <div style={{ fontSize: 12, fontWeight: 600, color: "var(--text)", padding: "3px 0" }}>{k.adr > 0 ? "$" + (k.adr).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "—"}</div>
+                  <div style={{ fontSize: 12, fontWeight: 600, color: "var(--text)", padding: "3px 0" }}>{k.revpar > 0 ? "$" + (k.revpar).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "—"}</div>
                 </>
               ) : (
                 <div style={{ fontSize: 11, color: "var(--text-dim)" }}>—</div>

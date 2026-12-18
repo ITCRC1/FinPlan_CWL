@@ -235,10 +235,10 @@ export default function ResumenCostosPage() {
             </div>
             <p style={{ fontSize: 12.5, color: "var(--text-secondary)", marginTop: 12,
                         marginBottom: 0, maxWidth: 940, lineHeight: 1.6 }}>
-              Cubre el costo propio de Habitaciones (${usd(r.bloque_c?.costo_propio_rooms, 0)}),
-              todo el overhead (${usd(r.bloque_c?.overhead, 0)}) y los no operativos
-              (${usd(r.bloque_c?.no_operativo, 0)}), <b>descontando</b> lo que los demás
-              departamentos aportan (${usd(r.bloque_c?.contribucion_ajena, 0)}).
+              Cubre el costo propio de Habitaciones (${usd(r.bloque_c?.costo_propio_rooms)}),
+              todo el overhead (${usd(r.bloque_c?.overhead)}) y los no operativos
+              (${usd(r.bloque_c?.no_operativo)}), <b>descontando</b> lo que los demás
+              departamentos aportan (${usd(r.bloque_c?.contribucion_ajena)}).
               {" "}<b>Siempre anual</b>, aunque el filtro sea de un mes: aislada, la temporada
               alta parece necesitar mucho menos, y vender alta contra una Golden Rate
               estacional destruye el año.
@@ -333,8 +333,8 @@ export default function ResumenCostosPage() {
                 {(r.bloque_a ?? []).map(x => (
                   <tr key={x.concepto}>
                     <td style={{ textAlign: "left" }}>{NOMBRE[x.concepto] ?? x.concepto}</td>
-                    <td className="mono" style={{ textAlign: "right" }}>${usd(x.costo, 0)}</td>
-                    <td className="mono" style={{ textAlign: "right" }}>${usd(x.revenue_neto, 0)}</td>
+                    <td className="mono" style={{ textAlign: "right" }}>${usd(x.costo)}</td>
+                    <td className="mono" style={{ textAlign: "right" }}>${usd(x.revenue_neto)}</td>
                     <td className="mono" style={{ textAlign: "right" }}>{n(x.factor_neto).toFixed(2)}</td>
                     <td className="mono" style={{ textAlign: "right" }}>{pct(x.margen_integral)}</td>
                     <td className="mono" style={{ textAlign: "right" }}>{pct(x.capa1)}</td>

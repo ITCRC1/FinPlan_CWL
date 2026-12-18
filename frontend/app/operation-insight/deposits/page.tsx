@@ -462,7 +462,7 @@ export default function DepositAnalysisPage() {
                     style={sel}>
               {cortes.map(c => (
                 <option key={c.id} value={c.id}>
-                  {c.as_of} · {c.cuenta} {t("reservas")} · {usd(Math.abs(c.total_amt), 0)}
+                  {c.as_of} · {c.cuenta} {t("reservas")} · {usd(Math.abs(c.total_amt))}
                 </option>
               ))}
             </select>
@@ -594,9 +594,9 @@ function PorLlegada({ a, t }: { a: DepositAnalisis; t: ReturnType<typeof useTran
     <>
       <div style={nota}>{t("llegadaNota")}</div>
       <Tarjetas items={[
-        { rot: t("enCustodia"), val: usd(a.total.monto, 0) },
+        { rot: t("enCustodia"), val: usd(a.total.monto) },
         { rot: t("reservas"), val: String(a.total.reservas) },
-        { rot: t("promedio"), val: usd(a.total.promedio, 0) },
+        { rot: t("promedio"), val: usd(a.total.promedio) },
         { rot: t("mesesConDeposito"), val: String(pm.meses.length) },
       ]} />
       <table style={{ ...tabla, marginTop: 14 }}>
@@ -633,7 +633,7 @@ function PorLlegada({ a, t }: { a: DepositAnalisis; t: ReturnType<typeof useTran
               <td style={tdN}>{pct(m.pct_acumulado)}</td>
               <td style={{ ...td, fontSize: 11, color: "#666" }}>
                 {Object.entries(m.por_estado).slice(0, 4)
-                  .map(([k, v]) => `${k} ${usd(v, 0)}`).join(" · ")}
+                  .map(([k, v]) => `${k} ${usd(v)}`).join(" · ")}
               </td>
             </tr>
           ))}
@@ -719,7 +719,7 @@ function PorRango({ r, a, desde, hasta, setDesde, setHasta, t }: {
                        marginRight: 2 }}>{t("atajos")}</span>
         {atajos.map(x => (
           <button key={x.desde} onClick={() => { setDesde(x.desde); setHasta(x.hasta); }}
-                  title={usd(x.monto, 0)}
+                  title={usd(x.monto)}
                   style={{ ...btnMini, color: "#444",
                            borderColor: activo(x.desde, x.hasta) ? GOLD : "#ddd",
                            background: activo(x.desde, x.hasta) ? "#fdf8ec" : "#fff" }}>
@@ -733,9 +733,9 @@ function PorRango({ r, a, desde, hasta, setDesde, setHasta, t }: {
       {r && !alReves && (
         <>
           <Tarjetas items={[
-            { rot: t("enEseRango"), val: usd(r.total.monto, 0) },
+            { rot: t("enEseRango"), val: usd(r.total.monto) },
             { rot: t("reservas"), val: String(r.total.reservas) },
-            { rot: t("promedio"), val: usd(r.total.promedio, 0) },
+            { rot: t("promedio"), val: usd(r.total.promedio) },
             { rot: t("delCorte"), val: pct(r.pct_del_corte) },
             ...(r.dias ? [{ rot: t("dias"), val: String(r.dias) }] : []),
           ]} />
@@ -880,9 +880,9 @@ function PorCobrar({ c, verCerrados, setVerCerrados, t }: {
       </div>
 
       <Tarjetas items={[
-        { rot: t("vendidoConImp"), val: usd(a.con_iva, 0) },
-        { rot: t("yaCobrado"), val: usd(a.deposito, 0) },
-        { rot: t("saldoPorCobrar"), val: usd(a.saldo, 0), tono: "#b3261e" },
+        { rot: t("vendidoConImp"), val: usd(a.con_iva) },
+        { rot: t("yaCobrado"), val: usd(a.deposito) },
+        { rot: t("saldoPorCobrar"), val: usd(a.saldo), tono: "#b3261e" },
         { rot: t("pctCobrado"), val: a.pct_cobrado === null ? "—" : pct(a.pct_cobrado) },
       ]} />
 
@@ -977,7 +977,7 @@ function FilaCobrar({ m, t }: {
       <td style={tdN}>{m.pct_cobrado === null ? "—" : pct(m.pct_cobrado)}</td>
       <td style={{ ...td, fontSize: 11, color: "#8a6d1f" }}>
         {m.cruzan.reservas
-          ? t("cruzanDeMes", { n: m.cruzan.reservas, monto: usd(m.cruzan.monto, 0) })
+          ? t("cruzanDeMes", { n: m.cruzan.reservas, monto: usd(m.cruzan.monto) })
           : ""}
       </td>
     </tr>
@@ -989,7 +989,7 @@ function Analisis({ a, t }: { a: DepositAnalisis; t: ReturnType<typeof useTransl
   return (
     <>
       <Tarjetas items={[
-        { rot: t("enCustodia"), val: usd(a.total.monto, 0) },
+        { rot: t("enCustodia"), val: usd(a.total.monto) },
         { rot: t("top10"), val: pct(a.concentracion.pct_top) },
         { rot: t("vencidos"), val: String(a.vencidos.length),
           tono: a.vencidos.length ? "#b3261e" : undefined },
@@ -1220,10 +1220,10 @@ function Comparacion({ cmp, t }: {
     <>
       <div style={{ display: "flex", gap: 18, marginTop: 16, flexWrap: "wrap" }}>
         <Tarjeta rot={t("antesDe", { f: cmp.corte_antes.as_of })}
-                 val={usd(cmp.antes.monto, 0)} sub={`${cmp.antes.reservas} ${t("reservas")}`} />
+                 val={usd(cmp.antes.monto)} sub={`${cmp.antes.reservas} ${t("reservas")}`} />
         <Tarjeta rot={t("despuesDe", { f: cmp.corte_despues.as_of })}
-                 val={usd(cmp.despues.monto, 0)} sub={`${cmp.despues.reservas} ${t("reservas")}`} />
-        <Tarjeta rot={t("variacion")} val={usd(cmp.variacion.monto, 0)}
+                 val={usd(cmp.despues.monto)} sub={`${cmp.despues.reservas} ${t("reservas")}`} />
+        <Tarjeta rot={t("variacion")} val={usd(cmp.variacion.monto)}
                  sub={`${cmp.variacion.reservas >= 0 ? "+" : ""}${cmp.variacion.reservas} ${t("reservas")}`}
                  tono={tono(cmp.variacion.monto)} />
       </div>
@@ -1246,7 +1246,7 @@ function Comparacion({ cmp, t }: {
               {g.reservas}
             </div>
             <div style={{ fontSize: 12, color: "#666" }}>
-              {k === "salieron" ? "−" : ""}{usd(Math.abs(g.monto), 0)}
+              {k === "salieron" ? "−" : ""}{usd(Math.abs(g.monto))}
             </div>
           </button>
         ))}
@@ -1256,7 +1256,7 @@ function Comparacion({ cmp, t }: {
           <div style={{ fontSize: 19, fontWeight: 600, color: "#666" }}>
             {cmp.iguales.reservas}
           </div>
-          <div style={{ fontSize: 12, color: "#666" }}>{usd(cmp.iguales.monto, 0)}</div>
+          <div style={{ fontSize: 12, color: "#666" }}>{usd(cmp.iguales.monto)}</div>
         </div>
       </div>
 

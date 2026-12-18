@@ -42,8 +42,8 @@ const REPORT_ROWS: { code: string; label: string; indent?: boolean; isTotal?: bo
 
 const KPI_ROWS = [
   { code: "occ",       label: "Occupancy %",      fmt: (n: number) => fmtPct(n) },
-  { code: "adr",       label: "ADR",              fmt: (n: number) => n > 0 ? "$" + Math.round(n).toLocaleString() : "-" },
-  { code: "revpar",    label: "RevPAR",           fmt: (n: number) => n > 0 ? "$" + Math.round(n).toLocaleString() : "-" },
+  { code: "adr",       label: "ADR",              fmt: (n: number) => n > 0 ? "$" + (n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "-" },
+  { code: "revpar",    label: "RevPAR",           fmt: (n: number) => n > 0 ? "$" + (n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "-" },
   { code: "rooms_avail", label: "Rooms Available",fmt: (n: number) => n > 0 ? Math.round(n).toLocaleString() : "-" },
   { code: "rooms_occ",   label: "Rooms Occupied", fmt: (n: number) => n > 0 ? Math.round(n).toLocaleString() : "-" },
 ];
