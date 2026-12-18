@@ -12,6 +12,7 @@
  */
 import { useMemo, useState } from "react";
 import type { RevisionCelda, RevisionFila, RevisionFormato, RevisionHoja } from "@/lib/api";
+import { CeldaPase, type Pasar } from "./Pase";
 
 const nf = (d: number) => new Intl.NumberFormat("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
 const N0 = nf(0), N1 = nf(1), N2 = nf(2);
@@ -39,7 +40,7 @@ export function tonoDeEstado(e: string): string {
   return "var(--text-secondary)";
 }
 
-const esNumero = (f: RevisionFormato) => f !== "t" && f !== "est";
+const esNumero = (f: RevisionFormato) => f !== "t" && f !== "est" && f !== "pase";
 const FUERTE = new Set(["sec", "tot", "sub", "dep"]);
 const sinTilde = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
@@ -65,7 +66,7 @@ const boton: React.CSSProperties = {
 /** Cuántas filas se dibujan de una vez: abierta hasta el artículo, una hoja pasa de 15,000. */
 const TANDA = 800;
 
-export function Hoja({ hoja }: { hoja: RevisionHoja }) {
+export function Hoja({ hoja, pasar }: { hoja: RevisionHoja; pasar?: Pasar }) {
   const { filas, cols } = hoja;
   const colEstado = cols.findIndex(c => c.f === "est");
   // La hoja se vuelve a montar al cambiar de pestaña (`key`), así que el filtro
@@ -174,7 +175,9 @@ export function Hoja({ hoja }: { hoja: RevisionHoja }) {
             {abierta(i) ? "▾" : "▸"}
           </button>
         )}
-        {est ? <span style={{ color: tonoDeEstado(v as string), fontWeight: 600 }}>{v}</span> : texto(v, fmt)}
+        {c.f === "pase"
+          ? (f.p && pasar ? <CeldaPase p={f.p} pasar={pasar} /> : null)
+          : est ? <span style={{ color: tonoDeEstado(v as string), fontWeight: 600 }}>{v}</span> : texto(v, fmt)}
       </td>
     );
   };

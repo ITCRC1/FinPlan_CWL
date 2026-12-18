@@ -20,6 +20,7 @@ from app.revision_mes.gastos import Gastos
 from app.revision_mes.profit import Profit
 from app.revision_mes.repartos import Repartos
 from app.revision_mes.reportes import Reportes
+from app.revision_mes.vs_forecast import VsForecast
 from app.revision_mes.ingresos import DEP, TARIFA_SUSTAINABILITY, Ingresos
 
 TIPO = {"5": "5 · COSTO DE VENTAS", "6": "6 · PLANILLA", "7": "7 · OPEX", "8": "8 · GASTOS DE LA PROPIEDAD",
@@ -471,7 +472,9 @@ def armar(ins: Insumos) -> dict:
     rep = R.hojas()
     Pf = Profit(cx, G.mayor)
     est.insert(1, Pf.hoja())         # al lado del P&L del mes
-    C = controles(cx, I, G, E, R, Pf)
+    Vf = VsForecast(cx, G.mayor)
+    est.insert(2, Vf.hoja())         # y a su lado, contra el Forecast
+    C = controles(cx, I, G, E, R, Pf, Vf)
     hojas = [h_resumen(cx, I, G, HH, C), h_hallazgos(cx, HH), *dep, *est, *Reportes(cx, E, G.mayor).hojas(), *rep, *I.hojas(), *G.hojas(), h_controles(cx, C)]
     tres = lambda g: (g("A"), *(g(x) if cx.fuente.get(x) else None for x in "BF"))
     tarjeta = lambda t, g, f="usd", gasto=False: dict(zip(("t", "a", "b", "fc", "f", "gasto"), (t, *tres(g), f, gasto)))

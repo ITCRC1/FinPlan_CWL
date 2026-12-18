@@ -448,6 +448,24 @@ MENSAJES: dict[str, dict[str, str]] = {
     "auth.usuario_no_valido": {
         "es": "Usuario no válido",
         "en": "Invalid user"},
+    "pase.no_es_forecast": {
+        "es": "Solo se le puede pasar plata a un Forecast.",
+        "en": "Amounts can only be moved into a Forecast."},
+    "pase.mes_cerrado": {
+        "es": "'{version}' ya toma {mes} del Actual: elegí un mes que todavía proyecte.",
+        "en": "'{version}' already takes {mes} from the Actual: pick a month it still projects."},
+    "pase.sin_detalle": {
+        "es": "'{version}' no tiene detalle por cuenta cargado: el pase no tiene dónde caer.",
+        "en": "'{version}' has no account-level detail loaded: there is nowhere to post the amount."},
+    "pase.no_llega_al_gop": {
+        "es": "La cuenta {cuenta} no mueve el GOP como un ingreso o un gasto: el pase no se hizo.",
+        "en": "Account {cuenta} does not move GOP as revenue or expense would: nothing was changed."},
+    "pase.monto_cero": {
+        "es": "El monto no puede ser cero.",
+        "en": "The amount cannot be zero."},
+    "pase.descuadra": {
+        "es": "El pase dejaría el detalle y el resumen de '{version}' sin calzar: no se hizo.",
+        "en": "The move would leave the detail and summary of '{version}' out of balance: nothing was changed."},
     "bigpicture.base_sin_detalle": {
         "es": "El escenario base no tiene detalle cargado (subí el Forecast primero).",
         "en": "The base scenario has no detail loaded (upload the Forecast first)."},

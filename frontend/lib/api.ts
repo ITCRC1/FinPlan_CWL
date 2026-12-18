@@ -7160,7 +7160,7 @@ export async function guardarSupuestosIngreso(scenarioId: string, supuestos: Sup
 // subido. Ver `backend/app/api/revision_mes_api.py`.
 
 export type RevisionFormato =
-  "t" | "usd" | "usd2" | "pct" | "pct2" | "n" | "n1" | "var" | "varp" | "fav" | "favp" | "est" | "cero";
+  "t" | "usd" | "usd2" | "pct" | "pct2" | "n" | "n1" | "var" | "varp" | "fav" | "favp" | "est" | "cero" | "pase";
 export type RevisionCelda = string | number | null;
 export interface RevisionFila {
   /** sec sección · tot total · sub/dep subtotal · det detalle · n normal · nota · aire separador */
@@ -7174,6 +7174,8 @@ export interface RevisionFila {
   f?: Record<string, RevisionFormato>;
   /** Celda pintada: x se pasó del Forecast y del Budget, f falta algo que se esperaba. */
   m?: Record<string, "x" | "f">;
+  /** Cuenta que se puede correr al Forecast (Actual vs Forecast): depto, cuenta, nombre y sugerido. */
+  p?: { d: string; c: string; nom: string; sug: number };
 }
 export interface RevisionHoja {
   clave: string; titulo: string; grupo: string; sub: string; vacia: string;
@@ -7249,6 +7251,20 @@ export const subirAjustesOpera = (file: File, anio: number, mes: number) => {
 };
 export const correrRevision = (anio: number, mes: number, f: RevisionFiltros) =>
   api.get<RevisionMes>(`/revision-mes/${anio}/${mes}/${revisionQ(f)}`);
+/** A qué Forecast y mes se puede correr plata desde la revisión. */
+export interface DestinosPase {
+  mes: number | null;
+  forecast: { id: string; version: string; current: boolean; desde_mes: number }[];
+}
+export const destinosPase = (anio: number, mes: number) =>
+  api.get<DestinosPase>(`/revision-mes/destinos-pase/${anio}/${mes}/`);
+export interface PaseHecho {
+  forecast: string; mes: number; depto: string; cuenta: string; monto: number;
+  cuenta_antes: number; cuenta_despues: number; gop_cambio: number;
+  gop_antes: number; gop_despues: number; neta_antes: number; neta_despues: number;
+}
+export const pasarAlForecast = (body: { scenario_id: string; mes: number; depto: string; cuenta: string; monto: number; nombre: string }) =>
+  api.post<PaseHecho>(`/revision-mes/pase-forecast/`, body);
 export const bajarRevisionExcel = (anio: number, mes: number, f: RevisionFiltros) =>
   bajarArchivo(`/revision-mes/${anio}/${mes}/excel/${revisionQ(f)}`,
     `Revision_${anio}-${String(mes).padStart(2, "0")}.xlsx`);

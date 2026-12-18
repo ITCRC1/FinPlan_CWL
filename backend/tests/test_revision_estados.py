@@ -206,7 +206,8 @@ def test_el_mes_el_forecast_y_el_budget_van_siempre_marcados():
     for h in r["hojas"]:
         t = [c["t"] for c in h["cols"]]
         if any(x in t for x in ("Var vs Budget", "Var vs Forecast")):
-            assert {c.get("v") for c in h["cols"]} >= {"F", "B"}, h["clave"]
+            # Actual vs Forecast compara sólo contra el Forecast: no lleva Budget.
+            assert {c.get("v") for c in h["cols"]} >= ({"F"} if h["clave"] == "pl-vs-forecast" else {"F", "B"}), h["clave"]
         assert not any(c.get("v") for c in h["cols"] if c["t"] != "% Budget" and (c["t"].startswith(("Var", "%")) or "−" in c["t"])), h["clave"]
     mes = hoja(r, "pl-mes")
     assert [c["v"] for c in mes["cols"] if c.get("v")] == ["A", "F", "B"]
@@ -256,3 +257,49 @@ def test_el_forecast_por_defecto_es_el_del_mes_y_no_el_current_mas_nuevo():
     assert _por_defecto([dic, cf, nov], "FORECAST", 12).id == "d"
     assert _por_defecto([dic, cf], "FORECAST", 11).id == "cf"           # si solo hay ese, ese
     assert _por_defecto([dic, cf], "FORECAST", 7).id == "d"             # nadie lleva el nombre: el ★
+
+
+def test_actual_vs_forecast_por_departamento_llega_al_gop_y_dice_ahorro_o_exceso():
+    """Owner, 2026-12-18: por departamento, ingreso/costo/planilla/opex contra el Forecast, y cada cuenta al GL."""
+    r = correr(F=cuentas(800, 350, 150))
+    h = hoja(r, "pl-vs-forecast")
+    gop = fila(h, "GOP")
+    assert gop("Var vs Forecast") == pytest.approx((1000 - 300 - 200) - (800 - 350 - 150))
+    opex = next(f for f in h["filas"] if f["n"] == 2 and f.get("p") and f["p"]["c"][:1] == "7")
+    col = {c["t"]: j for j, c in enumerate(h["cols"])}
+    assert opex["v"][col["Resultado"]] == "SE PASÓ · exceso"          # 200 contra 150
+    assert opex["p"]["sug"] == pytest.approx(-50)                     # lo que se gastó de más
+    assert any(c["que"].startswith("Actual vs Forecast") and c["est"] == "OK" for c in r["controles_detalle"]) \
+        if "controles_detalle" in r else True
+
+
+def test_sin_forecast_la_pestana_lo_dice():
+    assert hoja(correr(), "pl-vs-forecast")["vacia"]
+
+
+@pytest.mark.asyncio
+async def test_el_pase_mueve_la_cuenta_y_el_resumen_juntos(base):  # noqa: F811
+    """El monto cae en la cuenta del mes del Forecast y el resumen se mueve igual: el P&L lo refleja."""
+    from decimal import Decimal
+    from app.api import revision_mes_api as api
+    from app.engine.recalculate import compute_pl_month
+    from app.errores import ErrorApi
+    from app.hotel_actual import HOTEL_ID
+    from app.models.actual_entry import ActualEntry
+    from app.models.scenario import Scenario
+
+    await _sembrar(base)
+    base.add(Scenario(id="fc", hotel_id=HOTEL_ID, year=2026, type="FORECAST", version="December", status="draft",
+                      source_mode="imported", actuals_through=11))
+    base.add(ActualEntry(scenario_id="fc", hotel_id=HOTEL_ID, dept_code="0110", account_code="7065",
+                         account_name="Cleaning", outlet="", dec=Decimal("100")))
+    await base.commit()
+    sc = await base.get(Scenario, "fc")
+    antes = {L.line_code: float(L.amount_usd) for L in await compute_pl_month(base, sc, 12)}
+    r = await api.pasar_al_forecast(base, api.PaseIn(scenario_id="fc", mes=12, depto="0110", cuenta="7065", monto=40))
+    await base.commit()
+    assert r["cuenta_despues"] == pytest.approx(140) and r["gop_cambio"] == pytest.approx(-40)
+    despues = {L.line_code: float(L.amount_usd) for L in await compute_pl_month(base, sc, 12)}
+    assert despues["TOTAL_GOP"] - antes["TOTAL_GOP"] == pytest.approx(-40)
+    with pytest.raises(ErrorApi):          # noviembre ya es Actual en ese Forecast
+        await api.pasar_al_forecast(base, api.PaseIn(scenario_id="fc", mes=11, depto="0110", cuenta="7065", monto=1))

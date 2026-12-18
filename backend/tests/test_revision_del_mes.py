@@ -387,12 +387,17 @@ async def test_las_opciones_son_los_meses_que_hay(base):
 
 
 def test_las_rutas_son_de_solo_lectura():
-    """El reporte lee. Si algún día escribe algo, esta prueba obliga a pensarlo."""
+    """El reporte lee. Si algún día escribe algo, esta prueba obliga a pensarlo.
+
+    La única que escribe es el pase al Forecast (owner, 2026-12-18): mueve una
+    cuenta de un Forecast abierto, nunca el Actual ni lo subido del mes.
+    """
     from app.api import revision_mes_api as api
 
+    escriben = {"/revision-mes/pase-forecast/"}
     assert api.router.routes
     for ruta in api.router.routes:
-        assert ruta.methods == {"GET"}, ruta.path
+        assert ruta.methods == ({"POST"} if ruta.path in escriben else {"GET"}), ruta.path
 
 
 def test_el_credito_de_reparto_no_es_un_renglon_del_resumen():

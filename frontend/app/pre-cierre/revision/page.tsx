@@ -15,11 +15,12 @@
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  auditarMayor, bajarRevisionExcel, correrRevision, pacingUpload, revisionEstado, revisionOpciones,
+  auditarMayor, bajarRevisionExcel, correrRevision, pacingUpload, pasarAlForecast, revisionEstado, revisionOpciones,
   subirAjustesOpera, subirDepositLedger, subirPrecierre, subirTrialBalance,
-  type MonedaArchivo, type RevisionEstado, type RevisionMes, type RevisionReporte,
+  type MonedaArchivo, type PaseHecho, type RevisionEstado, type RevisionMes, type RevisionReporte,
 } from "@/lib/api";
 import { Hoja } from "./Hoja";
+import { BarraPase, type Destino, type Pasar } from "./Pase";
 
 const MESES = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto",
   "Setiembre", "Octubre", "Noviembre", "Diciembre"];
@@ -108,6 +109,20 @@ export default function RevisionDelMes() {
   const [data, setData] = useState<RevisionMes | null>(null);
   const [grupo, setGrupo] = useState("");
   const [clave, setClave] = useState("");
+  const [destino, setDestino] = useState<Destino | null>(null);
+  const [pases, setPases] = useState<PaseHecho[]>([]);
+  const pasar: Pasar = useCallback(async (p, monto) => {
+    if (!destino) throw new Error("Elegí arriba a qué Forecast y mes pasar.");
+    const fmt = monto.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    if (!window.confirm(`¿Pasar ${fmt} de ${p.c} ${p.nom} (${p.d}) a ${destino.version}, ${MESES[destino.mes - 1]}?`)) return null;
+    try {
+      const r = await pasarAlForecast({ scenario_id: destino.id, mes: destino.mes, depto: p.d, cuenta: p.c, monto, nombre: p.nom });
+      setPases(x => [r, ...x]);
+      return r;
+    } catch (e) {
+      throw new Error(mensaje(e));
+    }
+  }, [destino]);
 
   const cargarOpciones = useCallback(async () => {
     const o = await revisionOpciones();
@@ -375,7 +390,11 @@ export default function RevisionDelMes() {
             <div style={{ marginBottom: 12 }}>
               <Pestanas chica valor={hoja.clave} opciones={hojas.map(h => ({ k: h.clave, t: h.titulo }))} alElegir={setClave} />
             </div>
-            <Hoja key={`${data.anio}-${data.mes}-${hoja.clave}`} hoja={hoja} />
+            {hoja.clave === "pl-vs-forecast" && (
+              <BarraPase anio={data.anio} mes={data.mes} destino={destino} alElegir={setDestino} pases={pases} />
+            )}
+            <Hoja key={`${data.anio}-${data.mes}-${hoja.clave}`} hoja={hoja}
+                  pasar={hoja.clave === "pl-vs-forecast" ? pasar : undefined} />
           </div>
         </>
       )}

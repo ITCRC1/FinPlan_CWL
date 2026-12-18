@@ -29,7 +29,10 @@ import calendar
 from datetime import date, timedelta
 from types import SimpleNamespace
 
+from decimal import Decimal
+
 from fastapi import APIRouter, Depends, Query
+from pydantic import BaseModel, Field
 from fastapi.responses import Response
 from sqlalchemy import func, select
 from sqlalchemy import inspect as sa_inspect
@@ -708,3 +711,140 @@ async def excel(anio: int, mes: int, budget: str | None = Query(None),
     return Response(await asyncio.to_thread(construir, r),
                     media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                     headers={"Content-Disposition": f'attachment; filename="{nombre}"'})
+
+
+# ── Pasar plata al Forecast ──────────────────────────────────────────────────
+#
+# Owner, 2026-12-18: *«un box donde yo pongo el monto que voy a pasar al mes
+# siguiente y decirle al sistema agregar al mes forecast tal, y que haga el pase
+# automático desde acá»*. Lo que no se gastó (o se gastó de más) en el mes se
+# corre al que sigue, cuenta por cuenta, desde la pestaña Actual vs Forecast.
+#
+# Un Forecast subido saca su P&L del DETALLE por cuenta (`ActualEntry`) mientras
+# sus siete totales calcen con el RESUMEN por línea (`ActualPLLine`); si dejan de
+# calzar, vuelve al resumen y el pase no se vería. Por eso se mueven los dos con
+# la MISMA diferencia: la que produce el motor al recalcular el mes con y sin el
+# pase. Lo demás del resumen no se toca.
+
+class PaseIn(BaseModel):
+    scenario_id: str
+    mes: int = Field(ge=1, le=12)
+    depto: str
+    cuenta: str
+    monto: float = Field(description="en el sentido del P&L: + es más gasto o más ingreso")
+    nombre: str = ""
+
+
+async def _pl_del_detalle(db, sid: str, mes: int) -> dict[str, Decimal]:
+    from app.engine import pl_engine
+    from app.engine.recalculate import actual_rows_for_month, load_active_account_mappings, load_report_line_config
+    filas = await actual_rows_for_month(db, sid, mes)
+    # Igual que el motor (`_compute_pl_month_core`): con el mapeo si lo hay; si no, el cálculo por clases.
+    mappings, report_lines = await load_active_account_mappings(db), await load_report_line_config(db)
+    res = (pl_engine.calculate_pl_from_mapping(filas, mappings, report_lines) if mappings and report_lines
+           else pl_engine.calculate_full_pl(**pl_engine.build_actual_inputs(filas)))
+    return {L.line_code: Decimal(str(L.amount_usd)) for L in pl_engine.add_pl_aliases(res)}
+
+
+async def pasar_al_forecast(db, p: PaseIn) -> dict:
+    """Suma `monto` a la cuenta del departamento en el mes del Forecast. No hace commit."""
+    from app.engine.recalculate import _el_detalle_cuadra, compute_pl_month
+    from app.engine import pl_engine
+    from app.models.actual_entry import ActualEntry
+    from app.models.actual_pl_line import ActualPLLine
+    from app.revision_mes.base import eq
+
+    esc = await db.get(Scenario, p.scenario_id)
+    if esc is None:
+        raise ErrorApi(404, "escenario.no_encontrado")
+    if esc.type != "FORECAST":
+        raise ErrorApi(422, "pase.no_es_forecast")
+    if esc.is_locked:
+        raise ErrorApi(409, "escenario.enllavado_big_picture", version=esc.version)
+    if p.mes <= (esc.actuals_through or 0):
+        raise ErrorApi(409, "pase.mes_cerrado", version=esc.version, mes=MESES_ES[p.mes - 1].lower())
+    if abs(p.monto) < 0.005:
+        raise ErrorApi(422, "pase.monto_cero")
+    if p.cuenta[:1] not in "4567":
+        raise ErrorApi(422, "pase.no_llega_al_gop", cuenta=p.cuenta)
+    filas = (await db.execute(select(ActualEntry).where(ActualEntry.scenario_id == esc.id))).scalars().all()
+    if not filas:
+        raise ErrorApi(409, "pase.sin_detalle", version=esc.version)
+
+    linea = lambda L, k: next((float(x.amount_usd) for x in L if x.line_code == k), 0.0)   # noqa: E731
+    antes_pl = await compute_pl_month(db, esc, p.mes)
+    cuadraba = await _el_detalle_cuadra(db, esc)
+    antes = await _pl_del_detalle(db, esc.id, p.mes)
+
+    # La fila del Forecast que corresponde a esa cuenta: la de su departamento
+    # o la de un sub-departamento que la revisión junta con él. Si hay varias,
+    # la que más pesa ese mes; si no hay, una nueva en el departamento.
+    cand = [e for e in filas if eq(str(e.dept_code), str(e.account_code)) == (p.depto, p.cuenta)]
+    if cand:
+        e = max(cand, key=lambda x: abs(x.get_month(p.mes) or 0))
+    else:
+        e = ActualEntry(scenario_id=esc.id, hotel_id=esc.hotel_id, dept_code=p.depto, account_code=p.cuenta,
+                        account_name=p.nombre or "", outlet="")
+        for m in range(1, 13):
+            e.set_month(m, Decimal("0"))
+        db.add(e)
+    # El signo con que se guarda el ingreso no es el mismo en todos los
+    # escenarios (un mayor lo trae como crédito; un Forecast subido, en
+    # positivo). No se supone: se prueba y se mira qué le hizo al GOP. Más
+    # ingreso tiene que subirlo y más gasto bajarlo.
+    previo = Decimal(str(e.get_month(p.mes) or 0))
+    monto = Decimal(str(round(p.monto, 4)))
+    esperado = monto if p.cuenta[:1] == "4" else -monto
+    signo = 1
+    e.set_month(p.mes, previo + monto)
+    await db.flush()
+    despues = await _pl_del_detalle(db, esc.id, p.mes)
+    mueve = despues.get("TOTAL_GOP", Decimal("0")) - antes.get("TOTAL_GOP", Decimal("0"))
+    if abs(mueve + esperado) < abs(mueve - esperado):
+        signo = -1
+        e.set_month(p.mes, previo - monto)
+        await db.flush()
+        despues = await _pl_del_detalle(db, esc.id, p.mes)
+    mueve = despues.get("TOTAL_GOP", Decimal("0")) - antes.get("TOTAL_GOP", Decimal("0"))
+    if abs(mueve - esperado) > Decimal("0.01"):
+        # La cuenta no llega al GOP (o cae en una línea que se reparte): no se adivina.
+        raise ErrorApi(422, "pase.no_llega_al_gop", cuenta=p.cuenta)
+    resumen = (await db.execute(select(ActualPLLine).where(
+        ActualPLLine.scenario_id == esc.id, ActualPLLine.month == p.mes))).scalars().all()
+    for r in resumen:
+        d = despues.get(r.line_code, Decimal("0")) - antes.get(r.line_code, Decimal("0"))
+        if d:
+            r.amount_usd = (r.amount_usd or Decimal("0")) + d
+    await db.flush()
+    if cuadraba and resumen and not await _el_detalle_cuadra(db, esc):
+        raise ErrorApi(409, "pase.descuadra", version=esc.version)
+
+    despues_pl = await compute_pl_month(db, esc, p.mes)
+    gop = lambda L: linea(L, "TOTAL_GOP") or linea(L, "GOP")   # noqa: E731
+    return {"forecast": esc.version, "mes": p.mes, "depto": e.dept_code, "cuenta": p.cuenta,
+            "monto": p.monto, "cuenta_antes": float(previo) * signo, "cuenta_despues": float(e.get_month(p.mes)) * signo,
+            "gop_cambio": float(mueve),
+            "gop_antes": gop(antes_pl), "gop_despues": gop(despues_pl),
+            "neta_antes": linea(antes_pl, "NET_PROFIT"), "neta_despues": linea(despues_pl, "NET_PROFIT")}
+
+
+@router.post("/revision-mes/pase-forecast/")
+async def pase_forecast(body: PaseIn, db: AsyncSession = Depends(get_db), _=Depends(get_current_user)):
+    """Pasa un monto de una cuenta al mes de un Forecast (lo que se corre al mes siguiente)."""
+    r = await pasar_al_forecast(db, body)
+    await db.commit()
+    return r
+
+
+@router.get("/revision-mes/destinos-pase/{anio}/{mes}/")
+async def destinos_pase(anio: int, mes: int, db: AsyncSession = Depends(get_db), _=Depends(get_current_user)):
+    """A qué Forecast y a qué mes se puede pasar: los que todavía proyectan el mes siguiente.
+
+    Por defecto el ★ Current y el mes que sigue al revisado.
+    """
+    sig = mes + 1
+    lista = [e for e in await _escenarios(db, anio, "FORECAST")
+             if not e.is_locked and (e.actuals_through or 0) < 12]
+    return {"mes": sig if sig <= 12 else None,
+            "forecast": [{"id": e.id, "version": e.version, "current": bool(e.is_current_forecast),
+                          "desde_mes": (e.actuals_through or 0) + 1} for e in lista]}

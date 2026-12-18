@@ -150,6 +150,16 @@ _PCT_ENORME = '">999%";"<-999%"'
 
 def _dibujar(ws, h: dict, r: dict, lugares: dict) -> None:
     """Dibuja una hoja. En `lugares` anota dónde quedó cada cuenta: `{(departamento, cuenta): (hoja, celda)}`."""
+    # El recuadro para pasar plata al Forecast es de la pantalla: en el Excel sería una columna vacía.
+    fuera = [j for j, c in enumerate(h["cols"]) if c["f"] == "pase"]
+    if fuera:
+        q = lambda xs: [x for j, x in enumerate(xs) if j not in fuera]   # noqa: E731
+        reind = {j: j - sum(1 for k in fuera if k < j) for j in range(len(h["cols"])) if j not in fuera}
+        h = {**h, "cols": q(h["cols"]),
+             "filas": [{**f, "v": q(f["v"]),
+                        **({"f": {str(reind[int(k)]): v for k, v in f["f"].items() if int(k) in reind}} if f.get("f") else {}),
+                        **({"m": {str(reind[int(k)]): v for k, v in f["m"].items() if int(k) in reind}} if f.get("m") else {})}
+                       for f in h["filas"]]}
     cols = h["cols"]
     # Donde ya hay departamentos, la cuenta va sin negrita ni fondo: si todo resalta, nada resalta.
     con_depto = any(f["t"] == "dep" for f in h["filas"])
