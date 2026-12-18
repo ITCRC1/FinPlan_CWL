@@ -194,9 +194,9 @@ def cargar(path):
 
     # ── overhead ────────────────────────────────────────────────────────
     OH = collections.OrderedDict([
-        ('Administration', dict(lin=['OH_ADMIN'], cos=[], pay_depts=['0180'])),
+        # La comision de tarjeta va dentro de Administracion (owner 2026-12-17).
+        ('Administration', dict(lin=['OH_ADMIN', 'OH_CC_COMMISSIONS'], cos=[], pay_depts=['0180'])),
         ('Sales & Marketing', dict(lin=['OH_SALES_MARKETING'], cos=[], pay_depts=['0190'])),
-        ('Credit Card Commissions', dict(lin=['OH_CC_COMMISSIONS'], cos=[], pay_depts=[])),
         ('Maintenance', dict(lin=['OH_MAINTENANCE'], cos=[], pay_depts=['0200'])),
         ('Information Systems', dict(lin=['OH_INFORMATION_SYSTEM'], cos=['COH_INFORMATION_SYSTEM'], pay_depts=['0230'])),
         ('Utilities', dict(lin=['OH_UTILITIES'], cos=[], pay_depts=[])),

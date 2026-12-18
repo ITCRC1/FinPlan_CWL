@@ -85,9 +85,12 @@ UTILIDAD_DEPTO = [
     ("Other", ["PROFIT_MISC_OTHER"]),
 ]
 OVERHEAD = [
-    ("Administrative & General", ["OH_ADMIN", "OH_EMPLOYEE_BENEFITS", "COH_EMPLOYEE_BENEFITS"]),
+    # La comision de tarjeta es OPEX de Administracion (owner 2026-12-17): nunca
+    # fila suelta. `OH_CC_COMMISSIONS` solo la llena el reporte a SCP; se deja en
+    # la lista por si llega de un dato viejo.
+    ("Administrative & General", ["OH_ADMIN", "OH_EMPLOYEE_BENEFITS", "COH_EMPLOYEE_BENEFITS",
+                                  "OH_CC_COMMISSIONS"]),
     ("Sales & Marketing", ["OH_SALES_MARKETING"]),
-    ("Credit card commissions", ["OH_CC_COMMISSIONS"]),
     ("Maintenance", ["OH_MAINTENANCE"]),
     ("Information systems (IT)", ["OH_INFORMATION_SYSTEM", "COH_INFORMATION_SYSTEM"]),
     ("Utilities (energy & water)", ["OH_UTILITIES"]),

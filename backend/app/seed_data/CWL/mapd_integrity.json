@@ -142,6 +142,11 @@
       "destino_finplan": "0155"
     },
     {
+      "codigo": "0156",
+      "nombre_integrity": "Departamento 0156 (comisiones de Tours)",
+      "destino_finplan": "0150"
+    },
+    {
       "codigo": "0160",
       "nombre_integrity": "Departamento de Lavanderia",
       "destino_finplan": "0162"

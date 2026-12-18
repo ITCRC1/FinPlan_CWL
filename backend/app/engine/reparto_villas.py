@@ -99,13 +99,13 @@ CONCEPTOS = (
     Concepto("TOURS", (), MARGEN, ingreso=("REV_TOURS",), utilidad="PROFIT_TOURS"),
     Concepto("TRANSPORT", (), MARGEN, ingreso=("REV_TRANSPORTATION",),
              utilidad="PROFIT_TRANSPORTATION"),
-    Concepto("ADMIN", ("OH_ADMIN", "COH_ADMIN"), OCC),
+    # La comision de tarjeta va dentro de Administracion (owner, 2026-12-17); su
+    # concepto propio ("CC") quedo sin plata. Misma base: ocupacion.
+    Concepto("ADMIN", ("OH_ADMIN", "COH_ADMIN", "OH_CC_COMMISSIONS"), OCC),
     Concepto("SALES", ("OH_SALES_MARKETING", "COH_SALES_MARKETING"), OCC),
     Concepto("MAINTENANCE", ("OH_MAINTENANCE", "COH_MAINTENANCE"), AVAIL),
     Concepto("UTILITIES", ("OH_UTILITIES", "COH_UTILITIES"), OCC),
     Concepto("IT", ("OH_INFORMATION_SYSTEM", "COH_INFORMATION_SYSTEM"), OCC),
-    # Ojo: Villas ya paga comisiones en su propio OPEX.
-    Concepto("CC", ("OH_CC_COMMISSIONS",), OCC),
     Concepto("INSURANCE", ("PROPERTY_INSURANCE",), AVAIL, bajo_gop=True),
     Concepto("DIRECTO", (), MONTO),
 )

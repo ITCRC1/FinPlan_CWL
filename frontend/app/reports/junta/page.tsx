@@ -64,8 +64,8 @@ const LINEAS_INGRESO = [
 const LINEAS_GASTO: { codes: string[]; label: string; lk?: string }[] = [
   { codes: ["OH_MAINTENANCE"], label: "Mantenimiento" },
   { codes: ["OH_SALES_MARKETING"], label: "Ventas y Mercadeo" },
-  { codes: ["OH_ADMIN"], label: "Administración" },
-  { codes: ["OH_CC_COMMISSIONS"], label: "Comisiones de tarjetas de crédito" },
+  // La comisión de tarjeta es OPEX de Administración (owner, 2026-12-17): nunca fila suelta.
+  { codes: ["OH_ADMIN", "OH_CC_COMMISSIONS"], label: "Administración" },
   { codes: ["OH_INFORMATION_SYSTEM", "COH_INFORMATION_SYSTEM"], label: "Sistemas de Información" },
   { codes: ["OH_UTILITIES"], label: "Energéticos" },
   { codes: ["OH_CAFETERIA", "COH_CAFETERIA"], lk: "cafeteriaNet", label: "Cafetería (neto del reparto)" },

@@ -112,7 +112,7 @@ async def _residuales(session, scenario: Scenario, meses: list[int],
     No se descartan: ingreso → fila 19, gasto → fila 36, y siempre al panel de
     excepciones. La naturaleza se deduce de la clase de cuenta (4xxx = ingreso).
     """
-    mappings = await load_active_account_mappings(session, periodo=periodo)
+    mappings = await load_active_account_mappings(session, periodo=periodo, reporte_scp=True)
     resolver = construir_resolvedor(mappings)
 
     ingreso = gasto = ZERO

@@ -419,6 +419,6 @@ def test_el_periodo_entra_en_la_llave_del_cache():
     import inspect
     from app.engine import recalculate
     src = inspect.getsource(recalculate.load_active_account_mappings)
-    assert 'clave = ("account_mapping", report_id, periodo)' in src
+    assert ('clave = ("account_mapping", report_id, periodo, reporte_scp)' in src)
     src_anual = inspect.getsource(recalculate._pl_del_ano)
     assert "(_CLAVE_ANUAL, scenario.id, periodo)" in src_anual

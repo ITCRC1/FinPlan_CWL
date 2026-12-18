@@ -539,7 +539,7 @@ NONOP_ACCOUNT_LINE: dict[str, str] = {
     "8035": "BANK_INTEREST",        # INTEREST ON LOANS
     "8040": "DEPRECIATION",         # DEPRECIATION
     "8045": "FINANCIAL_LOSSES",     # EXCHANGE GAIN/LOSSES
-    "8050": "BANK_INTEREST",        # (alias histórico)
+    "8050": "OTHER_EXPENSES",       # OTHER OWNERS' EXPENSES (owner 2026-12-17; antes alias de BANK_INTEREST)
     "8060": "INCOME_TAXES",         # INCOME TAX
     "8090": "FINANCIAL_LOSSES",     # Financial Losses (ajuste de reconciliación)
 }

@@ -17,7 +17,7 @@ from datetime import datetime
 import uuid
 from decimal import Decimal
 
-from sqlalchemy import select, delete, func
+from sqlalchemy import select, delete, func, or_
 
 from app.models.scenario import Scenario, actual_de_verdad
 from app.models.exchange_rate import ExchangeRate, get_tc_for_month
@@ -348,8 +348,19 @@ def _vigente_en(m, periodo: str | None) -> bool:
     return True
 
 
+#: `active_status` de las reglas que SOLO usa el reporte a SCP (owners_q).
+#:
+#: Owner, 2026-12-17: *«las comisiones de tarjetas deben aparecer como opex en
+#: administracion. nunca solo en overhead»* — y *«solo deja igual en el reporte
+#: para scp»*. La cuenta 7120 va a `OH_ADMIN` en todo FinPlan, todos los meses;
+#: SCP sigue pidiéndola en su fila aparte (D9). Una regla `SCP` no la ve nadie
+#: más: todas las consultas directas al mapeo filtran `active_status == "YES"`.
+SOLO_SCP = "SCP"
+
+
 async def load_active_account_mappings(
     session, report_id: str = "P&L_DETAIL_OWNERS", periodo: str | None = None,
+    reporte_scp: bool = False,
 ) -> list[dict]:
     """Return active account_mapping rows as plain dicts for pl_engine.
 
@@ -363,21 +374,26 @@ async def load_active_account_mappings(
     que hace que un período ya enviado a SCP siga devolviendo lo mismo.
     """
     cache = _cache_de_configuracion(session)
-    clave = ("account_mapping", report_id, periodo)
+    clave = ("account_mapping", report_id, periodo, reporte_scp)
     if clave in cache:
         # copia de la lista: si alguien la ordena o le agrega, no envenena al resto
         return list(cache[clave])
+    estados = ("YES", SOLO_SCP) if reporte_scp else ("YES",)
     rows = (await session.execute(
         select(AccountMapping)
-        .where(AccountMapping.report_id == report_id, AccountMapping.active_status == "YES")
+        .where(AccountMapping.report_id == report_id,
+               AccountMapping.active_status.in_(estados))
     )).scalars().all()
     rows = [m for m in rows if _vigente_en(m, periodo)]
+    # La regla de SCP gana: `construir_resolvedor` se queda con la PRIMERA que ve
+    # para cada (depto, cuenta), así que va adelante.
+    rows.sort(key=lambda m: m.active_status != SOLO_SCP)
     salida = [
         {
             "account_code": m.account_code,
             "dept_code": m.dept_code or "",
             "report_line_code": m.report_line_code,
-            "active_status": m.active_status,
+            "active_status": "YES",
             "rollup_operator": m.rollup_operator,
         }
         for m in rows
@@ -386,15 +402,26 @@ async def load_active_account_mappings(
     return list(salida)
 
 
-async def load_report_line_config(session, report_id: str = "P&L_DETAIL_OWNERS") -> list[dict]:
-    """Return active report_line_config rows as plain dicts for pl_engine."""
+async def load_report_line_config(session, report_id: str = "P&L_DETAIL_OWNERS",
+                                  reporte_scp: bool = False) -> list[dict]:
+    """Return active report_line_config rows as plain dicts for pl_engine.
+
+    Con `reporte_scp`, también las líneas que solo existen para SCP (inactivas
+    para el resto de FinPlan): las que reciben una regla `SOLO_SCP`. Hoy es
+    `OH_CC_COMMISSIONS`."""
     cache = _cache_de_configuracion(session)
-    clave = ("report_line_config", report_id)
+    clave = ("report_line_config", report_id, reporte_scp)
     if clave in cache:
         return list(cache[clave])
+    condicion = ReportLineConfig.active == True
+    if reporte_scp:
+        de_scp = select(AccountMapping.report_line_code).where(
+            AccountMapping.report_id == report_id,
+            AccountMapping.active_status == SOLO_SCP)
+        condicion = or_(condicion, ReportLineConfig.line_code.in_(de_scp))
     rows = (await session.execute(
         select(ReportLineConfig)
-        .where(ReportLineConfig.report_id == report_id, ReportLineConfig.active == True)
+        .where(ReportLineConfig.report_id == report_id, condicion)
         .order_by(ReportLineConfig.display_order)
     )).scalars().all()
     salida = [
@@ -405,7 +432,8 @@ async def load_report_line_config(session, report_id: str = "P&L_DETAIL_OWNERS")
             "line_type": r.line_type,
             "display_order": r.display_order,
             "calculation_logic": r.calculation_logic,
-            "active": r.active,
+            # Las líneas de SCP vienen apagadas para el resto: acá están activas.
+            "active": r.active or reporte_scp,
         }
         for r in rows
     ]
@@ -658,8 +686,10 @@ async def _detalle_fino_si_cuadra(session, scenario, month: int,
     filas = await actual_rows_for_month(session, scenario.id, month)
     if not filas:
         return None
-    mappings = await load_active_account_mappings(session, periodo=periodo)
-    report_lines = await load_report_line_config(session)
+    mappings = await load_active_account_mappings(session, periodo=periodo,
+                                                  reporte_scp=periodo is not None)
+    report_lines = await load_report_line_config(session,
+                                                 reporte_scp=periodo is not None)
     if not mappings or not report_lines:
         return None
     return pl_engine.calculate_pl_from_mapping(filas, mappings, report_lines)
@@ -858,8 +888,10 @@ async def _compute_pl_month_core(
             return fino if fino is not None else pl_engine.actual_pl_from_lines(line_amounts)
         acct_rows = await actual_rows_for_month(session, scenario.id, month)
         if acct_rows:
-            mappings = await load_active_account_mappings(session, periodo=periodo)
-            report_lines = await load_report_line_config(session)
+            mappings = await load_active_account_mappings(
+                session, periodo=periodo, reporte_scp=periodo is not None)
+            report_lines = await load_report_line_config(
+                session, reporte_scp=periodo is not None)
             if mappings and report_lines:
                 return pl_engine.calculate_pl_from_mapping(acct_rows, mappings, report_lines)
             return pl_engine.calculate_full_pl(**pl_engine.build_actual_inputs(acct_rows))
@@ -889,8 +921,10 @@ async def _compute_pl_month_core(
     _meses_propios_en_curso(session, scenario).append(month)
 
     rev = revenue_line_dict(revenue_results[month])
-    mappings = await load_active_account_mappings(session, periodo=periodo)
-    report_lines = await load_report_line_config(session)
+    mappings = await load_active_account_mappings(session, periodo=periodo,
+                                                  reporte_scp=periodo is not None)
+    report_lines = await load_report_line_config(session,
+                                                 reporte_scp=periodo is not None)
     if mappings and report_lines:
         acct_rows = await checkbook_account_rows_for_month(session, scenario.id, month)
         nonop_seeds = await nonop_line_seeds_for_month(session, scenario.id, month)

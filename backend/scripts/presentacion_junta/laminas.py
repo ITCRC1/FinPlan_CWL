@@ -1494,7 +1494,7 @@ D.table(s, rows, 0.6, 1.1, 8.8, [3.2, 1.5, 1.5, 1.5, 1.1], rh=0.32, fs=11,
 OPX_N = [('OPEX_ROOMS', 'Rooms'), ('OPEX_FB', 'F&B'), ('OPEX_SPA', 'Spa'), ('OPEX_TOURS', 'Tours & activities'),
          ('OPEX_TRANSPORTATION', 'Transportation'), ('OPEX_RETAIL', 'Gift shop'), ('OPEX_TIENDA', 'Gift shop (store)'),
          ('OH_ADMIN', 'Administration'), ('OH_SALES_MARKETING', 'Sales & marketing'),
-         ('OH_CC_COMMISSIONS', 'Credit card commissions'), ('OH_MAINTENANCE', 'Maintenance'),
+         ('OH_MAINTENANCE', 'Maintenance'),
          ('OH_INFORMATION_SYSTEM', 'Information systems'), ('OH_UTILITIES', 'Utilities'),
          ('OH_CAFETERIA', 'Cafeteria'), ('OH_LAUNDRY', 'Laundry (internal)')]
 opm, opf = gl_mes(B, 'OPERATING_EXPENSES', 'linea'), gl_mes(F, 'OPERATING_EXPENSES', 'linea')
@@ -1689,12 +1689,10 @@ if HOTEL == 'CWL':
         f"Inventory grows {var_pct(kB['AV'], kF['AV'])} with the Villas Deluxe; maintenance cost grows "
         f"{var_pct(oh[B]['Maintenance']['gross'], oh[F]['Maintenance']['gross'])}."])
     pay_slide('Payroll Analysis – Maintenance', ['0200'], 'Maintenance')
-    oh_slide('Administration', 'Administration', ['OH_ADMIN'], [
+    # La comision de tarjeta va dentro de Administracion (owner, 2026-12-17).
+    oh_slide('Administration', 'Administration', ['OH_ADMIN', 'OH_CC_COMMISSIONS'], [
         f"Administration is {pct(oh[B]['Administration']['gross'] / TR_B)} of revenue "
-        f"(was {pct(oh[F]['Administration']['gross'] / TR_F)}).",
-        f"Credit card commissions (reported separately): {money(oh[F]['Credit Card Commissions']['opx'])} → "
-        f"{money(oh[B]['Credit Card Commissions']['opx'])}, "
-        f"{pct(oh[B]['Credit Card Commissions']['opx'] / TR_B)} of revenue."])
+        f"(was {pct(oh[F]['Administration']['gross'] / TR_F)})."])
     pay_slide('Payroll Analysis – Administration', ['0180'], 'Administration')
     oh_slide('Sales & Marketing', 'Sales & Marketing', ['OH_SALES_MARKETING'], [
         f"S&M is {pct(oh[B]['Sales & Marketing']['gross'] / TR_B)} of revenue (was "

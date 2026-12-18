@@ -730,7 +730,7 @@
       "parent_line_code": "SEC_OVERHEAD_EXPENSES",
       "calculation_logic": "Payroll + Opex for Administración",
       "format_hint": "currency/number",
-      "active": true
+      "active": false
     },
     {
       "report_id": "P&L_DETAIL_OWNERS",
@@ -3717,12 +3717,12 @@
       "financial_nature": "Expense",
       "rollup_operator": "SUM",
       "sign_rule": "Aggregate to line as positive display value; calculations subtract expense lines at subtotal level.",
-      "notes": " D9: hasta jun-2026 iba en A&G; desde jul-2026 va a OH_CC_COMMISSIONS.",
+      "notes": "Owner 2026-12-17: la comision de tarjeta es OPEX de Administracion en todo FinPlan, todos los meses. Solo el reporte a SCP la separa (fila OH_CC_COMMISSIONS, active_status SCP).",
       "dept_code": "0180",
-      "vigente_hasta": "2026-06"
+      "vigente_hasta": null
     },
     {
-      "active_status": "YES",
+      "active_status": "SCP",
       "report_id": "P&L_DETAIL_OWNERS",
       "report_line_code": "OH_CC_COMMISSIONS",
       "report_line_name": "Credit Card Commissions",
@@ -3735,7 +3735,7 @@
       "financial_nature": "Expense",
       "rollup_operator": "SUM",
       "sign_rule": "Aggregate to line as positive display value; calculations subtract expense lines at subtotal level.",
-      "notes": "D9: SCP exige la comision de tarjeta separada de A&G (su fila 29 se titula 'excl CC & ESDG').",
+      "notes": "D9: SCP exige la comision de tarjeta separada de A&G (su fila 29 se titula 'excl CC & ESDG'). Solo para el reporte a SCP: active_status SCP no lo ve el resto de FinPlan (owner 2026-12-17).",
       "dept_code": "0180",
       "vigente_desde": "2026-07"
     },
@@ -20844,6 +20844,40 @@
     {
       "active_status": "YES",
       "report_id": "P&L_DETAIL_OWNERS",
+      "rollup_operator": "SUM",
+      "financial_nature": "Expense",
+      "sign_rule": "Aggregate to line as positive display value; calculations subtract expense lines at subtotal level.",
+      "report_line_code": "COS_RETAIL",
+      "report_line_name": "Gift Shop Cost",
+      "report_section": "COST OF SALES",
+      "display_order": 47,
+      "source_origin": "Cost",
+      "source_department": "Departamento Gift Shop",
+      "account_code": "5223",
+      "account_name_example": "RETAIL STORE / OTHER RETAIL COST STORE COSTS",
+      "notes": "Owner 2026-12-17: Pre-Cierre nov-2026 la dejaba en DROP (US$249,45 del mes; US$20.538 en el ano). Integrity 5223-0151 -> FinPlan 0165.",
+      "dept_code": "0165"
+    },
+    {
+      "active_status": "YES",
+      "report_id": "P&L_DETAIL_OWNERS",
+      "rollup_operator": "SUM",
+      "financial_nature": "Expense",
+      "sign_rule": "Aggregate to line as positive display value; calculations subtract expense lines at subtotal level.",
+      "report_line_code": "OTHER_EXPENSES",
+      "report_line_name": "OTHER EXPENSES",
+      "report_section": "OWNER / NON-OP EXPENSES",
+      "display_order": 96,
+      "source_origin": "Below GOP",
+      "source_department": "Departamento de Property Expenses",
+      "account_code": "8050",
+      "account_name_example": "OTHER OWNERS' EXPENSES",
+      "notes": "Owner 2026-12-17: Pre-Cierre nov-2026 la dejaba en DROP. Integrity 8050-0240 -> FinPlan 0250.",
+      "dept_code": "0250"
+    },
+    {
+      "active_status": "YES",
+      "report_id": "P&L_DETAIL_OWNERS",
       "report_line_code": "COS_TIENDA",
       "report_line_name": "Tienda Cost",
       "report_section": "COST OF SALES",
@@ -20873,6 +20907,23 @@
       "rollup_operator": "SUM",
       "sign_rule": "Aggregate to line as positive display value; calculations subtract expense lines at subtotal level.",
       "notes": "El Private Bar esta modelado como TIENDA, con las mismas cuentas de costo que el Gift Shop (decision del owner, blindada por test_private_bar_aparte). Al agregar la 5201 al 0165 hay que agregarla aca tambien o los dos conjuntos dejan de ser identicos.",
+      "dept_code": "0121"
+    },
+    {
+      "active_status": "YES",
+      "report_id": "P&L_DETAIL_OWNERS",
+      "report_line_code": "COS_PRIVATE_BAR",
+      "report_line_name": "Private Bar Cost",
+      "report_section": "COST OF SALES",
+      "display_order": 47,
+      "source_origin": "Cost",
+      "source_department": "Departamento Private Bar",
+      "account_code": "5223",
+      "account_name_example": "RETAIL STORE / OTHER RETAIL COST STORE COSTS",
+      "financial_nature": "Expense",
+      "rollup_operator": "SUM",
+      "sign_rule": "Aggregate to line as positive display value; calculations subtract expense lines at subtotal level.",
+      "notes": "Gemela de la 5223 del 0165 (owner 2026-12-17): el Private Bar comparte el modelo de tienda, ver test_private_bar_aparte.",
       "dept_code": "0121"
     }
   ]

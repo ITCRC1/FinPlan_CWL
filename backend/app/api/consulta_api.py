@@ -313,7 +313,7 @@ async def consultar(
         # cuenta cae en lineas distintas segun donde este.
         lineas: dict[tuple, str] = {}
         for m in (await s.execute(select(AccountMapping))).scalars().all():
-            if getattr(m, "active_status", "YES") in ("NO",):
+            if getattr(m, "active_status", "YES") in ("NO", "SCP"):   # SCP: solo el reporte a SCP
                 continue
             lineas[(str(m.account_code or ""), str(m.dept_code or ""))] =                 m.report_line_code or ""
         maestro["__lineas__"] = lineas
