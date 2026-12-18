@@ -42,8 +42,8 @@ PRIMERA_FILA = FILA_ENCABEZADO + 1
 # Dólares sin centavos: la lista se arma en miles y los centavos solo agregan
 # ruido a doce columnas. El cero se muestra vacío para que se lea de un vistazo
 # en qué meses cae el gasto.
-USD = '$#,##0;($#,##0);""'
-USD_TOTAL = '$#,##0;($#,##0);"$0"'
+USD = '$#,##0.00;($#,##0.00);""'
+USD_TOTAL = '$#,##0.00;($#,##0.00);"$0.00"'
 
 # Amarillo pálido = celda que se puede escribir. Es la misma convención que ya
 # usan los otros Excel del sistema (beneficios, planilla), así que quien abre

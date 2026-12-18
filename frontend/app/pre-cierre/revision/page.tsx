@@ -55,7 +55,7 @@ const control: React.CSSProperties = {
 };
 const rotulo: React.CSSProperties = { display: "grid", gap: 4, fontSize: 12, color: "var(--text-secondary)" };
 const usd = (v: number) =>
-  `${v < 0 ? "-" : ""}$${Math.abs(v).toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
+  `${v < 0 ? "-" : ""}$${Math.abs(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 /** El `detail` del servidor, sin el «API 409: {json}» alrededor. */
 function mensaje(e: unknown): string {

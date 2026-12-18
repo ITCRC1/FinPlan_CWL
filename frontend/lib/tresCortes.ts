@@ -54,7 +54,7 @@ export const usd = (n: number | null) =>
     : (n < 0 ? "(" : "") + Math.abs(n).toLocaleString("en-US",
         { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + (n < 0 ? ")" : "");
 export const numero = (n: number | null) =>
-  n === null ? "" : n ? n.toLocaleString("en-US", { maximumFractionDigits: 0 }) : "—";
+  n === null ? "" : n ? n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "—";
 export const pct = (n: number | null) =>
   n === null ? "" : n ? (n * 100).toFixed(2) + "%" : "—";
 

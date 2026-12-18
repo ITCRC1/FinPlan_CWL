@@ -20,7 +20,7 @@ export const linea = (c: PLColumn | undefined, code: string) =>
   c?.lines.find(l => l.line_code === code)?.amount_usd ?? 0;
 
 export const dinero = (v: number) => {
-  const s = "$" + Math.abs(v).toLocaleString("en-US", { maximumFractionDigits: 0 });
+  const s = "$" + Math.abs(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   return Math.abs(v) < 0.5 ? "—" : (v < 0 ? `(${s})` : s);
 };
 const conteo = (v: number) => Math.round(v).toLocaleString("en-US");

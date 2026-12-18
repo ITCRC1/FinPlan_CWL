@@ -17,8 +17,8 @@ const COLUMNAS = 1 + ETIQ_FALLBACK.length + 1 + 1;
 
 /** Dólares, sin centavos. El cero sale vacío en las celdas de captura para que
  *  se vea de un golpe en qué meses cae el gasto; en los totales sí se escribe. */
-const dinero = (v: number) => v ? `$${v.toLocaleString("en-US", { maximumFractionDigits: 0 })}` : "";
-const dineroTot = (v: number) => `$${(v || 0).toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
+const dinero = (v: number) => v ? `$${v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : "";
+const dineroTot = (v: number) => `$${(v || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 const th: React.CSSProperties = {
   padding: "7px 6px", fontSize: 10, fontWeight: 800, textAlign: "right",
@@ -126,7 +126,7 @@ export function CapitalDetalle({ scenarioId, etiqueta }: { scenarioId: string; e
       // Se dice el antes y el después, sin interpretar por qué cambió: los que
       // faltan pueden ser renglones vacíos que el Excel no lleva, o filas que el
       // dueño borró a propósito, y desde acá no se distinguen.
-      setAviso(t("uploaded", { n: r.count, total: r.total.toLocaleString("en-US", { maximumFractionDigits: 0 }) })
+      setAviso(t("uploaded", { n: r.count, total: r.total.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) })
         + (r.count !== antes ? t("uploadedBefore", { antes }) : ""));
       await cargar();
     } catch (e) { setError(e instanceof Error ? e.message : t("uploadFailed")); setCargando(false); }

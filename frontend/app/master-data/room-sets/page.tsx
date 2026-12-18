@@ -23,7 +23,7 @@ const thNum: CSSProperties = { ...th, textAlign: "right", padding: "8px 6px", te
 const tdNum: CSSProperties = { padding: "5px 6px", textAlign: "right", fontSize: 12, fontVariantNumeric: "tabular-nums", borderBottom: "1px solid var(--border-subtle)", whiteSpace: "nowrap" };
 
 const money = (v: number) => (v < 0 ? "(" : "") + "$" +
-  Math.abs(v).toLocaleString("en-US", { maximumFractionDigits: 0 }) + (v < 0 ? ")" : "");
+  Math.abs(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + (v < 0 ? ")" : "");
 
 const TYPE_LABEL: Record<string, string> = { ACTUAL: "Actual", BUDGET: "Budget", FORECAST: "Forecast" };
 function scnLabel(s: Scenario) {

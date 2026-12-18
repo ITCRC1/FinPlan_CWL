@@ -618,7 +618,7 @@ export default function PayrollCheckbookPage() {
                         <input
                           key={`${pos.id}-${pos.salary_currency}-${pos.salary_amount}`}
                           defaultValue={pos.salary_currency === "CRC"
-                            ? Math.round(pos.salary_amount).toLocaleString("es-CR")
+                            ? Number(pos.salary_amount).toLocaleString("es-CR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
                             : pos.salary_amount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                           title={t("salaryEditHint")}
                           onBlur={e => {

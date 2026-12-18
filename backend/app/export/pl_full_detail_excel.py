@@ -40,7 +40,7 @@ from app.export.excel_base import (
 )
 
 # Negativos entre paréntesis y en rojo; el cero NO se imprime.
-FMT_USD = '#,##0;[Red](#,##0);""'
+FMT_USD = '#,##0.00;[Red](#,##0.00);""'
 FMT_PCT = '0.0%;[Red](0.0%);""'
 FMT_NUM = '#,##0;[Red](#,##0);""'
 

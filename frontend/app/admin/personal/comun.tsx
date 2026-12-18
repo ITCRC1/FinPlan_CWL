@@ -4,9 +4,9 @@ import { useTranslations } from "next-intl";
 
 const n0 = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
 const n2 = new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-export const crc = (x: number | null | undefined) => (x == null ? "—" : `₡${n0.format(x)}`);
+export const crc = (x: number | null | undefined) => (x == null ? "—" : `${x < 0 ? "-" : ""}₡${n2.format(Math.abs(x))}`);
 export const crc2 = (x: number) => `${x < 0 ? "-" : ""}₡${n2.format(Math.abs(x))}`;
-export const usd = (x: number) => `$${n0.format(x)}`;
+export const usd = (x: number) => `${x < 0 ? "-" : ""}$${n2.format(Math.abs(x))}`;
 export const dias = (x: number) => (Number.isInteger(x) ? String(x) : n2.format(x));
 /** «2026-11-30» → «30/11/2026», sin pasar por Date: la zona horaria corría un día. */
 export const fecha = (iso: string | null | undefined) => (iso ? iso.slice(0, 10).split("-").reverse().join("/") : "—");

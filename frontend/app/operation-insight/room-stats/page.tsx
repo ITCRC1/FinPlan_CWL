@@ -25,7 +25,7 @@ function scnLabel(s: Scenario) {
   return (!s.version || ["actual","from-xlsx"].includes(s.version)) ? `${t} ${s.year}` : `${t} ${s.year} · ${s.version}`;
 }
 const money = (v: number) => "$" + v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const money0 = (v: number) => "$" + Math.round(v).toLocaleString("en-US");
+const money0 = (v: number) => "$" + v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const int = (v: number) => Math.round(v).toLocaleString("en-US");
 
 // Paleta navy/gold (como la referencia ejecutiva)

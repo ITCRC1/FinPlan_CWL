@@ -37,7 +37,7 @@ const BTN: React.CSSProperties = {
 const TD: React.CSSProperties = {
   padding: "4px 10px", borderBottom: "1px solid var(--border-subtle, #3334)",
 };
-const USD = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 0 });
+const USD = (n: number) => n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 export default function LineasObligatoriasPage() {
   const t = useTranslations("reqLines");

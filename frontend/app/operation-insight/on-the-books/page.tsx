@@ -100,7 +100,7 @@ type Report = {
 };
 
 const money = (v: number) =>
-  v < 0 ? `(${Math.round(Math.abs(v)).toLocaleString()})` : Math.round(v).toLocaleString();
+  v < 0 ? `(${Math.abs(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })})` : v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const dec = (v: number) => v.toLocaleString(undefined, { maximumFractionDigits: 1 });
 const pct = (v: number) => `${(v * 100).toFixed(1)}%`;
 const neg = (v: number) => (v < 0 ? "text-red-400" : "");
@@ -532,7 +532,7 @@ export default function OnTheBooksPage() {
       // se mostraba acá era la suma de todos —$6.315.043 cuando el 2026 solo
       // eran $4.513.865— y el owner lo cazó justamente porque «ninguno de los
       // escenarios tiene ese saldo». No lo tenía ninguno: eran tres años juntos.
-      const detalle = r.por_anio.map(a => `${a.year}: $${Math.round(a.revenue).toLocaleString("en-US")} (${a.noches.toLocaleString("en-US")} ${t("nochesUnidad")})`).join(" · ");
+      const detalle = r.por_anio.map(a => `${a.year}: $${a.revenue.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} (${a.noches.toLocaleString("en-US")} ${t("nochesUnidad")})`).join(" · ");
       setUploadMsg(t("xmlOk", { corte: fmtCorte(wk), dias: String(r.days), detalle }));
       setRefreshKey(k => k + 1);
     } catch (ex) {

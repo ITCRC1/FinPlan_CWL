@@ -38,11 +38,11 @@ _TINTA = {"sec": "1F3A4D", "tot": "D9E4EA", "sub": "EEF3F6", "dep": "DDE7ED"}
 _GRUPO = {"Resumen": "1F3A4D", "Estados financieros": "2B5C8A", "Reportes": "3F6F8F", "Repartos": "0F766E", "Ingresos": "1E6B52", "Costo": "9A5B13",
           "Planilla": "5B4B8A", "Opex y propiedad": "8B3A3A"}
 _FORMATO = {
-    "usd": '#,##0;(#,##0);"-"', "usd2": '#,##0.00;(#,##0.00);"-"',
+    "usd": '#,##0.00;(#,##0.00);"-"', "usd2": '#,##0.00;(#,##0.00);"-"',
     "pct": '0.0%;-0.0%;"-"', "pct2": '0.00%;-0.00%;"-"',
     "n": '#,##0;-#,##0;"-"', "n1": '#,##0.0;-#,##0.0;"-"',
-    "var": '#,##0;(#,##0);"-"', "varp": '0.0%;-0.0%;"-"',
-    "fav": '#,##0;(#,##0);"-"', "favp": '0.0%;-0.0%;"-"', "cero": '#,##0;(#,##0);0',
+    "var": '#,##0.00;(#,##0.00);"-"', "varp": '0.0%;-0.0%;"-"',
+    "fav": '#,##0.00;(#,##0.00);"-"', "favp": '0.0%;-0.0%;"-"', "cero": '#,##0.00;(#,##0.00);0',
 }
 #: El mes que se revisa, el Forecast y el Budget: encabezado, fila normal, fila de total.
 #: Los mismos colores que la pantalla (`Hoja.tsx`, `VERSION`).

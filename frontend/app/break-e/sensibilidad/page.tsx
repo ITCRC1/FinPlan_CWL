@@ -170,7 +170,7 @@ export default function SensibilidadBE() {
                         }}
                           title={esPresup ? t("elPresupuesto") : undefined}>
                           {c === null ? "—"
-                            : c.toLocaleString("en-US", { maximumFractionDigits: 0 })}
+                            : c.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                         </td>
                       );
                     })}

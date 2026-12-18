@@ -424,8 +424,8 @@ export default function DashboardPage() {
         <KpiCard label="GOP"           main={mainPL ? lineVal(mainPL,"TOTAL_GOP",month,useYtd)       : null} comps={lineComps("TOTAL_GOP")} fmt={fmtK} />
         <KpiCard label="Net Profit"    main={mainPL ? lineVal(mainPL,"NET_PROFIT",month,useYtd)      : null} comps={lineComps("NET_PROFIT")} fmt={fmtK} />
         <KpiCard label="Occupancy %"   main={mainPL ? kpiOcc(mainPL,month,useYtd)    : null} comps={kpiComps(kpiOcc)} fmt={fmtPct} />
-        <KpiCard label="ADR"           main={mainPL ? kpiADR(mainPL,month,useYtd)    : null} comps={kpiComps(kpiADR)} fmt={n => "$" + Math.round(n).toLocaleString()} />
-        <KpiCard label="RevPAR"        main={mainPL ? kpiRevPAR(mainPL,month,useYtd) : null} comps={kpiComps(kpiRevPAR)} fmt={n => "$" + Math.round(n).toLocaleString()} />
+        <KpiCard label="ADR"           main={mainPL ? kpiADR(mainPL,month,useYtd)    : null} comps={kpiComps(kpiADR)} fmt={n => "$" + n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} />
+        <KpiCard label="RevPAR"        main={mainPL ? kpiRevPAR(mainPL,month,useYtd) : null} comps={kpiComps(kpiRevPAR)} fmt={n => "$" + n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} />
       </div>
 
       {/* Charts */}

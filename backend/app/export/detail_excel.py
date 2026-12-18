@@ -163,7 +163,7 @@ def _escribir_verificacion(det, bmc: dict, verificacion: dict, nmeta: int) -> No
                 c = bmc.get((blk, int(m)))
                 if c:
                     cc = det.cell(r, c, round(float(v), 2))
-                    cc.number_format = "#,##0"
+                    cc.number_format = "#,##0.00"
         r += 1
 
 
@@ -209,7 +209,7 @@ def build_detail_workbook(dest_labels: list[str], accts: list[dict],
             for m in range(1, 13):
                 v = stats.get((blk, m), {}).get(field)
                 if v is not None:
-                    cc = det.cell(r, bmc[(blk, m)], round(float(v), 2)); cc.number_format = "#,##0"
+                    cc = det.cell(r, bmc[(blk, m)], round(float(v), 2)); cc.number_format = "#,##0.00"
         for j in range(1, NMETA + 1):
             det.cell(r, j).fill = STATF
         r += 1
@@ -316,7 +316,7 @@ def build_detail_workbook(dest_labels: list[str], accts: list[dict],
         det.cell(r, 3, rotulo_depto(a["dept_code"], dept_names))
         det.cell(r, 4, a["cuenta"]); det.cell(r, 5, a["nombre"])
         for (blk, m), v in a["vals"].items():
-            cc = det.cell(r, bmc[(blk, m)], round(float(v), 2)); cc.number_format = "#,##0"
+            cc = det.cell(r, bmc[(blk, m)], round(float(v), 2)); cc.number_format = "#,##0.00"
         r += 1
     for cl, w in [("A", 9), ("B", 13), ("C", 30), ("D", 9), ("E", 32)]:
         det.column_dimensions[cl].width = w

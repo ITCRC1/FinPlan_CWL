@@ -21,7 +21,7 @@ function scnLabel(s: Scenario) {
 
 const GOLD = "#c8a24a";
 const int0 = (v: number) => Math.round(v).toLocaleString("en-US");
-const m0 = (v: number) => "$" + Math.round(v).toLocaleString("en-US");
+const m0 = (v: number) => "$" + v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const f1 = (v: number) => v.toLocaleString("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
 type Merged = {

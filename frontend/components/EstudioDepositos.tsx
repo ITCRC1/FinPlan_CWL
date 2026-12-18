@@ -8,7 +8,7 @@ import { ESTUDIO_DEPOSITOS_2026 as E, ESTUDIO_TARJETA_2026 as TJ } from "@/lib/e
 
 const GOLD = "#c8a24a";
 const pct = (v: number | null | undefined, d = 0) => (v == null ? "—" : `${(v * 100).toFixed(d)}%`);
-const usd = (v: number | null | undefined) => (v == null ? "—" : Math.round(v).toLocaleString("en-US"));
+const usd = (v: number | null | undefined) => (v == null ? "—" : v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 
 const TXT = {
   es: {

@@ -20,7 +20,7 @@ export default function PushRevenueButton({
   const t = useTranslations("common");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
-  const money = (n: number) => "$" + Math.round(n).toLocaleString("en-US");
+  const money = (n: number) => "$" + n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
   async function run() {
     if (!scenarioId) return;

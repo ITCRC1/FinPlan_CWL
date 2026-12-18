@@ -41,7 +41,7 @@ const tdFijo: React.CSSProperties = {
 
 /** Dolares, sin decimales: los montos del reparto son grandes y la tabla es ancha. */
 const money = (v: number) => (v < 0 ? "(" : "") + "$" +
-  Math.abs(v).toLocaleString("en-US", { maximumFractionDigits: 0 }) + (v < 0 ? ")" : "");
+  Math.abs(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + (v < 0 ? ")" : "");
 const TYPE_LABEL: Record<string, string> = { ACTUAL: "Actual", BUDGET: "Budget", FORECAST: "Forecast" };
 function scnLabel(s: Scenario) {
   const t = TYPE_LABEL[s.type] ?? s.type;
@@ -1520,7 +1520,7 @@ export default function AllocationsConfigPage() {
         const colTot = (mi: number) => depts.reduce((s, d) => s + (caf[d]?.[mi] ?? 0), 0);
         const grand = depts.reduce((s, d) => s + ann(caf[d]), 0);
         const fmt = (v: number) => Math.abs(v) < 0.5 ? "—"
-          : (v < 0 ? "(" : "") + "$" + Math.abs(v).toLocaleString("en-US", { maximumFractionDigits: 0 }) + (v < 0 ? ")" : "");
+          : (v < 0 ? "(" : "") + "$" + Math.abs(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + (v < 0 ? ")" : "");
         const cell: React.CSSProperties = { textAlign: "right", padding: "4px 8px", whiteSpace: "nowrap" };
         return (
           <div style={{ marginTop: 28 }}>
@@ -1601,7 +1601,7 @@ export default function AllocationsConfigPage() {
         const sumDepts = (m: Record<string, number[]>, mi: number) =>
           Object.values(m).reduce((s, arr) => s + (arr[mi] ?? 0), 0);
         const fmt = (v: number) => Math.abs(v) < 0.5 ? "—"
-          : (v < 0 ? "(" : "") + "$" + Math.abs(v).toLocaleString("en-US", { maximumFractionDigits: 0 }) + (v < 0 ? ")" : "");
+          : (v < 0 ? "(" : "") + "$" + Math.abs(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + (v < 0 ? ")" : "");
         const cell: React.CSSProperties = { textAlign: "right", padding: "4px 8px", whiteSpace: "nowrap" };
         const sticky: React.CSSProperties = { position: "sticky", left: 0, background: "var(--bg-surface)" };
         const months = Array.from({ length: 12 }, (_, i) => i);
@@ -1753,7 +1753,7 @@ export default function AllocationsConfigPage() {
         const cuadra = MONTHS.every((_, i) => Math.abs(dif(i)) < 0.05);
 
         const m2 = (v: number) => Math.abs(v) < 0.005 ? "—"
-          : "$" + v.toLocaleString("en-US", { maximumFractionDigits: 0 });
+          : "$" + v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
         const fila = (r: Renglon) => (
           <tr key={`${r.lado}-${r.acct}-${r.dept}-${r.name}`}>

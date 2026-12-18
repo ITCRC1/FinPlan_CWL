@@ -588,7 +588,7 @@ export default function MappingAdminPage() {
                       <td style={{ padding: "5px 10px", fontFamily: "monospace", fontWeight: 700 }}>{u.account_code}</td>
                       <td style={{ padding: "5px 10px" }}>{u.account_name}</td>
                       <td style={{ padding: "5px 10px", textAlign: "right", fontFamily: "monospace", color: u.total_activity < 0 ? "var(--negative)" : "var(--text)" }}>
-                        {u.total_activity.toLocaleString("en-US", { maximumFractionDigits: 0 })}
+                        {u.total_activity.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                       </td>
                       <td style={{ padding: "5px 10px" }}>
                         <button style={{ ...BTN_PRIMARY, padding: "3px 12px", fontSize: 11 }}

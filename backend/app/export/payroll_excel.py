@@ -223,7 +223,7 @@ def export_payroll_to_excel(
 
             # editable: salary (G)
             sal_c = wc(COL_SALARY, sal)
-            sal_c.number_format = "#,##0;(#,##0)"; sal_c.alignment = align("right")
+            sal_c.number_format = "#,##0.00;(#,##0.00)"; sal_c.alignment = align("right")
             sal_c.fill = fill(C["amber_light"]); sal_c.font = font(bold=True, color=C["amber"], size=10)
             unlock(sal_c)
 
@@ -275,7 +275,7 @@ def export_payroll_to_excel(
                 f'SUM({fs}{row}:{fe}{row})*{sl}{row})'
             )
             rc = ws.cell(row=row, column=COL_REF, value=formula)
-            rc.number_format = "#,##0;(#,##0)"; rc.fill = fill(C["blue_light"])
+            rc.number_format = "#,##0.00;(#,##0.00)"; rc.fill = fill(C["blue_light"])
             rc.font = font(bold=True, color=C["navy"], size=10); rc.alignment = align("right")
             rc.border = border()
 

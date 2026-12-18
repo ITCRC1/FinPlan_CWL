@@ -27,7 +27,7 @@ import { useEffect, useState } from "react";
 import { getAvisoObligatorias, type AvisoObligatorias } from "@/lib/api";
 
 const USD = (n: number) =>
-  n.toLocaleString("en-US", { maximumFractionDigits: 0 });
+  n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 export default function AvisoLineasObligatorias({
   scenarioId, recargar = 0,

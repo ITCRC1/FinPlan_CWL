@@ -21,7 +21,7 @@ const td: CSSProperties = { padding: "8px 12px", borderBottom: "1px solid var(--
 const tdNum: CSSProperties = { padding: "8px", textAlign: "right", fontSize: 12.5, fontVariantNumeric: "tabular-nums", borderBottom: "1px solid var(--border-subtle)", whiteSpace: "nowrap" };
 
 const money = (v: number) => (v < 0 ? "(" : "") + "$" +
-  Math.abs(v).toLocaleString("en-US", { maximumFractionDigits: 0 }) + (v < 0 ? ")" : "");
+  Math.abs(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + (v < 0 ? ")" : "");
 const pct1 = (v: number) => (v * 100).toFixed(1) + "%";
 
 const TYPE_LABEL: Record<string, string> = { ACTUAL: "Actual", BUDGET: "Budget", FORECAST: "Forecast" };

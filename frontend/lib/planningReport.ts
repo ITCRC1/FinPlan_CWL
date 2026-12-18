@@ -810,7 +810,7 @@ const salarioEnRotulo = (monto: number, moneda: string) => {
   if (!monto) return "";
   const simbolo = moneda === "USD" ? "$" : moneda === "CRC" ? "₡" : "";
   return ` · ${simbolo}${monto.toLocaleString("en-US",
-    { maximumFractionDigits: 0 })}${simbolo ? "" : ` ${moneda}`}`;
+    { minimumFractionDigits: 2, maximumFractionDigits: 2 })}${simbolo ? "" : ` ${moneda}`}`;
 };
 
 /**

@@ -6,7 +6,7 @@ import { HOTEL_ID } from "@/lib/hotel";
 import { bajarCuadros, type FilaCuadro } from "@/lib/exportCuadro";
 import IrA from "@/components/IrA";
 
-const fmt = (n: number) => (n < 0 ? `(${Math.round(-n).toLocaleString()})` : Math.round(n).toLocaleString());
+const fmt = (n: number) => (n < 0 ? `(${(-n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })})` : n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 const scenLabel = (s: Scenario) => `${s.type} · ${s.version} · ${s.year}${s.is_current_forecast ? " ★ Current" : ""}`;
 // Working y Final son versiones protegidas: no se pueden borrar (regla de negocio).
 const isProtected = (s: Scenario) => /working|final/i.test(s.version);

@@ -27,7 +27,7 @@ from app.export.excel_base import C, workbook_to_bytes
 
 NAVY, NAVY_MID, CLARO, GRIS = C["navy"], C["navy_mid"], C["blue_light"], C["gray_light"]
 VERDE, AMBAR, ROJO = "1A7F5A", "B7791F", "C0392B"
-F_RN, F_USD, F_PCT = "#,##0", '"$"#,##0', "0.0%"
+F_RN, F_USD, F_PCT = "#,##0", '"$"#,##0.00', "0.0%"
 _lin = Side(style="thin", color=C["border"])
 BORDE = Border(left=_lin, right=_lin, top=_lin, bottom=_lin)
 

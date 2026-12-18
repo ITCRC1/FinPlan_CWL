@@ -45,7 +45,7 @@ const th: CSSProperties = { color: "var(--text-secondary)", fontWeight: 600, fon
 const thNum: CSSProperties = { ...th, textAlign: "right", textTransform: "none", letterSpacing: 0 };
 const tdNum: CSSProperties = { padding: "5px 10px", textAlign: "right", fontSize: 12.5, fontVariantNumeric: "tabular-nums", borderBottom: "1px solid var(--border-subtle)" };
 
-const money = (v: number) => (v ? "$" + v.toLocaleString("en-US", { maximumFractionDigits: 0 }) : "");
+const money = (v: number) => (v ? "$" + v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "");
 const TYPE_LABEL: Record<string, string> = { ACTUAL: "Actual", BUDGET: "Budget", FORECAST: "Forecast" };
 function scnLabel(s: Scenario) {
   const t = TYPE_LABEL[s.type] ?? s.type;

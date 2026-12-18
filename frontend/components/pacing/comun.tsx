@@ -55,7 +55,7 @@ export function useMeses(): string[] {
 
 // ───────────────────────────── formato ─────────────────────────────
 export const n0 = (v: number | null | undefined) =>
-  v == null || isNaN(v) ? "—" : Math.round(v).toLocaleString("en-US");
+  v == null || isNaN(v) ? "—" : v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 export const usd0 = (v: number | null | undefined) =>
   v == null || isNaN(v) ? "—" : (v < 0 ? "-$" : "$") + Math.abs(Math.round(v)).toLocaleString("en-US");
 export const pct = (v: number | null | undefined, d = 0) =>

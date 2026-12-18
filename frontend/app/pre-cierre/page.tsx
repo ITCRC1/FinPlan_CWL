@@ -593,7 +593,7 @@ function Hoja({ filas, hojaExcelUrl, t, moneda, setMoneda, hayCrc, vinoEnUsd }: 
    *  un monto en colones es exactamente el error que hace que alguien lea
    *  58.346 como cincuenta y ocho mil dólares. */
   const monto = (n: number) => moneda === "CRC"
-    ? "₡" + n.toLocaleString(undefined, { maximumFractionDigits: 0 })
+    ? "₡" + n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
     : usd(n);
   return (
     // `fin-scroll-x`: la convención de la app para un contenedor que scrollea

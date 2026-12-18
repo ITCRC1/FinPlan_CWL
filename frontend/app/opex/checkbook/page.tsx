@@ -43,7 +43,7 @@ function fmtUsdNum(v: string): number {
 function fmtUsdTxt(v: string | number) {
   const n = typeof v === "string" ? parseFloat(v) : v;
   if (!n || isNaN(n)) return "$0";
-  return "$" + n.toLocaleString("en-US", { maximumFractionDigits: 0 });
+  return "$" + n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
 function NumCell({ value, onSave, onPegar }: {
@@ -233,7 +233,7 @@ function AccountGroup({
           }}>
             {(line.currency ?? "USD") === "CRC" ? (
               <span title={`Equivale a ${fmtUsdTxt(line.annual_total)} con el tipo de cambio de cada mes`}>
-                ₡{Number(line.crc_annual ?? 0).toLocaleString("en-US", { maximumFractionDigits: 0 })}
+                ₡{Number(line.crc_annual ?? 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
               </span>
             ) : fmtUsd(line.annual_total)}
           </td>

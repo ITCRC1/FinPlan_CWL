@@ -214,6 +214,6 @@ export function BarraContexto(
 export const usd = (v: number | null | undefined) =>
   v === null || v === undefined ? "—"
     : v.toLocaleString("en-US", { style: "currency", currency: "USD",
-                                  maximumFractionDigits: 0 });
+                                  minimumFractionDigits: 2, maximumFractionDigits: 2 });
 export const pct = (v: number | null | undefined, dec = 1) =>
   v === null || v === undefined ? "—" : `${(v * 100).toFixed(dec)}%`;

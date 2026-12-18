@@ -68,7 +68,7 @@ export const TXT = {
 const fmt = (v: number | null | undefined) => {
   if (v == null || !isFinite(v)) return "";
   if (Math.abs(v) < 0.005) return "–";
-  const s = Math.abs(v).toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 0 });
+  const s = Math.abs(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   return v < 0 ? `(${s})` : s;
 };
 const pct = (v: unknown) => (typeof v === "number" ? `${+(v * 100).toFixed(2)}%` : "—");

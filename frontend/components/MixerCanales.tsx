@@ -64,7 +64,7 @@ const CAJA: React.CSSProperties = {
 
 const pct = (v: number, d = 2) => `${(v * 100).toFixed(d)}%`;
 const usd = (v: number) =>
-  v.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
+  v.toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 /** Un input de porcentaje que guarda fracción y muestra número entero. */
 function CeldaPct({ valor, onChange }: { valor: number; onChange: (v: number) => void }) {

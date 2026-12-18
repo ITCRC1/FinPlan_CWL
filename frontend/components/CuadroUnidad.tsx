@@ -14,7 +14,7 @@ import { getUnidad, type DetalleUnidad } from "@/lib/api";
 import type { Unidad } from "@/lib/unidad";
 
 const usd = (n: number) => Math.abs(n) < 0.005 ? "—"
-  : (n < 0 ? "-$" : "$") + Math.abs(n).toLocaleString("en-US", { maximumFractionDigits: 0 });
+  : (n < 0 ? "-$" : "$") + Math.abs(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const num = (n: number) => Math.abs(n) < 0.005 ? "—" : n.toLocaleString("en-US", { maximumFractionDigits: 1 });
 const pct = (n: number) => n ? (n * 100).toFixed(1) + "%" : "—";
 const suma = (v: number[]) => v.reduce((a, b) => a + b, 0);

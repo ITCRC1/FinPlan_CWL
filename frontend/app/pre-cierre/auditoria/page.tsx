@@ -47,7 +47,7 @@ const num: React.CSSProperties = {
 };
 
 const crc = (v: number) =>
-  v.toLocaleString("es-CR", { maximumFractionDigits: 0 });
+  v.toLocaleString("es-CR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 function Dato({ rotulo, valor, tono }: { rotulo: string; valor: string; tono?: string }) {
   return (

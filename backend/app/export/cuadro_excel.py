@@ -55,7 +55,7 @@ from app.export.excel_base import (
 # negativo en rojo y entre paréntesis, y el cero NO se imprime — una grilla
 # llena de ceros esconde las cifras que sí importan.
 FORMATOS = {
-    "usd":   '#,##0;[Red](#,##0);""',
+    "usd":   '#,##0.00;[Red](#,##0.00);""',
     "usd2":  '#,##0.00;[Red](#,##0.00);""',
     "pct":   '0.0%;[Red](0.0%);""',
     "num":   '#,##0;[Red](#,##0);""',

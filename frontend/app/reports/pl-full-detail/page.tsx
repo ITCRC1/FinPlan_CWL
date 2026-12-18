@@ -25,7 +25,7 @@ const tdNum: CSSProperties = { padding: "5px 8px", textAlign: "right", fontSize:
 /** El cero NO se imprime — es la convención del Excel y deja respirar la grilla. */
 function money(v: number): string {
   if (!v || Math.abs(v) < 0.005) return "";
-  const s = "$" + Math.abs(v).toLocaleString("en-US", { maximumFractionDigits: 0 });
+  const s = "$" + Math.abs(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   return v < 0 ? `(${s})` : s;
 }
 function pct1(v: number): string {

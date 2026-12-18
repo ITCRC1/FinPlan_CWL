@@ -15,7 +15,7 @@ import IrA from "@/components/IrA";
 
 // Los meses salen de `months.short` del catálogo; esto queda de respaldo.
 const MESES_FALLBACK = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
-const m0 = (v: number) => { if (!v) return "–"; const s = "$" + Math.abs(v).toLocaleString("en-US", { maximumFractionDigits: 0 }); return v < 0 ? `(${s})` : s; };
+const m0 = (v: number) => { if (!v) return "–"; const s = "$" + Math.abs(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); return v < 0 ? `(${s})` : s; };
 const Z = () => Array(12).fill(0) as number[];
 const GOLD = "#c8a24a";
 

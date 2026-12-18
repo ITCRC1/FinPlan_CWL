@@ -505,7 +505,7 @@ async def setup_cuenta_excel(
             v = f["montos"].get(str(a))
             if v is not None:
                 c = ws.cell(i, j, v)
-                c.number_format = "#,##0"
+                c.number_format = "#,##0.00"
         if not f["limpia"]:
             for j in range(1, len(cols) + 1):
                 ws.cell(i, j).fill = MAL
@@ -530,7 +530,7 @@ async def setup_cuenta_excel(
             wa.cell(r, 2, d["cuenta_nombre"])
             wa.cell(r, 3, d["clase_nombre"])
             if primera:
-                wa.cell(r, 4, d["monto_en_juego"]).number_format = "#,##0"
+                wa.cell(r, 4, d["monto_en_juego"]).number_format = "#,##0.00"
                 primera = False
             wa.cell(r, 5, ln["linea_nombre"])
             wa.cell(r, 6, ln["linea_code"])
@@ -547,7 +547,7 @@ async def setup_cuenta_excel(
                     continue
                 if c["estado"] == "usa":
                     cell = wa.cell(r, j, c["monto"])
-                    cell.number_format = "#,##0"
+                    cell.number_format = "#,##0.00"
                 else:
                     # `estado` es el código con el que decide el frontend; acá
                     # se escribe, así que acá se traduce.

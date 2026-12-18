@@ -27,7 +27,7 @@ function scnLabel(s: Scenario) {
 
 function usd(n: number) {
   if (!n) return "—";
-  const s = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 }).format(Math.abs(n));
+  const s = new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Math.abs(n));
   return n < 0 ? `(${s})` : s;
 }
 
@@ -943,7 +943,7 @@ function agrupar(sup: CfdSupuesto[]): Record<string, CfdSupuesto[]> {
 function fmtSup(x: CfdSupuesto): string {
   if (typeof x.valor === "string") return x.valor;
   if (x.tipo === "pct") return `${(x.valor * 100).toFixed(2).replace(/\.00$/, "")}%`;
-  if (x.tipo === "usd") return `$${new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 }).format(x.valor)}`;
+  if (x.tipo === "usd") return `$${new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(x.valor)}`;
   if (x.tipo === "x") return `${x.valor.toFixed(2)}×`;
   return String(x.valor);
 }

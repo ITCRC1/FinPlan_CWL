@@ -20,7 +20,7 @@ function scnLabel(s: Scenario) {
 }
 
 const lineAmt = (m: PLMonthly["months"][number] | undefined, code: string) => m?.lines.find(l => l.line_code === code)?.amount_usd ?? 0;
-const money0 = (v: number) => "$" + Math.round(v).toLocaleString("en-US");
+const money0 = (v: number) => "$" + v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const numF = (v: string) => { const n = parseFloat((v || "").toString().replace(/[, $]/g, "")); return isNaN(n) ? 0 : n; };
 type ER = { month: number; rev: string; rrev: string; occ: string; pax: string };
 const ECOLS: ("rev"|"rrev"|"occ"|"pax")[] = ["rev", "rrev", "occ", "pax"];
@@ -318,7 +318,7 @@ export function OnTheBooksPanel({ budgetInicial, soloLectura }: {
       const r = await importOtbXml(otbId, week, files[0], files[1]);
       // Un archivo multi-año no tiene UN total: se reporta año por año. El
       // «FY rev» que decía antes era la suma de todos ellos.
-      const detalle = r.por_anio.map(a => `${a.year}: $${Math.round(a.revenue).toLocaleString("en-US")} (${a.noches.toLocaleString("en-US")} ${t("nochesUnidad")})`).join(" · ");
+      const detalle = r.por_anio.map(a => `${a.year}: $${a.revenue.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} (${a.noches.toLocaleString("en-US")} ${t("nochesUnidad")})`).join(" · ");
       setMsg(t("panelXmlOk", { corte: corteLabel, dias: String(r.days), detalle }));
       load(budId, otbId, week, anio);
       refreshWeeks(otbId);

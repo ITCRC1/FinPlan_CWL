@@ -21,7 +21,7 @@ import { sharedScenarioOr, usePlanningScenarioConUrl } from "@/lib/planningScena
 
 const suma = (v: number[]) => v.reduce((a, b) => a + b, 0);
 const usd = (n: number) => Math.abs(n) < 0.5 ? "—"
-  : (n < 0 ? "-$" : "$") + Math.abs(n).toLocaleString("en-US", { maximumFractionDigits: 0 });
+  : (n < 0 ? "-$" : "$") + Math.abs(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const pct = (n: number) => (n * 100).toFixed(1) + "%";
 
 /** El gasto del mes que entra en el criterio: la línea menos las cuentas destildadas. */
