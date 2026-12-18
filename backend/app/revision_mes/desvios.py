@@ -36,7 +36,9 @@ def _grupos(h: dict, mes_pasado: str, hay: dict) -> list[dict]:
     """Las columnas que se comparan: `{a, plan: [...], p: mes pasado, var: la de variación}`."""
     cols = h["cols"]
     if h["clave"] in _PARES:
-        donde = {c["t"]: j for j, c in enumerate(cols)}
+        # «Forecast November CF año» es «Forecast año»: el rótulo lleva la versión.
+        llave = lambda t: next((f"{x} año" for x in ("Forecast", "Budget") if t.startswith(x) and t.endswith(" año")), t)   # noqa: E731
+        donde = {llave(c["t"]): j for j, c in enumerate(cols)}
         ver = lambda t: hay["F"] if t.startswith("Forecast") else hay["B"]   # noqa: E731
         return [dict(a=donde[a], plan=[donde[t] for t in plan if t in donde and ver(t)], p=None,
                      var=next((j for j, c in enumerate(cols) if c["f"] in ("var", "fav")), None)) for a, *plan in _PARES[h["clave"]] if a in donde]

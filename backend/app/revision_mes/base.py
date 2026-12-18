@@ -297,7 +297,7 @@ def marcar_versiones(hoja: dict, mes: str, anio: int) -> dict:
     del_mes = {mes, f"Pre-Cierre {mes}", f"Actual {mes}", f"Total {mes}", f"{mes} PC", f"YTD {anio}", "Current Forecast",
                f"{mes} USD", f"{mes} por noche", f"{mes} por pax"}
     for c in hoja["cols"]:
-        v = "A" if c["t"] in del_mes else "F" if c["t"].startswith("Forecast") else "B" if c["t"].startswith(("Budget", "% Budget")) else None
+        v = "A" if c["t"] in del_mes or c["t"].startswith("Current Forecast") else "F" if c["t"].startswith("Forecast") else "B" if c["t"].startswith(("Budget", "% Budget")) else None
         if v:
             c["v"] = v
     return hoja

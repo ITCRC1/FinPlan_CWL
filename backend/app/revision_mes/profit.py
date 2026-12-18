@@ -36,7 +36,7 @@ class Profit:
         hay = {x: x in "PA" or bool(cx.fuente.get(x)) for x in "PAFB"}
         H = Hoja("pl-profit", "Profit por departamento", "Estados financieros",
                  "Revenue menos cost, payroll y opex de cada departamento. USD. El % es contra el ingreso del departamento; si no vende, contra el del hotel.",
-                 [("Departamento", "t", 46), (f"{cx.ver_mes('P')} {cx.tP}", "usd", 14), (f"{cx.ver_mes('A')} {cx.tA}", "usd", 14), ("Forecast", "usd"), ("Budget", "usd"),
+                 [("Departamento", "t", 46), (f"{cx.ver_mes('P')} {cx.tP}", "usd", 14), (f"{cx.ver_mes('A')} {cx.tA}", "usd", 14), (cx.i.version.get("F") or "Forecast", "usd", 14), (cx.i.version.get("B") or "Budget", "usd", 14),
                   ("Var vs Budget", "fav"), ("%", "favp", 9), ("Var vs Forecast", "fav"), ("%", "favp", 9),
                   (f"% ingreso {cx.tA}", "pct", 10), ("% ingreso Forecast", "pct", 10), ("% ingreso Budget", "pct", 10), *COLS_MOV])
         H.niveles = ["Resumen", "Cuenta GL", "Detalle o transaction code", "Factura y asiento", "Artículo"]

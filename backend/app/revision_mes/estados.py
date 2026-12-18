@@ -233,7 +233,8 @@ class Estados:
                  f"Cada línea baja a la cuenta, al detalle o transaction code, a la factura y a cada artículo. Celda amarilla = se pasó; rojo = negativo.",
                  [("Línea / cuenta", "t", 50), (f"{cx.tA} {a - 2}", "usd"), (f"{cx.tA} {a - 1}", "usd"),
                   (f"{ver('P', 'P')} {cx.tP}", "usd", 14), (f"{ver('C', 'A')} {cx.tA}", "usd", 14),
-                  ("Forecast", "usd"), ("Budget", "usd"), *self._VAR, *COLS_MOV])
+                  (cx.i.version.get("F") or "Forecast", "usd", 14), (cx.i.version.get("B") or "Budget", "usd", 14),
+                  *self._VAR, *COLS_MOV])
         H.niveles = ["Línea", "Cuenta GL", "Detalle o transaction code", "Factura y asiento", "Artículo"]
         if not self.hay:
             H.vacia = self._FALTA
@@ -260,10 +261,12 @@ class Estados:
         fc = cx.i.version.get("F") or "Forecast"
         bu = cx.i.version.get("B") or "Budget"
         cur = (cx.i.fuente_estados or {}).get("FCUR") or fc
+        # Owner, 2026-12-18: «dejá visible la versión de forecast que se está comparando».
+        tcur = "Current Forecast" + (f" · {cur.removeprefix('Forecast ')}" if (cx.i.fuente_estados or {}).get("FCUR") else "")
         H = Hoja("pl-anio", "P&L Full Year", "Estados financieros",
                  f"Enero a diciembre {a}. Current Forecast = enero a {cx.nom_mes.lower()} real (Actual, o Pre-Cierre si el mes no se pasó a final) "
                  f"más lo que {cur} (el ★ Current) proyecta de los meses que faltan. Contra {fc} y {bu} del año completo y los dos años anteriores. USD. {self._PIE}",
-                 [("Línea / cuenta", "t", 50), (f"Año {a - 2}", "usd"), (f"Año {a - 1}", "usd"), ("Current Forecast", "usd", 14),
+                 [("Línea / cuenta", "t", 50), (f"Año {a - 2}", "usd"), (f"Año {a - 1}", "usd"), (tcur, "usd", 14),
                   (fc, "usd", 14), (bu, "usd", 14), *self._VAR])
         if not self.hay:
             H.vacia = self._FALTA
@@ -288,7 +291,8 @@ class Estados:
                  f"(Actual si ya se pasó a final; si no, Pre-Cierre). "
                  f"El Forecast trae lo real hasta el mes pasado y lo proyectado de {cx.nom_mes.lower()}. USD. {self._PIE}",
                  [("Línea / cuenta", "t", 50), (f"YTD {a - 2}", "usd"), (f"YTD {a - 1}", "usd"), (f"YTD {a}", "usd", 14),
-                  ("Forecast YTD", "usd"), ("Budget YTD", "usd"), *self._VAR])
+                  (f"{cx.i.version.get('F') or 'Forecast'} YTD", "usd", 14), (f"{cx.i.version.get('B') or 'Budget'} YTD", "usd", 14),
+                  *self._VAR])
         if not self.hay:
             H.vacia = self._FALTA
             return H
@@ -309,8 +313,9 @@ class Estados:
         H = Hoja("pl-meses", "P&L mes a mes", "Estados financieros",
                  f"{a}: real hasta {cx.nom_mes.lower()} y de ahí en adelante el Forecast (PC = Pre-Cierre, F = Forecast). "
                  f"El total del año contra el Forecast y el Budget completos. USD. {self._PIE}",
-                 [("Línea / cuenta", "t", 50), *((r, "usd", 11) for r in rot), ("Total año", "usd", 14), ("Forecast año", "usd", 14),
-                  ("Budget año", "usd", 14), *self._VAR])
+                 [("Línea / cuenta", "t", 50), *((r, "usd", 11) for r in rot), ("Total año", "usd", 14),
+                  (f"{cx.i.version.get('F') or 'Forecast'} año", "usd", 14),
+                  (f"{cx.i.version.get('B') or 'Budget'} año", "usd", 14), *self._VAR])
         if not self.hay:
             H.vacia = self._FALTA
             return H
