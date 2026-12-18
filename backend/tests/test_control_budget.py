@@ -2,6 +2,8 @@
 """Control del Budget por departamento (owner, 2026-12-11) — la parte pura."""
 import inspect
 
+import pytest
+
 from app.engine import control_budget as cb
 
 CFG = cb.config_del_hotel("CWL")
@@ -190,3 +192,45 @@ def test_cada_mes_se_mide_contra_el_forecast_que_lo_proyectaba():
     assert cb.forecast_del_mes(todos, 11) is nov_cf
     assert cb.forecast_del_mes(todos, 10) is octubre
     assert cb.forecast_del_mes(todos, 1) is None
+
+
+def test_el_servicio_no_manda_departamentos_apagados_para_el_hotel():
+    """El Club Madresal y el Área Recreativa salían en CWL OPS como de Corcovado."""
+    from app.api.control_budget_api import _sin_apagados
+    cero = [0.0] * 12
+    deps = [{"dept": "0120", "gastado": [5.0] + cero[1:], "costo": None},
+            {"dept": "260", "gastado": cero, "costo": None},
+            {"dept": "270", "gastado": cero, "costo": {"gastado": cero}},
+            {"dept": "0180", "gastado": cero, "costo": None}]
+    assert [d["dept"] for d in _sin_apagados(deps, {"260", "270"})] == ["0120", "0180"]
+    assert [d["dept"] for d in _sin_apagados(deps, set())] == ["0120", "260", "270", "0180"]
+    # Apagado pero con plata gastada: sale igual, el apagado no esconde un gasto.
+    deps[1]["gastado"] = [0.0] * 11 + [120.0]
+    deps[2]["costo"] = {"gastado": [3.0] + cero[1:]}
+    assert [d["dept"] for d in _sin_apagados(deps, {"260", "270"})] == ["0120", "260", "270", "0180"]
+
+
+@pytest.mark.asyncio
+async def test_apagado_es_apagado_en_opex_costo_y_planilla_a_la_vez():
+    pytest.importorskip("aiosqlite")
+    from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+    from app.api.control_budget_api import _apagados_del_hotel
+    from app.hotel_actual import HOTEL_ID
+    from app.models.dept_enablement import DeptEnablement
+
+    eng = create_async_engine("sqlite+aiosqlite:///:memory:")
+    async with eng.begin() as c:
+        await c.run_sync(lambda s: DeptEnablement.__table__.create(s))
+    async with async_sessionmaker(eng, expire_on_commit=False)() as db:
+        assert await _apagados_del_hotel(db) == set()
+        for dept, dims in (("260", ("OPEX", "COST", "PAYROLL", "REVENUE")),
+                           ("0180", ("PAYROLL",)), ("270", ("OPEX", "COST", "PAYROLL"))):
+            for dim in dims:
+                db.add(DeptEnablement(hotel_id=HOTEL_ID, scope_kind="DEPT", scope_key=dept,
+                                      dimension=dim, enabled=False))
+        db.add(DeptEnablement(hotel_id="OTRO", scope_kind="DEPT", scope_key="0120",
+                              dimension="OPEX", enabled=False))
+        await db.commit()
+        assert await _apagados_del_hotel(db) == {"260", "270"}
+    await eng.dispose()

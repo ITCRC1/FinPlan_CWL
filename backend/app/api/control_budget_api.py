@@ -1028,7 +1028,34 @@ servicio_router = APIRouter()
 @servicio_router.get("/control-budget-servicio/{anio}/")
 async def servicio_resumen(anio: int, quien: str = Depends(lector_del_consolidado),
                            db: AsyncSession = Depends(get_db)):
-    return await _armar_resumen(db, anio, None, False)
+    r = await _armar_resumen(db, anio, None, False)
+    r["departamentos"] = _sin_apagados(r["departamentos"], await _apagados_del_hotel(db))
+    return r
+
+
+# Owner, 2026-12-18, desde CWL OPS: «hay departamentos mezclados». Eran el Club Madresal
+# (260) y el Área Recreativa (270): sus puestos están en el Budget de CWL, pero en el
+# provisionamiento están apagados para este hotel (en Planilla ya no salen: «ellos acá no
+# existen», 2026-11-22). El servicio que lee CWL OPS los dejaba pasar y allá aparecían
+# como departamentos de Corcovado, en $0.
+#
+# Se esconde lo apagado en las TRES dimensiones que mira el control (OPEX, costo y
+# planilla); uno apagado solo en una sigue saliendo (Administración tiene la planilla
+# apagada y su OPEX sí se controla). Y si algo apagado tiene un gasto real, sale igual:
+# el provisionamiento filtra la vista, nunca la plata, y esconderlo sería esconder un gasto.
+_DIMS_DEL_CONTROL = ("OPEX", "COST", "PAYROLL")
+
+
+async def _apagados_del_hotel(db: AsyncSession) -> set[str]:
+    from app.api.provisioning_api import depts_habilitados
+    por_dim = [await depts_habilitados(db, HOTEL_ID, d) or set() for d in _DIMS_DEL_CONTROL]
+    return set.intersection(*por_dim)
+
+
+def _sin_apagados(departamentos: list[dict], apagados: set[str]) -> list[dict]:
+    def con_gasto(d: dict) -> bool:
+        return any(d.get("gastado") or []) or any(((d.get("costo") or {}).get("gastado")) or [])
+    return [d for d in departamentos if d["dept"] not in apagados or con_gasto(d)]
 
 
 @servicio_router.get("/control-budget-servicio/{anio}/dept/{dept}/")
