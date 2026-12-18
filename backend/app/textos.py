@@ -777,6 +777,9 @@ TEXTOS: dict[str, dict[str, str]] = {
     "setup.como_fallback": {
         "es": "Por descarte",
         "en": "By fallback"},
+    "setup.como_vecina": {
+        "es": "Cuenta vecina del mismo departamento",
+        "en": "Nearest account in the same department"},
     "setup.como_parent": {
         "es": "Heredada del padre",
         "en": "Inherited from the parent"},

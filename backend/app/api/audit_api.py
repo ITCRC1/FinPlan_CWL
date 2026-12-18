@@ -8,6 +8,8 @@ ruteo:
 
     exact         → hay regla para (depto, cuenta)            ✔ correcto
     dept-agnostic → la regla no distingue depto               ⚠ revisar
+    vecina        → sin regla propia; usa la de la cuenta más
+                    cercana del MISMO depto                   ⚠ escribirle su regla
     FALLBACK      → cae en la línea de OTRO depto             ✖ misruteo
     DROP          → sin regla: el monto NO llega al P&L       ✖ plata perdida
 
@@ -62,7 +64,7 @@ def _resolver(mappings: list[dict]):
         # una dice que heredó del padre —correcto— y la otra que se resolvió
         # por descarte, que hay que ir a arreglar en el mapeo.
         prestado = ""
-        if como in ("parent", "FALLBACK"):
+        if como in ("parent", "FALLBACK", "vecina"):
             prestado = m.get("dept_code") or m.get("source_department") or ""
         return m.get("report_line_code"), como, m.get("rollup_operator", "SUM"), prestado
 
@@ -270,7 +272,7 @@ async def trace_scenario(
 
     rows = await _sources(db, scen, month)
     imported_mode = getattr(scen, "source_mode", "imported") != "checkbook"
-    traced, by_line, problems = [], {}, {"DROP": [], "FALLBACK": [], "dept-agnostic": []}
+    traced, by_line, problems = [], {}, {"DROP": [], "FALLBACK": [], "vecina": [], "dept-agnostic": []}
     for r in rows:
         if r.get("seed_line"):
             # Below-GOP: siembra la línea directo; solo se valida que exista.
@@ -364,6 +366,7 @@ async def trace_scenario(
             "monto_perdido_DROP": dropped,
             "filas_DROP": len(problems["DROP"]),
             "filas_FALLBACK": len(problems["FALLBACK"]),
+            "filas_vecina": len(problems["vecina"]),
             "filas_dept_agnostic": len(problems["dept-agnostic"]),
             "filas_exact": sum(1 for r in traced if r["mode"] == "exact"),
         },

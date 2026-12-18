@@ -157,6 +157,58 @@ def cuentas_en_linea_prestada(filas: list[dict], como_de) -> list:
         referencias=[r for v in prestadas.values() for r in v["refs"]])]
 
 
+def cuentas_sin_regla_propia(filas: list[dict], como_de) -> list:
+    """Cuentas sin regla en su departamento que se quedaron en él.
+
+    Owner, 2026-12-18: *«que cuando se suba diga si hay algo que viene con
+    reglas… la teoría dice que no debería cambiar el departamento original»*.
+    Desde ese día el motor no muda la plata: una cuenta sin regla propia toma la
+    de la cuenta más cercana de la misma clase EN SU departamento (`vecina`).
+    El departamento queda bien; el renglón es una aproximación. Por eso se
+    avisa: hay que escribirle su regla para que deje de ser una suposición.
+    """
+    vecinas: dict[tuple, dict] = {}
+    for f in filas:
+        if not f["mes_usd"]:
+            continue
+        cuenta = str(f["cuenta_base"] or "")
+        linea, como = como_de(f["destino_finplan"], cuenta)
+        if como != "vecina" or not linea:
+            continue
+        k = (cuenta, f["destino_finplan"])
+        acc = vecinas.setdefault(k, {"monto": ZERO, "linea": linea,
+                                     "refs": [], "deptos": set()})
+        acc["monto"] += f["mes_usd"]
+        acc["deptos"].add(f["depto"] or "?")
+        acc["refs"].append({"fila": f["fila"], "cuenta": f["cuenta"],
+                            "nombre": f["descripcion"],
+                            "depto": f["depto"],
+                            "destino": f["destino_finplan"],
+                            "monto": float(f["mes_usd"]),
+                            "linea": linea,
+                            "motivo": "sin_regla_propia"})
+    if not vecinas:
+        return []
+    total = sum((v["monto"] for v in vecinas.values()), ZERO)
+    cuales = ", ".join(
+        f"{_como_se_ve(c, v['deptos'], d)} quedó en {v['linea']}"
+        for (c, d), v in sorted(vecinas.items())[:8])
+    return [hallazgo(
+        "cuenta_sin_regla_propia",
+        "Cuentas sin regla propia en su departamento",
+        "aviso",
+        f"{len(vecinas)} combinaciones de cuenta y departamento no tienen "
+        f"regla propia. Se quedaron en su departamento, con el renglón de la "
+        f"cuenta más cercana: {cuales}" + ("…" if len(vecinas) > 8 else ""),
+        porque="La plata no cambia de departamento, pero el renglón dentro del "
+               "departamento es una aproximación: la cuenta vecina puede ir a "
+               "otra línea (costo, gasto o ingreso) que la que le toca.",
+        que_hacer="Agregar en Mapeo de cuentas la regla de ESE departamento "
+                  "para esa cuenta, con el renglón que corresponde.",
+        monto=total, nivel=NIVEL,
+        referencias=[r for v in vecinas.values() for r in v["refs"]])]
+
+
 def departamentos_sin_puente(sin_mapeo: list[dict]) -> list:
     """Departamentos de Integrity que el puente no traduce.
 
@@ -260,6 +312,7 @@ def revisar(filas: list[dict], *, linea_de=None, sin_mapeo=None,
         out += cuentas_sin_mapeo(filas, linea_de)
     if como_de is not None:
         out += cuentas_en_linea_prestada(filas, como_de)
+        out += cuentas_sin_regla_propia(filas, como_de)
     out += departamentos_sin_puente(sin_mapeo or [])
     out += cuentas_nuevas(filas, vistas_antes or set())
     if valores is not None and obligatorias:

@@ -370,10 +370,28 @@ def h_resumen(cx, I, G, HH, C) -> Hoja:
     H.fila(["Ingresos", *v(ing, est_i)], t="sub")
     T = []
     GF = {4: "var", 5: "varp", 7: "var", 8: "varp"}
-    for cl, n in (("5", "Costo de ventas"), ("6", "Planilla"), ("7", "Opex"), ("R", "Reparto interno")):
-        t = S(cl)
+    # El crédito de reparto NO va en un renglón propio. Owner, 2026-12-17/18: *«por
+    # ninguna razón deben aparecer solos en los detalles y reportes»*. Se reparte
+    # dentro del costo, la planilla y el opex del departamento que lo origina, en
+    # la proporción de su propio gasto, para que ese departamento quede en cero
+    # dentro de cada renglón y no en uno aparte.
+    rep = {cl: {x: 0.0 for x in "PABF"} for cl in "567"}
+    for d in {k[0] for k in cx.agg if k[1] == "R"}:
+        for x in "PABF":
+            r = cx.suma(x, "R", d=d)
+            if abs(r) < .005:
+                continue
+            base = {cl: cx.suma(x, cl, d=d) for cl in "567"}
+            tot = sum(base.values())
+            if abs(tot) < .005:
+                rep["7"][x] += r          # sin gasto propio ese mes: va al opex
+                continue
+            for cl in "567":
+                rep[cl][x] += r * base[cl] / tot
+    for cl, n in (("5", "Costo de ventas"), ("6", "Planilla"), ("7", "Opex")):
+        t = {x: S(cl)[x] + rep[cl][x] for x in "PABF"}
         T.append(t)
-        H.fila([n, *v(t, (cx.estado(t) or None) if cl != "R" else None)], n=1, f=GF)
+        H.fila([n, *v(t, cx.estado(t) or None)], n=1, f=GF)
     gop = {x: ing[x] - sum(t[x] for t in T) for x in "PABF"}
     H.fila(["GOP", *v(gop, bajo(gop["A"], gop["B"]))], t="tot")
     pr = S("8")

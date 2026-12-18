@@ -2935,7 +2935,7 @@ async def export_scenario_detail(
         linea = m.get("report_line_code", "")
         # FALLBACK = la regla se encontro por descarte, no por departamento. Se
         # marca porque es inestable: depende del orden fisico de las filas.
-        return f"{linea} ⚠" if como == "FALLBACK" else linea
+        return f"{linea} ⚠" if como in ("FALLBACK", "vecina") else linea
 
     # QUE CUENTAS declaro el owner para cada departamento, segun su archivo.
     #

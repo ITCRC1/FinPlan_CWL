@@ -325,7 +325,7 @@ def construir_resolvedor(mappings: list[dict]):
     """Arma la búsqueda (departamento, cuenta) → regla de mapeo.
 
     Devuelve `resolve(dept, cuenta) -> (regla | None, cómo)`, donde `cómo` es
-    uno de: 'exact', 'parent', 'dept-agnostic', 'FALLBACK', 'DROP'.
+    uno de: 'exact', 'parent', 'dept-agnostic', 'vecina', 'FALLBACK', 'DROP'.
 
     Vive acá y no duplicado en el tab de Control. Antes había una copia
     marcada «réplica EXACTA», y una copia que se queda atrás hace que la
@@ -339,6 +339,8 @@ def construir_resolvedor(mappings: list[dict]):
                     (0122 Cocina, 0123 Restaurante, 0132 Spa, 0182 Finance)
                     que casi nunca tienen regla propia.
       dept-agnostic reglas sin departamento, para cuentas que no dependen de él.
+      vecina        sin regla propia: la de la cuenta más cercana de la misma
+                    clase EN EL MISMO departamento. La plata no se muda.
       FALLBACK      último recurso: cualquier regla que use esa cuenta. Es
                     inestable —depende del orden físico de las filas— así que
                     se marca para que el tab de Control lo delate.
@@ -402,12 +404,57 @@ def construir_resolvedor(mappings: list[dict]):
             m, como = resolve(dept, alias)
             if m:
                 return m, como
+        m = _vecina(dept, cuenta)
+        if m:
+            return m, "vecina"
         m = lookup_by_acct.get(cuenta)
         if m:
             return m, "FALLBACK"
         return None, "DROP"
 
+    # ── «vecina»: la plata no se muda de departamento ───────────────────────
+    #
+    # Owner, 2026-12-18, viendo US$1.610 de Transporte (5360-0152) en «Claro del
+    # Bosque Cost»: *«la teoría dice que no debería cambiar el departamento
+    # original»*. El FALLBACK de abajo toma la regla de OTRO departamento: el
+    # total cuadra y la plata cambia de renglón sin que nadie lo note.
+    #
+    # Antes de llegar ahí se busca, en el MISMO departamento (o su padre), la
+    # regla de la cuenta más cercana de la misma clase (4, 5, 6 o 7): la 7255 de
+    # Mantenimiento cae en Mantenimiento, la 5165 del Private Bar en el costo
+    # del Private Bar. Sigue marcada aparte —no es «regla propia»— y el
+    # Pre-Cierre la avisa al subir, para que se le escriba su regla.
+    #
+    # La 4999 (crédito de reparto) no sirve de vecina: va a líneas de gasto y
+    # arrastraría un ingreso a un gasto.
+    por_depto_clase: dict[tuple[str, str], list[tuple[int, dict]]] = {}
+    for m in mappings:
+        if m.get("active_status", "YES") != "YES":
+            continue
+        dc = (m.get("dept_code") or "").strip()
+        ac = (m.get("account_code") or "").strip()
+        if not dc or not ac.isdigit() or ac[:1] not in CLASES_VECINA or ac == "4999":
+            continue
+        por_depto_clase.setdefault((dc, ac[:1]), []).append((int(ac), m))
+
+    def _vecina(dept: str, cuenta: str):
+        if not cuenta.isdigit() or cuenta[:1] not in CLASES_VECINA or cuenta == "4999":
+            return None
+        n = int(cuenta)
+        for d in [dept, *_cadena_de_padres(dept)]:
+            cand = por_depto_clase.get((d, cuenta[:1]))
+            if cand:
+                # La más cercana; ante empate, la de número menor (estable).
+                return min(cand, key=lambda x: (abs(x[0] - n), x[0]))[1]
+        return None
+
     return resolve
+
+
+#: Clases donde una cuenta sin regla se queda en su departamento con la regla de
+#: la cuenta vecina. La 8 (propietario) y la 9 (estadística) no: sus renglones
+#: no son del departamento sino del concepto.
+CLASES_VECINA = ("4", "5", "6", "7")
 
 
 def _cadena_de_padres(dept_code: str) -> list[str]:

@@ -95,6 +95,7 @@ COMO: dict[str, tuple[str, bool]] = {
     "exact":         ("Regla propia", True),
     "parent":        ("Heredada del padre", True),
     "dept-agnostic": ("Regla sin departamento", True),
+    "vecina":        ("Cuenta vecina del mismo departamento", False),
     "FALLBACK":      ("Por descarte", False),
     "DROP":          ("Sin regla", False),
     # Los gastos del propietario (`nonop_entries`) NO pasan por el mapeo:
@@ -114,6 +115,7 @@ COMO_CLAVE: dict[str, str] = {
     "exact": "setup.como_exact",
     "parent": "setup.como_parent",
     "dept-agnostic": "setup.como_dept_agnostic",
+    "vecina": "setup.como_vecina",
     "FALLBACK": "setup.como_fallback",
     "DROP": "setup.como_drop",
     "siembra": "setup.como_siembra",
@@ -276,7 +278,7 @@ async def armar_setup(db: AsyncSession, idioma: str = DEFAULT_LOCALE) -> dict:
             # que separa «heredé del padre» —correcto— de «me resolvieron por
             # descarte», que hay que ir a arreglar en el mapeo.
             regla_de = ""
-            if como in ("parent", "FALLBACK"):
+            if como in ("parent", "FALLBACK", "vecina"):
                 regla_de = (m or {}).get("dept_code") or ""
             elif como == "dept-agnostic":
                 regla_de = t(idioma, "setup.sin_departamento")

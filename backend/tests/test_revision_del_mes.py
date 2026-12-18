@@ -393,3 +393,17 @@ def test_las_rutas_son_de_solo_lectura():
     assert api.router.routes
     for ruta in api.router.routes:
         assert ruta.methods == {"GET"}, ruta.path
+
+
+def test_el_credito_de_reparto_no_es_un_renglon_del_resumen():
+    """Owner, 2026-12-18: los créditos de distribución nunca aparecen solos; se
+    reparten dentro del gasto del departamento que dejan en cero."""
+    caf = "7380-0220-001-000-000-00-00"
+    cre = "4999-0220-001-000-000-00-00"
+    r = armar(Insumos(*AM, {AM: mov(L(caf, 1000, prov="Proveedor", o="COM"),
+                                   L(cre, -1000, desc="Distribución cafetería"))}))
+    filas = hoja(r, "resumen")["filas"]
+    nombres = [x["v"][0] for x in filas if x.get("v")]
+    assert "Reparto interno" not in nombres
+    opex = next(x for x in filas if x.get("v") and x["v"][0] == "Opex")
+    assert abs(opex["v"][2]) < 0.01      # la cafetería queda en cero DENTRO del opex
