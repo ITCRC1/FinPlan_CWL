@@ -128,11 +128,23 @@ async def _escenarios(db: AsyncSession, anio: int, tipo: str) -> list[Scenario]:
         .order_by(Scenario.created_at.desc()))).scalars().all())
 
 
-def _por_defecto(lista: list[Scenario], tipo: str) -> Scenario | None:
+#: Cómo empieza el nombre de un Forecast hecho en cada mes («November CF», «Dic…»).
+_PREFIJO_MES = {1: ("jan", "ene"), 2: ("feb",), 3: ("mar",), 4: ("apr", "abr"), 5: ("may",), 6: ("jun",),
+                7: ("jul",), 8: ("aug", "ago"), 9: ("sep", "set"), 10: ("oct",), 11: ("nov",), 12: ("dec", "dic")}
+
+
+def _por_defecto(lista: list[Scenario], tipo: str, mes: int | None = None) -> Scenario | None:
     """Qué versión se compara si nadie eligió.
 
     Budget: el bloqueado o aprobado (el Budget se congela al aprobarlo); si no
-    hay, el que se llama «Final»; si no, el más reciente. Forecast: el ★ Current.
+    hay, el que se llama «Final»; si no, el más reciente.
+
+    Forecast: el **del mes que se revisa** —el que lleva su nombre— y, entre esos,
+    el ★ Current si es uno de ellos. Si ninguno lleva el nombre del mes, el ★
+    Current. Owner, 2026-12-18: «Forecast año es Forecast Noviembre» y «apenas lo
+    voy a correr, en mi caso va a ser Diciembre»: cuando el ★ pase a ser el de
+    diciembre, noviembre se sigue comparando contra el de noviembre. El ★ ya trae
+    el real del mes y contra él no hay nada que ver.
     """
     if tipo == "BUDGET":
         for prueba in (lambda e: e.status in ("locked", "approved"),
@@ -141,13 +153,22 @@ def _por_defecto(lista: list[Scenario], tipo: str) -> Scenario | None:
                 if prueba(e):
                     return e
     else:
+        cur = lambda e: bool(getattr(e, "is_current_forecast", False))   # noqa: E731
+        if mes:
+            del_mes = [e for e in lista
+                       if (e.version or "").strip().lower().startswith(_PREFIJO_MES[mes])]
+            # Primero el que todavía proyecta el mes (sus actuales llegan antes):
+            # «November» y no «November CF», que ya marca noviembre como real.
+            del_mes.sort(key=lambda e: (not ((e.actuals_through or 0) < mes), not cur(e)))
+            if del_mes:
+                return del_mes[0]
         for e in lista:
-            if getattr(e, "is_current_forecast", False):
+            if cur(e):
                 return e
     return lista[0] if lista else None
 
 
-async def _elegir(db, anio: int, tipo: str, pedido: str | None) -> Scenario | None:
+async def _elegir(db, anio: int, tipo: str, pedido: str | None, mes: int | None = None) -> Scenario | None:
     lista = await _escenarios(db, anio, tipo)
     if pedido:
         esc = next((e for e in lista if e.id == pedido), None)
@@ -156,7 +177,7 @@ async def _elegir(db, anio: int, tipo: str, pedido: str | None) -> Scenario | No
         if esc is None:
             raise ErrorApi(404, "escenario.no_encontrado")
         return esc
-    return _por_defecto(lista, tipo)
+    return _por_defecto(lista, tipo, mes)
 
 
 def _corte_antes_de(esc: Scenario, mes: int):
@@ -422,7 +443,7 @@ async def _insumos(db: AsyncSession, anio: int, mes: int, budget: str | None,
         avisos.append(f"En {', '.join(mezclados)} el Pre-Cierre y el Audit Report se subieron en monedas distintas: uno se convierte con el tipo de cambio del mes y no calza al centavo. Conviene subir los dos en la misma moneda.")
 
     esc_b = await _elegir(db, anio, "BUDGET", budget)
-    esc_f = await _elegir(db, anio, "FORECAST", forecast)
+    esc_f = await _elegir(db, anio, "FORECAST", forecast, mes)
 
     # ── Las cuentas de cada columna ──────────────────────────────────────────
     gl: dict[str, list[dict]] = {}
@@ -458,6 +479,15 @@ async def _insumos(db: AsyncSession, anio: int, mes: int, budget: str | None,
                               "Se compara contra lo que ese Forecast había proyectado, no contra el real.")
 
     pl, sin_cierre, fuente_estados = await _estados(db, anio, mes, gl, cache)
+    # El Current Forecast del Full Year siempre se completa con el ★ Current, aunque
+    # para comparar se haya elegido otro Forecast. Owner, 2026-12-18: «siempre
+    # current forecast es el que tiene el check de current».
+    actual_fc = next((e for e in await _escenarios(db, anio, "FORECAST")
+                      if getattr(e, "is_current_forecast", False)), None)
+    if actual_fc is not None:
+        pl["FCUR"] = (gl.get("F") if esc_f is not None and esc_f.id == actual_fc.id
+                      else await _cuentas(db, _corte_antes_de(actual_fc, mes)))
+        fuente_estados["FCUR"] = _rotulo("Forecast", actual_fc.version)
     if sin_cierre and gl.get("A"):
         avisos.append(f"Sin cifras en FinPlan de {', '.join(MESES_ES[m - 1].lower() for m in sin_cierre)}: el P&L YTD no los incluye.")
     plazas = {col: await _plazas(db, e, puente) for col, e in (("B", esc_b), ("F", esc_f)) if e is not None}
@@ -627,7 +657,7 @@ async def estado(anio: int, mes: int, db: AsyncSession = Depends(get_db),
       aj.archivo if aj else None, iso(aj.subido_en) if aj else None)
 
     def versiones(lista, tipo):
-        d = _por_defecto(lista, tipo)
+        d = _por_defecto(lista, tipo, mes)
         return [{"id": e.id, "version": e.version, "status": e.status,
                  "current": bool(getattr(e, "is_current_forecast", False)),
                  "actuals_through": e.actuals_through or 0,

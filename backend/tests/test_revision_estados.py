@@ -65,8 +65,9 @@ def test_el_full_year_es_el_ytd_mas_el_forecast_de_los_meses_que_faltan():
     fc = cuentas(800, 300, 200) + cuentas(1000, 300, 200, "m12")    # nov proyectado 300, dic 500
     h = hoja(correr(F=fc), "pl-anio")
     neta = fila(h, "UTILIDAD NETA")
-    assert neta("Año 2026") == pytest.approx(3500 + 500 + 500)   # enero y nov reales + dic del Forecast
-    assert neta("Forecast año") == pytest.approx(300 + 500)
+    assert neta("Current Forecast") == pytest.approx(3500 + 500 + 500)   # enero y nov reales + dic del Forecast
+    assert neta("Forecast") == pytest.approx(300 + 500)                  # sin versión en la prueba: el rótulo es «Forecast»
+    assert {c["t"]: c.get("v") for c in h["cols"]}["Current Forecast"] == "A"
 
 
 def test_sin_forecast_del_resto_el_full_year_no_se_arma():
@@ -242,3 +243,16 @@ def test_una_factura_con_varias_lineas_se_abre_en_sus_articulos(clave):
     assert [(a["v"][0], a["n"] - cab["n"]) for a in arts] == [("Jabón", 1), ("Cloro", 1)]
     j = next(j for j, x in enumerate(cab["v"]) if x == 200)
     assert [a["v"][j] for a in arts] == [120, 80]
+
+
+def test_el_forecast_por_defecto_es_el_del_mes_y_no_el_current_mas_nuevo():
+    """Owner, 2026-12-18: el ★ pasa a ser el de diciembre y noviembre se compara contra «November»."""
+    from types import SimpleNamespace as N
+    from app.api.revision_mes_api import _por_defecto
+    dic = N(id="d", version="December", is_current_forecast=True, actuals_through=11)
+    cf = N(id="cf", version="November CF", is_current_forecast=False, actuals_through=12)
+    nov = N(id="n", version="November", is_current_forecast=False, actuals_through=10)
+    assert _por_defecto([dic, cf, nov], "FORECAST", 11).id == "n"       # el que todavía proyecta noviembre
+    assert _por_defecto([dic, cf, nov], "FORECAST", 12).id == "d"
+    assert _por_defecto([dic, cf], "FORECAST", 11).id == "cf"           # si solo hay ese, ese
+    assert _por_defecto([dic, cf], "FORECAST", 7).id == "d"             # nadie lleva el nombre: el ★

@@ -294,7 +294,7 @@ def marcar_versiones(hoja: dict, mes: str, anio: int) -> dict:
     y una hoja nueva salga pintada sin que nadie se acuerde. Qué celda del mes
     se pasó lo decide `desvios.marcar`.
     """
-    del_mes = {mes, f"Pre-Cierre {mes}", f"Actual {mes}", f"Total {mes}", f"{mes} PC", f"YTD {anio}", f"Año {anio}",
+    del_mes = {mes, f"Pre-Cierre {mes}", f"Actual {mes}", f"Total {mes}", f"{mes} PC", f"YTD {anio}", "Current Forecast",
                f"{mes} USD", f"{mes} por noche", f"{mes} por pax"}
     for c in hoja["cols"]:
         v = "A" if c["t"] in del_mes else "F" if c["t"].startswith("Forecast") else "B" if c["t"].startswith(("Budget", "% Budget")) else None

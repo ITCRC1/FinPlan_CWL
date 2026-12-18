@@ -49,9 +49,11 @@ class Estados:
         # Forecast proyecta de los meses que faltan. Owner, 2026-12-18: «Full year
         # solo se le suma forecast al YTD».
         m = self.m
+        # Los meses que faltan salen del ★ Current («FCUR»), no del Forecast que se
+        # eligió para comparar: «siempre current forecast es el que tiene el check».
         self.pl["CF"] = [*(self.pl.get("C") or []),
                          *({**x, "meses": [v if k + 1 > m else 0.0 for k, v in enumerate(x["meses"])]}
-                           for x in self.pl.get("F") or [])]
+                           for x in (self.pl.get("FCUR") or self.pl.get("F") or []))]
 
     # -- sumar ----------------------------------------------------------------
     def _valores(self, columnas) -> list[tuple[dict, list[float]]]:
@@ -253,24 +255,29 @@ class Estados:
         """
         cx, m = self.cx, self.m
         a, todo, quedan = cx.i.anio, list(range(1, 13)), list(range(m + 1, 13))
+        # Owner, 2026-12-18: «donde dice Año 2026 es Current Forecast y donde dice
+        # Forecast año, es Forecast Noviembre» — el rótulo de la versión elegida.
+        fc = cx.i.version.get("F") or "Forecast"
+        bu = cx.i.version.get("B") or "Budget"
+        cur = (cx.i.fuente_estados or {}).get("FCUR") or fc
         H = Hoja("pl-anio", "P&L Full Year", "Estados financieros",
-                 f"Enero a diciembre. Año {a} = enero a {cx.nom_mes.lower()} real (Actual, o Pre-Cierre si el mes no se pasó a final) "
-                 f"más lo que el Forecast proyecta de los meses que faltan. Contra el Forecast y el Budget del año completo y los dos años anteriores. USD. {self._PIE}",
-                 [("Línea / cuenta", "t", 50), (f"Año {a - 2}", "usd"), (f"Año {a - 1}", "usd"), (f"Año {a}", "usd", 14),
-                  ("Forecast año", "usd"), ("Budget año", "usd"), *self._VAR])
+                 f"Enero a diciembre {a}. Current Forecast = enero a {cx.nom_mes.lower()} real (Actual, o Pre-Cierre si el mes no se pasó a final) "
+                 f"más lo que {cur} (el ★ Current) proyecta de los meses que faltan. Contra {fc} y {bu} del año completo y los dos años anteriores. USD. {self._PIE}",
+                 [("Línea / cuenta", "t", 50), (f"Año {a - 2}", "usd"), (f"Año {a - 1}", "usd"), ("Current Forecast", "usd", 14),
+                  (fc, "usd", 14), (bu, "usd", 14), *self._VAR])
         if not self.hay:
             H.vacia = self._FALTA
             return H
         H.niveles = ["Línea", "Cuenta GL"]
         # Sin Forecast de los meses que faltan, «el año» sería un año a medias.
-        if quedan and not self.tiene("F", quedan):
-            H.vacia = f"No hay Forecast de los meses que siguen a {cx.nom_mes.lower()}: el año {a} no se puede armar."
+        if quedan and not self.tiene("FCUR" if self.pl.get("FCUR") else "F", quedan):
+            H.vacia = f"{cur} no tiene los meses que siguen a {cx.nom_mes.lower()}: el Current Forecast no se puede armar."
             return H
         self._ms = todo
         self._hay = self.con("F"), self.con("B")
         self._anio = self._bloques(H, [(v, todo) for v in ("Y2", "Y1", "CF", "F", "B")], self._comparado)
         for x in cx.i.meses_sin_cierre:
-            H.nota(f"{MESES[x]} no está cerrado en FinPlan ni en Pre-Cierre: el año {a} no lo incluye.")
+            H.nota(f"{MESES[x]} no está cerrado en FinPlan ni en Pre-Cierre: el Current Forecast no lo incluye.")
         return H
 
     def h_acumulado(self):
