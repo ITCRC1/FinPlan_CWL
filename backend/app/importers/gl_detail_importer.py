@@ -486,6 +486,13 @@ def parse_gl_detail(data: bytes, en_overhead: bool = False) -> list[dict]:
             # nada y el gasto se ve en su línea de overhead.
             if not en_overhead and cls in ALLOCATION_EXCLUDE.get(dcode, set()):
                 blk["skipped"]["allocation"] = blk["skipped"].get("allocation", 0) + 1
+                # Se anota lo que se excluye: con la contrapartida del mismo mes
+                # da el residuo cambiario del reparto (`repartir_residuo_de_reparto`).
+                acc = blk.setdefault("reparto_excluido", {}).setdefault(dcode, {})
+                for m, c in blk["colmap"].items():
+                    v = _num(cell(r0, c))
+                    if v:
+                        acc[m] = acc.get(m, 0.0) + float(v)
                 continue
             months = {}
             for m, c in blk["colmap"].items():
@@ -528,9 +535,73 @@ def parse_gl_detail(data: bytes, en_overhead: bool = False) -> list[dict]:
             blk[target_list].append(row)
 
     for blk in blocks:
+        if not en_overhead:
+            repartir_residuo_de_reparto(blk)
         blk.pop("colmap", None)
+        blk.pop("reparto_excluido", None)
         blk["unmapped"] = sorted(blk["unmapped"])
     return blocks
+
+
+#: La cuenta con que cada departamento de reparto le cobra a los demás: el
+#: débito del asiento de distribución en el departamento que recibe. Son las de
+#: `allocation_calculator` (CAFETERIA_ACCOUNT y la de lencería).
+CUENTA_RECEPTORA = {"0220": "6025", "0161": "7310"}
+
+#: Hasta qué fracción del crédito se considera residuo cambiario. Noviembre
+#: 2026: 0,65 % en Lavandería y 0,40 % en Cafetería. Un residuo mayor no es
+#: tipo de cambio sino un reparto incompleto, y se deja para que lo vea la
+#: verificación en vez de esconderlo.
+TOPE_RESIDUO_REPARTO = 0.05
+
+
+def repartir_residuo_de_reparto(blk: dict) -> None:
+    """Reparte, sobre los departamentos que recibieron el reparto, lo que no neteó.
+
+    Owner, 2026-12-18: *«la contabilidad está bien, lo que está mal es FinPlan»*.
+    Integrity reparte en colones y en colones Cafetería y Lavandería quedan en
+    cero. En dólares no: el gasto se postea en el mes al tipo de cambio de cada
+    día y el reparto al del último (nov-2026: 5420 a ~449,96 y la 4999 a 447,41),
+    así que el crédito sale un poco mayor — US$119,21 en noviembre.
+
+    La carga saca esos dos departamentos completos (`ALLOCATION_EXCLUDE`) junto
+    con su crédito, suponiendo que netean. El residuo se perdía y el Actual
+    quedaba lejos del P&L de contabilidad justo por esa cifra. Se suma acá a la
+    cuenta receptora (6025 / 7310) de cada departamento que recibió, en la
+    proporción del reparto: el crédito de distribución nunca aparece solo
+    (regla del owner), queda dentro del gasto de quien lo recibió.
+    """
+    excl = blk.get("reparto_excluido") or {}
+    blk.setdefault("residuo_reparto", [])
+    for dept, cuenta in CUENTA_RECEPTORA.items():
+        cred: dict = {}
+        for c in blk.get("contrapartidas", []):
+            if c["dept_code"] == dept:
+                for m, v in c["months"].items():
+                    cred[m] = cred.get(m, 0.0) + float(v)
+        concepto = CONCEPT_BY_ACCT.get(cuenta)
+        receptoras = ([f for f in blk.get("payroll", []) if f.get("concept") == concepto]
+                      if cuenta.startswith("6") else
+                      [f for f in blk.get("opex", []) if f.get("account_code") == cuenta])
+        receptoras = [f for f in receptoras if f["dept_code"] not in ALLOCATION_EXCLUDE]
+        for m, cr in cred.items():
+            residuo = round(excl.get(dept, {}).get(m, 0.0) + cr, 2)
+            if abs(residuo) < 0.01 or abs(residuo) > TOPE_RESIDUO_REPARTO * abs(cr):
+                continue
+            filas = [f for f in receptoras if f["months"].get(m)]
+            base = sum(f["months"][m] for f in filas)
+            if not filas or abs(base) < 0.01:
+                continue
+            puesto = 0.0
+            for f in filas:
+                parte = round(residuo * f["months"][m] / base, 2)
+                f["months"][m] += parte
+                puesto += parte
+            # El centavo del redondeo, a la receptora más grande.
+            grande = max(filas, key=lambda f: abs(f["months"][m]))
+            grande["months"][m] += round(residuo - puesto, 2)
+            blk["residuo_reparto"].append({"dept_code": dept, "mes": m, "cuenta": cuenta,
+                                           "residuo": residuo, "receptoras": len(filas)})
 
 
 def es_contrapartida_de_allocation(account_code, account_name) -> bool:
