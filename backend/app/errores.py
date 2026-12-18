@@ -355,6 +355,9 @@ MENSAJES: dict[str, dict[str, str]] = {
     "precierre.formato": {
         "es": "No se pudo leer el estado de resultados de Integrity: {detalle}",
         "en": "Integrity's income statement could not be read: {detalle}"},
+    "auditoria.moneda_no_coincide": {
+        "es": "Elegiste {elegida}, pero el encabezado del archivo dice «Moneda» en {dice}. No se guardó nada: elegí «Detectar del archivo» o bajá el reporte en la otra moneda.",
+        "en": "You chose {elegida}, but the file header says its currency is {dice}. Nothing was saved: choose “Detect from file” or export the report in the other currency."},
     "precierre.moneda_dudosa": {
         "es": "Elegiste {elegida}, pero el archivo parece estar en {parece}: sus montos suman ${nuevo} y los de {mes_previo} sumaron ${previo}. No se guardó nada.",
         "en": "You chose {elegida}, but the file looks like it is in {parece}: its amounts add up to ${nuevo} and those of {mes_previo} added up to ${previo}. Nothing was saved."},

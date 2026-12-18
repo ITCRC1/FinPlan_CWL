@@ -277,6 +277,7 @@ def test_el_resumen_por_tipo_cuenta_casos_lineas_y_plata():
           + [L("7380-0180-800-000-000-00-00", "varios", monto=50.0) for _ in range(4)])
     r = A.revisar(ls)
     assert r.por_grupo["Costos"] == {"casos": 1, "lineas": 3, "monto_crc": 300.0,
+                                     "monto_usd": r.por_grupo["Costos"]["monto_usd"],
                                      "alta": 1}
     assert r.por_grupo["Opex"]["casos"] == 1 and r.por_grupo["Opex"]["lineas"] == 4
 
@@ -373,3 +374,17 @@ def test_la_regla_del_proveedor_esta_registrada_y_explicada():
     # pregunta que va a hacer quien vea las dos juntas.
     texto = QUE_MIRA["PROVEEDOR_EN_CUENTA_INUSUAL"]
     assert "ARTICULO_EN_VARIAS_CUENTAS" in texto
+
+
+def test_un_numero_largo_no_sale_en_notacion_cientifica():
+    """Rótulos de planilla de noviembre 2026 en la Auditoría: «1.00001010000001e+17»."""
+    from app.importers.balance_comprobacion import _s
+    assert _s(1.00001010000001e+17) == "100001010000001000"
+    assert _s(2312.0) == "2312" and _s(" FRONT DESK ") == "FRONT DESK" and _s(None) == ""
+    assert _s(440.18) == "440.18"
+
+
+def test_el_resumen_trae_el_monto_en_dolares():
+    ls = [L("5420-0220-000-000-000-00-00", "FILETE PARGO", monto=100.0) for _ in range(3)]
+    r = A.revisar(ls)
+    assert r.monto_en_revision_usd == r.por_grupo["Costos"]["monto_usd"] > 0

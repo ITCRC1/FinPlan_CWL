@@ -46,9 +46,12 @@ export interface CategoriaCambiada {
 export interface Cambios {
   hay: boolean; motivo?: string;
   anterior?: { archivo: string; subido_en: string | null; movimientos: number;
-               debito: number; credito: number; reemplazado_en: string | null };
+               debito: number; credito: number; reemplazado_en: string | null;
+               moneda?: "CRC" | "USD" };
   vigente?: { archivo: string; subido_en: string | null; movimientos: number;
-              debito: number; credito: number };
+              debito: number; credito: number; moneda?: "CRC" | "USD" };
+  /** La de la vigente: todos los montos de la respuesta van en esta. */
+  moneda?: "CRC" | "USD";
   diferencia?: { movimientos: number; debito: number; credito: number };
   cuentas_que_cambiaron?: number; movimientos_que_cambiaron?: number;
   categorias?: CategoriaCambiada[];
@@ -121,6 +124,7 @@ export function Comparacion(
           <div style={{ color: "var(--text-secondary)" }}>
             {cuando(datos.anterior!.subido_en)} ·{" "}
             {datos.anterior!.movimientos.toLocaleString("en-US")} mov
+            {datos.anterior!.moneda ? ` · ${datos.anterior!.moneda}` : ""}
           </div>
         </div>
         <div>
@@ -129,6 +133,7 @@ export function Comparacion(
           <div style={{ color: "var(--text-secondary)" }}>
             {cuando(datos.vigente!.subido_en)} ·{" "}
             {datos.vigente!.movimientos.toLocaleString("en-US")} mov
+            {datos.vigente!.moneda ? ` · ${datos.vigente!.moneda}` : ""}
           </div>
         </div>
         <div>
@@ -142,6 +147,17 @@ export function Comparacion(
         </div>
       </div>
 
+      {/* Owner, 2026-12-17: la de la mañana en colones y la de la tarde en dólares
+          daban «1.413 cuentas cambiaron». Ahora se convierte, y se dice. */}
+      {datos.anterior!.moneda && datos.vigente!.moneda
+        && datos.anterior!.moneda !== datos.vigente!.moneda && (
+        <p style={{ fontSize: 12.5, color: "var(--text-secondary)", marginBottom: 10 }}>
+          La subida anterior vino en {datos.anterior!.moneda === "USD" ? "dólares" : "colones"} y
+          esta en {datos.vigente!.moneda === "USD" ? "dólares" : "colones"}: para comparar, la
+          anterior se pasó a {datos.vigente!.moneda} con el tipo de cambio de cada asiento.
+          Todos los montos de abajo van en {datos.vigente!.moneda}.
+        </p>
+      )}
       {datos.cuentas_que_cambiaron === 0 && datos.movimientos_que_cambiaron === 0 && (
         <p style={{ fontSize: 13, color: "var(--positive)" }}>
           Las dos subidas dicen exactamente lo mismo: ninguna cuenta y ningún

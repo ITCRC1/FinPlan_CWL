@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import io
 import re
+from decimal import Decimal
 from dataclasses import dataclass, field
 
 from openpyxl import load_workbook
@@ -159,6 +160,13 @@ def _f(v) -> float:
 
 
 def _s(v) -> str:
+    """El texto de la celda. Un número entero guardado como número sale entero:
+    `str()` de un float grande da «1.00001010000001e+17», que es como se veían los
+    rótulos de planilla en la Auditoría de noviembre 2026."""
+    if isinstance(v, float) and v.is_integer():
+        # Por `repr` y no directo: Excel guarda 15 cifras, y el float cola basura
+        # al final («…000992» en vez de «…001000»).
+        return str(int(Decimal(repr(v))))
     return "" if v is None else str(v).strip()
 
 

@@ -17,6 +17,7 @@ cambia dos cosas que hay que vigilar, y son las de acá:
    asientos y cualquier suma daría el triple.
 """
 import inspect
+import io
 import pathlib
 
 import pytest
@@ -550,6 +551,28 @@ async def test_subir_el_mismo_archivo_dos_veces_no_reporta_cambios(base):
     assert c["cuentas_que_cambiaron"] == 0
     assert c["movimientos_que_cambiaron"] == 0
     assert c["diferencia"]["debito"] == pytest.approx(0.0)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("primero,despues", [("COL", "DOL"), ("DOL", "COL")])
+async def test_el_mismo_mes_en_OTRA_moneda_no_reporta_cambios(base, primero, despues):
+    """Owner, 2026-12-17: el Audit de noviembre en colones a la mañana y en dólares a
+    la tarde daba «1.413 cuentas cambiaron». Se compara en la moneda de la vigente."""
+    def archivo(moneda):
+        a = _archivo("Setiembre - 2026", 4)
+        for l in a.lineas:
+            l.moneda_archivo = moneda
+            if moneda == "DOL":
+                l.debito = round(l.debito / l.tc, 2)
+        return a
+    await auditoria_gl_api._guardar(base, archivo(primero), b"x", "v1.xlsx", "yo")
+    await auditoria_gl_api._guardar(base, archivo(despues), b"y", "v2.xlsx", "yo")
+    c = await auditoria_gl_api.cambios(2026, 9, umbral=0.005, limite=400,
+                                       db=base, _=object())
+    assert c["moneda"] == ("USD" if despues == "DOL" else "CRC")
+    assert (c["anterior"]["moneda"], c["vigente"]["moneda"]) != ("CRC", "CRC")
+    assert c["movimientos_que_cambiaron"] == 0 and c["cuentas_que_cambiaron"] == 0
+    assert abs(c["diferencia"]["debito"]) < 10   # el redondeo del centavo de dólar
 
 
 # ── Los hallazgos no desaparecen al salir de la pantalla ─────────────────────
@@ -1214,3 +1237,54 @@ async def test_el_nombre_NUNCA_queda_vacio(base):
     fila = next(f for f in cuadro["filas"] if f["cuenta"] == "4913")
     assert fila["nombre"].strip()
     assert "4913" in fila["nombre"]
+
+
+# ── La moneda que elige quien sube ───────────────────────────────────────────
+# Owner, 2026-12-17: «debe [estar] la opción donde pongo la moneda».
+
+def _subir_con(moneda: str, contenido: bytes):
+    import asyncio
+    from starlette.datastructures import UploadFile
+
+    async def correr():
+        return await auditoria_gl_api.revisar(
+            UploadFile(io.BytesIO(contenido), filename="nov.xlsx"), desde_clase=4,
+            guardar=False, moneda=moneda, db=None, user=None)
+    return asyncio.run(correr())
+
+
+def _mayor_en(moneda: str) -> bytes:
+    from openpyxl import Workbook
+    wb = Workbook(); ws = wb.active; ws.title = "Detalle"
+    for fila in (["Balance de Comprobación"], ["Compañía: X"], ["Setiembre - 2026"],
+                 [f"Moneda: {moneda}"], [],
+                 ["Cuenta", "Asiento", "Línea", "Fecha", "Descripción", "Descripción asiento",
+                  "Origen", "Referencia", "Doc.", "No. Documento", "Centro costo", "T.C.",
+                  "Moneda", "Débito", "Crédito"],
+                 ["7400-0120-800-000-000-00-00", "900", "1", "15/09/26", "Compra",
+                  "Factura 55", "CON", "", "", "", "", 450, "COL", 100, 0]):
+        ws.append(fila)
+    b = io.BytesIO(); wb.save(b)
+    return b.getvalue()
+
+
+def test_detectar_toma_la_moneda_del_encabezado():
+    assert _subir_con("", _mayor_en("DOL"))["moneda"] == "DOL"
+    assert _subir_con("USD", _mayor_en("DOL"))["moneda"] == "DOL"
+    assert _subir_con("CRC", _mayor_en("COL"))["moneda"] == "COL"
+
+
+def test_si_la_moneda_elegida_no_coincide_no_guarda_y_lo_dice():
+    from app.errores import ErrorApi
+    with pytest.raises(ErrorApi) as e:
+        _subir_con("CRC", _mayor_en("DOL"))
+    assert e.value.status_code == 409 and e.value.clave == "auditoria.moneda_no_coincide"
+
+
+def test_al_subir_queda_elegido_el_mes_DEL_ARCHIVO():
+    """Con diciembre ya guardado, subir noviembre mostraba «Qué cambió» de diciembre."""
+    pagina = (pathlib.Path(__file__).resolve().parents[2] / "frontend" / "app" / "pre-cierre"
+              / "auditoria" / "page.tsx").read_text(encoding="utf-8")
+    cuerpo = pagina[pagina.index("const correr = async"):pagina.index("const elegir =")]
+    assert "setElegido(`${g.anio}-${g.mes}`)" in cuerpo
+    assert "r.meses[0]" not in cuerpo
