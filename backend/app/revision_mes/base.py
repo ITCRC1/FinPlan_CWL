@@ -191,6 +191,9 @@ class Insumos:
     plazas: dict[str, list[dict]] = field(default_factory=dict)
     orden_lineas: dict[str, int] = field(default_factory=dict)   # {'REV_ROOMS': 11}
     meses_sin_cierre: list[int] = field(default_factory=list)
+    #: De dónde salió el mes («C») y el mes pasado («P») en los estados financieros:
+    #: el rótulo del ACTUAL cuando lo trae; vacío = Pre-Cierre, como el resto de la revisión.
+    fuente_estados: dict = field(default_factory=dict)
     #: Nombre de cada versión, para los encabezados y las fuentes.
     version: dict[str, str] = field(default_factory=dict)
     tc: dict[tuple[int, int], float] = field(default_factory=dict)
@@ -291,7 +294,7 @@ def marcar_versiones(hoja: dict, mes: str, anio: int) -> dict:
     y una hoja nueva salga pintada sin que nadie se acuerde. Qué celda del mes
     se pasó lo decide `desvios.marcar`.
     """
-    del_mes = {mes, f"Pre-Cierre {mes}", f"Actual {mes}", f"Total {mes}", f"{mes} PC", f"YTD {anio}",
+    del_mes = {mes, f"Pre-Cierre {mes}", f"Actual {mes}", f"Total {mes}", f"{mes} PC", f"YTD {anio}", f"Año {anio}",
                f"{mes} USD", f"{mes} por noche", f"{mes} por pax"}
     for c in hoja["cols"]:
         v = "A" if c["t"] in del_mes else "F" if c["t"].startswith("Forecast") else "B" if c["t"].startswith(("Budget", "% Budget")) else None

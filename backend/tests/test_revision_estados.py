@@ -60,6 +60,20 @@ def test_el_acumulado_suma_lo_cerrado_y_el_pre_cierre_una_sola_vez():
     assert fila(hoja(r, "pl-ytd"), "UTILIDAD NETA")("YTD 2026") == pytest.approx(3500 + 500)
 
 
+def test_el_full_year_es_el_ytd_mas_el_forecast_de_los_meses_que_faltan():
+    """Owner, 2026-12-18: «Full year solo se le suma forecast al YTD»."""
+    fc = cuentas(800, 300, 200) + cuentas(1000, 300, 200, "m12")    # nov proyectado 300, dic 500
+    h = hoja(correr(F=fc), "pl-anio")
+    neta = fila(h, "UTILIDAD NETA")
+    assert neta("Año 2026") == pytest.approx(3500 + 500 + 500)   # enero y nov reales + dic del Forecast
+    assert neta("Forecast año") == pytest.approx(300 + 500)
+
+
+def test_sin_forecast_del_resto_el_full_year_no_se_arma():
+    h = hoja(correr(F=cuentas(800, 300, 200)), "pl-anio")
+    assert h["vacia"] and not h["filas"]
+
+
 def test_por_linea_y_por_naturaleza_dan_la_misma_utilidad():
     filas = [f["v"] for f in hoja(correr(), "pl-mes")["filas"] if f["v"] and f["v"][0] == "UTILIDAD NETA"]
     assert len(filas) == 2 and filas[0] == filas[1]
@@ -156,7 +170,28 @@ async def test_el_acumulado_sale_de_los_meses_cerrados_y_avisa_los_que_faltan(ba
     i = await api._insumos(base, 2026, 11, None, None, 500, .1)
     assert sum(sum(x["meses"]) for x in i.pl["C"]) == pytest.approx(140)
     assert i.meses_sin_cierre == list(range(1, 10))
-    assert any("acumulado" in a for a in i.avisos)
+    assert any("P&L YTD" in a for a in i.avisos)
+
+
+@pytest.mark.asyncio
+async def test_si_el_mes_ya_esta_en_el_actual_manda_el_actual(base):  # noqa: F811
+    """Owner, 2026-12-18: «si tuviera actual para noviembre entonces se toma el actual y no el precierre»."""
+    from app.api import revision_mes_api as api
+    from app.hotel_actual import HOTEL_ID
+    from app.models.actual_entry import ActualEntry
+    from app.models.scenario import Scenario
+
+    await _sembrar(base)
+    for id_, pc, oct_, nov in (("esc-a", False, 100, 55), ("esc-pc", True, 70, 40)):
+        base.add(Scenario(id=id_, hotel_id=HOTEL_ID, year=2026, type="ACTUAL", version=id_, status="draft",
+                          source_mode="imported", es_precierre=pc))
+        base.add(ActualEntry(scenario_id=id_, hotel_id=HOTEL_ID, dept_code="0110", account_code="7065",
+                             account_name="Cleaning", outlet="", oct=oct_, nov=nov))
+    await base.commit()
+    i = await api._insumos(base, 2026, 11, None, None, 500, .1)
+    assert sum(sum(x["meses"]) for x in i.pl["C"]) == pytest.approx(155)
+    assert i.fuente_estados.get("C", "").startswith("Actual")
+    assert sum(x["meses"][9] for x in i.pl["P"]) == pytest.approx(100)
 
 
 def test_el_mes_el_forecast_y_el_budget_van_siempre_marcados():

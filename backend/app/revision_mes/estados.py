@@ -4,7 +4,8 @@
 Owner, 2026-12-16, con el libro `CWL_Cierre_Mensual`: *«meté los tabs financieros
 acá, para tener todo y revisar en Pre-Cierre versus Forecast y Budget»*.
 
-Son sus tres pestañas, con el mismo orden: P&L del mes, P&L acumulado y P&L mes a
+Son sus pestañas, en este orden: P&L del mes, P&L YTD, P&L Full Year (owner,
+2026-12-18) y P&L mes a
 mes. Cada renglón se abre a las cuentas que lo forman, que es lo que en el libro
 hay que ir a buscar a otra pestaña.
 
@@ -42,8 +43,15 @@ class Estados:
 
     def __init__(self, cx: Contexto, mayor: Mayor):
         self.cx, self.m, self.mayor = cx, cx.i.mes, mayor
-        self.pl = cx.i.pl
+        self.pl = dict(cx.i.pl)
         self.hay = bool(self.pl.get("C")) and cx.fuente.get("A") == "gl"
+        # El año completo de este año: lo real hasta el mes (`C`) más lo que el
+        # Forecast proyecta de los meses que faltan. Owner, 2026-12-18: «Full year
+        # solo se le suma forecast al YTD».
+        m = self.m
+        self.pl["CF"] = [*(self.pl.get("C") or []),
+                         *({**x, "meses": [v if k + 1 > m else 0.0 for k, v in enumerate(x["meses"])]}
+                           for x in self.pl.get("F") or [])]
 
     # -- sumar ----------------------------------------------------------------
     def _valores(self, columnas) -> list[tuple[dict, list[float]]]:
@@ -178,16 +186,24 @@ class Estados:
                 cuentas(L[k], 1, 2)
         return por_naturaleza, ac, resto
 
-    def _comparado(self, H, nombre, v, ganancia, **k):
-        """… mes o acumulado real · Forecast · Budget · variaciones."""
+    @staticmethod
+    def _grupo(v, ganancia, hay) -> tuple[list, list]:
+        """Las celdas y formatos de un bloque: … real · Forecast · Budget · variaciones.
+
+        `real` en `None` = ese bloque no se puede armar: sale vacío y sin variación.
+        """
         *antes, real, fc, bu = v
         a, b = (GAN, GANP) if ganancia else (GAS, GASP)
-        j = len(antes) + 4
-        cf, cb = self._hay
-        f = {**{i: "usd" for i in range(1, j)}, j: a, j + 1: b, j + 2: a, j + 3: b}
-        H.fila([nombre, *antes, real, fc if cf else None, bu if cb else None,
-                *((real - bu, div(real - bu, abs(bu))) if cb else (None, None)),
-                *((real - fc, div(real - fc, abs(fc))) if cf else (None, None))], f=f, **k)
+        cf, cb = hay if real is not None else (False, False)
+        celdas = [*antes, real, fc if cf else None, bu if cb else None,
+                  *((real - bu, div(real - bu, abs(bu))) if cb else (None, None)),
+                  *((real - fc, div(real - fc, abs(fc))) if cf else (None, None))]
+        return celdas, ["usd"] * (len(antes) + 3) + [a, b, a, b]
+
+    def _comparado(self, H, nombre, v, ganancia, **k):
+        """… mes o acumulado real · Forecast · Budget · variaciones."""
+        celdas, fmts = self._grupo(v, ganancia, self._hay)
+        H.fila([nombre, *celdas], f={i + 1: x for i, x in enumerate(fmts)}, **k)
 
     def con(self, v) -> bool:
         """¿Esa versión trae algo en los meses de la hoja? En cero no es un presupuesto
@@ -204,11 +220,17 @@ class Estados:
     def h_mes(self):
         cx, m = self.cx, self.m
         a = cx.i.anio
+        fu = cx.i.fuente_estados or {}
+        # Si el mes ya se pasó a final, manda el Actual; si no, el Pre-Cierre.
+        # Owner, 2026-12-18: «si tuviera actual para noviembre entonces se toma el
+        # actual y no el precierre».
+        ver = lambda col, k: "Actual" if fu.get(col) else cx.ver_mes(k)   # noqa: E731
         H = Hoja("pl-mes", "P&L del mes", "Estados financieros",
-                 f"Sólo {cx.nom_mes.lower()}: Pre-Cierre contra Forecast, Budget, el mes pasado y los dos años anteriores. USD. "
+                 f"Sólo {cx.nom_mes.lower()}: {ver('C', 'A')} contra Forecast, Budget, el mes pasado y los dos años anteriores. "
+                 f"Si el mes ya está en el Actual se toma el Actual; si no, el Pre-Cierre. USD. "
                  f"Cada línea baja a la cuenta, al detalle o transaction code, a la factura y a cada artículo. Celda amarilla = se pasó; rojo = negativo.",
                  [("Línea / cuenta", "t", 50), (f"{cx.tA} {a - 2}", "usd"), (f"{cx.tA} {a - 1}", "usd"),
-                  (f"{cx.ver_mes('P')} {cx.tP}", "usd", 14), (f"{cx.ver_mes('A')} {cx.tA}", "usd", 14),
+                  (f"{ver('P', 'P')} {cx.tP}", "usd", 14), (f"{ver('C', 'A')} {cx.tA}", "usd", 14),
                   ("Forecast", "usd"), ("Budget", "usd"), *self._VAR, *COLS_MOV])
         H.niveles = ["Línea", "Cuenta GL", "Detalle o transaction code", "Factura y asiento", "Artículo"]
         if not self.hay:
@@ -221,11 +243,42 @@ class Estados:
         self._mes = self._bloques(H, [("Y2", [m]), ("Y1", [m]), pas, ("C", [m]), ("F", [m]), ("B", [m])], self._comparado, mayor=2)
         return H
 
+    def h_anio(self):
+        """El año completo en el formato del mes: dos años anteriores, este año, Forecast y Budget.
+
+        Owner, 2026-12-18: «mete YTD por mes y Full Year… Full year solo se le suma
+        forecast al YTD», y «agrega otros tabs para esto, para que no se vea
+        saturado». Este año = el acumulado (`C`) más lo que el Forecast proyecta de
+        los meses que faltan.
+        """
+        cx, m = self.cx, self.m
+        a, todo, quedan = cx.i.anio, list(range(1, 13)), list(range(m + 1, 13))
+        H = Hoja("pl-anio", "P&L Full Year", "Estados financieros",
+                 f"Enero a diciembre. Año {a} = enero a {cx.nom_mes.lower()} real (Actual, o Pre-Cierre si el mes no se pasó a final) "
+                 f"más lo que el Forecast proyecta de los meses que faltan. Contra el Forecast y el Budget del año completo y los dos años anteriores. USD. {self._PIE}",
+                 [("Línea / cuenta", "t", 50), (f"Año {a - 2}", "usd"), (f"Año {a - 1}", "usd"), (f"Año {a}", "usd", 14),
+                  ("Forecast año", "usd"), ("Budget año", "usd"), *self._VAR])
+        if not self.hay:
+            H.vacia = self._FALTA
+            return H
+        H.niveles = ["Línea", "Cuenta GL"]
+        # Sin Forecast de los meses que faltan, «el año» sería un año a medias.
+        if quedan and not self.tiene("F", quedan):
+            H.vacia = f"No hay Forecast de los meses que siguen a {cx.nom_mes.lower()}: el año {a} no se puede armar."
+            return H
+        self._ms = todo
+        self._hay = self.con("F"), self.con("B")
+        self._anio = self._bloques(H, [(v, todo) for v in ("Y2", "Y1", "CF", "F", "B")], self._comparado)
+        for x in cx.i.meses_sin_cierre:
+            H.nota(f"{MESES[x]} no está cerrado en FinPlan ni en Pre-Cierre: el año {a} no lo incluye.")
+        return H
+
     def h_acumulado(self):
         cx, m = self.cx, self.m
         a, ms = cx.i.anio, list(range(1, m + 1))
-        H = Hoja("pl-ytd", "P&L acumulado", "Estados financieros",
-                 f"Enero a {cx.nom_mes.lower()}. {a} = meses cerrados en FinPlan más el Pre-Cierre de {cx.nom_mes.lower()}. "
+        H = Hoja("pl-ytd", "P&L YTD", "Estados financieros",
+                 f"Enero a {cx.nom_mes.lower()}. {a} = meses cerrados en FinPlan más {cx.nom_mes.lower()} "
+                 f"(Actual si ya se pasó a final; si no, Pre-Cierre). "
                  f"El Forecast trae lo real hasta el mes pasado y lo proyectado de {cx.nom_mes.lower()}. USD. {self._PIE}",
                  [("Línea / cuenta", "t", 50), (f"YTD {a - 2}", "usd"), (f"YTD {a - 1}", "usd"), (f"YTD {a}", "usd", 14),
                   ("Forecast YTD", "usd"), ("Budget YTD", "usd"), *self._VAR])
@@ -270,14 +323,14 @@ class Estados:
         return H
 
     def hojas(self) -> list[Hoja]:
-        return [self.h_mes(), self.h_acumulado(), self.h_meses()]
+        return [self.h_mes(), self.h_acumulado(), self.h_anio(), self.h_meses()]
 
     def controles(self) -> list[tuple]:
         """El P&L por línea y por naturaleza tienen que dar la misma utilidad neta."""
         if not self.hay:
             return []
         fuera = []
-        for t, r, j in ((f"P&L de {self.cx.tA}", self._mes, 3), ("P&L acumulado", self._ytd, 2)):
+        for t, r, j in ((f"P&L de {self.cx.tA}", self._mes, 3), ("P&L YTD", self._ytd, 2)):
             fuera.append((f"{t}: utilidad por línea contra la suma de las cuentas", r[1][j] - r[2][j], r[0][j],
                           "La diferencia son cuentas sin categoría ni línea en el mapeo."))
         return fuera

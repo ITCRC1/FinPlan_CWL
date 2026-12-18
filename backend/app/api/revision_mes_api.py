@@ -178,7 +178,7 @@ def _corte_antes_de(esc: Scenario, mes: int):
     return SimpleNamespace(**{**copia, "actuals_through": min(esc.actuals_through or 0, mes - 1)})
 
 
-async def _estados(db, anio: int, mes: int, gl: dict, cache: dict) -> tuple[dict, list[int]]:
+async def _estados(db, anio: int, mes: int, gl: dict, cache: dict) -> tuple[dict, list[int], dict]:
     """Las cuentas de los estados financieros y qué meses del año no están cerrados.
 
     El año en curso se arma mes por mes: hasta el mes pasado manda el ACTUAL y el
@@ -212,8 +212,27 @@ async def _estados(db, anio: int, mes: int, gl: dict, cache: dict) -> tuple[dict
                 break
         else:
             faltan.append(m)
-    pl["C"] = [r for id_, meses in de_quien.items() for r in solo(cache[id_], meses)] + solo(gl.get("A") or [], {mes})
-    return pl, faltan
+    # El mes que se revisa y el mes pasado: si el ACTUAL ya los tiene, manda el
+    # ACTUAL; el Pre-Cierre sólo suple al mes que todavía no se pasó a final.
+    # Owner, 2026-12-18: «si tuviera actual para noviembre entonces se toma el
+    # actual y no el precierre». El resto de la revisión sigue con el Pre-Cierre.
+    fuente = {}
+
+    async def del_actual(a, m):
+        for e in await _escenarios(db, a, "ACTUAL"):
+            if not getattr(e, "es_precierre", False) and toca(await de(e), m):
+                return solo(cache[e.id], {m}), _rotulo("Actual", e.version)
+        return None, None
+
+    filas, rot = await del_actual(anio, mes)
+    fuente["C"] = rot or ""
+    pl["C"] = ([r for id_, meses in de_quien.items() for r in solo(cache[id_], meses)]
+               + (filas if filas is not None else solo(gl.get("A") or [], {mes})))
+    a_p, m_p = (anio - 1, 12) if mes == 1 else (anio, mes - 1)
+    filas, rot = await del_actual(a_p, m_p)
+    if filas is not None:
+        pl["P"], fuente["P"] = filas, rot
+    return pl, faltan, fuente
 
 
 def _ya_trae_el_real(forecast: list[dict], real: list[dict] | None, mes: int) -> bool:
@@ -438,9 +457,9 @@ async def _insumos(db: AsyncSession, anio: int, mes: int, budget: str | None,
                 avisos.append(f"{MESES_ES[mes - 1]} ya está cerrado en {version['F']}. "
                               "Se compara contra lo que ese Forecast había proyectado, no contra el real.")
 
-    pl, sin_cierre = await _estados(db, anio, mes, gl, cache)
+    pl, sin_cierre, fuente_estados = await _estados(db, anio, mes, gl, cache)
     if sin_cierre and gl.get("A"):
-        avisos.append(f"Sin cifras en FinPlan de {', '.join(MESES_ES[m - 1].lower() for m in sin_cierre)}: el P&L acumulado no los incluye.")
+        avisos.append(f"Sin cifras en FinPlan de {', '.join(MESES_ES[m - 1].lower() for m in sin_cierre)}: el P&L YTD no los incluye.")
     plazas = {col: await _plazas(db, e, puente) for col, e in (("B", esc_b), ("F", esc_f)) if e is not None}
     orden = {c: n for c, n in (await db.execute(
         select(ReportLineConfig.line_code, ReportLineConfig.display_order)
@@ -510,7 +529,7 @@ async def _insumos(db: AsyncSession, anio: int, mes: int, budget: str | None,
     motor = [{**h.dict(), "d": puente.get(h.dept, h.dept)} for h in crudos.hallazgos]
 
     return Insumos(anio=anio, mes=mes, mayor=mayor, gl=gl, pl=pl, plazas=plazas, orden_lineas=orden,
-                   meses_sin_cierre=sin_cierre, version=version, tc=tc,
+                   meses_sin_cierre=sin_cierre, version=version, tc=tc, fuente_estados=fuente_estados,
                    noches=noches, tipos=tipos, villas=villas, rack=rack, comision=comision,
                    posiciones=_catalogo_de_posiciones() or {},
                    nombres_detalle=nombres_detalle, nombres_cuenta=nombres_cuenta,
