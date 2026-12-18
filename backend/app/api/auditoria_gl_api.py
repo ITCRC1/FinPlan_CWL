@@ -193,12 +193,23 @@ async def revisar(
     #: archivo sin tocar lo que ya esta guardado — por ejemplo, para comparar dos
     #: exportes del mismo mes antes de decidir cual es el bueno.
     guardar: bool = Query(True),
+    #: La moneda que quien sube dice que tiene el archivo. Vacía = la del
+    #: encabezado («Moneda: COL/DOL»), que es lo normal. Owner, 2026-12-17: «debe
+    #: [estar] la opción donde pongo la moneda». No convierte nada: si no coincide
+    #: con el encabezado, no se guarda y se dice — convertir por encima de lo que
+    #: el archivo declara sería convertir dos veces.
+    moneda: str = Query("", pattern="^(|CRC|USD)$"),
     db: AsyncSession = Depends(get_db),
     user=Depends(get_current_user),
 ):
     contenido = await file.read()
     await file.seek(0)
     leido, r = await _revisar(file, desde_clase)
+    dice = "USD" if (leido.moneda or "COL").upper().startswith("DOL") else "CRC"
+    if moneda and moneda != dice:
+        nombre = {"CRC": "colones", "USD": "USD"}
+        raise ErrorApi(409, "auditoria.moneda_no_coincide",
+                       elegida=nombre[moneda], dice=nombre[dice])
     guardado = (await _guardar(db, leido, contenido, file.filename or "",
                                getattr(user, "email", "") or str(user or ""))
                 if guardar else {"guardado": False, "motivo": "no_pedido"})
@@ -217,6 +228,7 @@ async def revisar(
         "lineas_revisadas": r.lineas_revisadas,
         "lineas_senaladas": r.lineas_senaladas,
         "monto_en_revision_crc": r.monto_en_revision_crc,
+        "monto_en_revision_usd": r.monto_en_revision_usd,
         "por_regla": r.por_regla,
         "por_severidad": r.por_severidad,
         # ⚠️ El corte por tipo de cuenta. Se quedo fuera de la respuesta y la
@@ -239,11 +251,11 @@ async def excel(
     user=Depends(get_current_user),
 ):
     """El mismo analisis, como hoja de trabajo para revisar fuera de la pantalla."""
-    _leido, r = await _revisar(file, desde_clase)
+    leido, r = await _revisar(file, desde_clase)
     nombre = "Auditoria_Detalle_{}.xlsx".format(
         (r.periodo or "mayor").replace(" ", "").replace("-", "_"))
     return Response(
-        construir(r, archivo=file.filename or ""),
+        construir(r, archivo=file.filename or "", moneda=leido.moneda),
         media_type=("application/vnd.openxmlformats-officedocument"
                     ".spreadsheetml.sheet"),
         headers={"Content-Disposition": 'attachment; filename="{}"'.format(nombre)})
@@ -407,8 +419,28 @@ async def cambios(
                             "subido_en": hoy[0].subido_en.isoformat() if hoy[0].subido_en else None,
                             "movimientos": len(hoy)}}
 
+    # ⚠️ Las dos subidas pueden venir en monedas distintas: Integrity exporta el
+    # mismo mayor en colones o en dólares. Comparar las columnas tal cual da que
+    # cambió TODO (owner, 2026-12-17, noviembre: 1.413 cuentas «cambiaron» porque
+    # la de la mañana vino en colones y la de la tarde en dólares). Se lleva la
+    # anterior a la moneda de la vigente, con el TC de cada asiento.
+    en_usd = _en_dolares(hoy[0])
+
+    def en_la_vigente(f, v: Decimal) -> Decimal:
+        if _en_dolares(f) == en_usd:
+            return v
+        tc = _dec(f.tc)
+        if en_usd:
+            return v / tc if tc else Decimal("0")
+        return v * tc
+
     def neto(f):
-        return _dec(f.debito) - _dec(f.credito)
+        return en_la_vigente(f, _dec(f.debito) - _dec(f.credito))
+
+    # Convertida, la anterior trae el redondeo del centavo de dólar de cada línea
+    # (hasta ~₡2,5). Eso no es un cambio y no se reporta.
+    if any(_en_dolares(f) != en_usd for f in antes[:1]):
+        minimo = max(minimo, Decimal("0.01") if en_usd else Decimal("3"))
 
     # ── Por cuenta ───────────────────────────────────────────────────────────
     def por_cuenta(filas):
@@ -462,8 +494,9 @@ async def cambios(
 
     def resumen(filas):
         return {"movimientos": len(filas),
-                "debito": float(sum(_dec(f.debito) for f in filas)),
-                "credito": float(sum(_dec(f.credito) for f in filas)),
+                "debito": float(sum(en_la_vigente(f, _dec(f.debito)) for f in filas)),
+                "credito": float(sum(en_la_vigente(f, _dec(f.credito)) for f in filas)),
+                "moneda": "USD" if _en_dolares(filas[0]) else "CRC",
                 "archivo": filas[0].archivo,
                 "subido_en": filas[0].subido_en.isoformat() if filas[0].subido_en else None}
 
@@ -483,6 +516,8 @@ async def cambios(
     return {
         "categorias": categorias,
         "anio": anio, "mes": mes, "hay": True,
+        # Todos los montos de esta respuesta van en esta moneda: la de la vigente.
+        "moneda": "USD" if en_usd else "CRC",
         "anterior": {**ra, "reemplazado_en": (antes[0].reemplazado_en.isoformat()
                                               if antes[0].reemplazado_en else None)},
         "vigente": rh,
@@ -562,6 +597,7 @@ async def auditoria_guardada(
         "lineas_revisadas": r.lineas_revisadas,
         "lineas_senaladas": r.lineas_senaladas,
         "monto_en_revision_crc": r.monto_en_revision_crc,
+        "monto_en_revision_usd": r.monto_en_revision_usd,
         "por_regla": r.por_regla,
         "por_severidad": r.por_severidad,
         "por_grupo": r.por_grupo,
@@ -584,6 +620,10 @@ async def auditoria_guardada(
 #: 4 Ingresos, 5 Costos, 6 Payroll, 7 Opex, 8 Property Expenses — el orden de
 #: la clase, tal cual lo dicto el owner el 2026-10-07.
 ORDEN_INTEGRAL = ("Ingresos", "Costos", "Planilla", "Opex", "Gastos de propiedad")
+
+
+def _en_dolares(f) -> bool:
+    return (f.moneda_archivo or "COL").upper().startswith("DOL")
 
 
 def _usd(f) -> float:

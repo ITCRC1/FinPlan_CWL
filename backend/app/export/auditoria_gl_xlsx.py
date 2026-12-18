@@ -105,7 +105,7 @@ def _hoja_de_casos(wb, titulo: str, hallazgos: list):
     return ws
 
 
-def construir(resumen, archivo: str = "") -> bytes:
+def construir(resumen, archivo: str = "", moneda: str = "") -> bytes:
     """El reporte, partido por tipo de cuenta.
 
     Owner, 2026-10-05: *«a mi me gustaria tener las discrepancias por tipo de
@@ -143,20 +143,24 @@ def construir(resumen, archivo: str = "") -> bytes:
     for etiqueta, valor in (
             ("Periodo", resumen.periodo),
             ("Archivo", archivo),
+            ("Moneda del archivo", "Dólares (USD)" if moneda.upper().startswith("DOL")
+             else "Colones (CRC)" if moneda else ""),
             ("Lineas del archivo", resumen.lineas_del_archivo),
             ("Lineas revisadas (clase 4 en adelante)", resumen.lineas_revisadas),
             ("Casos a revisar", len(resumen.hallazgos)),
             ("Lineas senaladas", resumen.lineas_senaladas),
-            ("Monto senalado (CRC)", resumen.monto_en_revision_crc)):
+            ("Monto senalado (CRC)", resumen.monto_en_revision_crc),
+            ("Monto senalado (USD)", resumen.monto_en_revision_usd)):
         rg.append([etiqueta, valor])
     rg.append([])
-    rg.append(["Tipo de cuenta", "Casos", "Severidad alta", "Lineas", "Monto CRC"])
-    for c in ("A", "B", "C", "D", "E"):
+    rg.append(["Tipo de cuenta", "Casos", "Severidad alta", "Lineas", "Monto CRC", "Monto USD"])
+    for c in ("A", "B", "C", "D", "E", "F"):
         rg["{}{}".format(c, rg.max_row)].fill = _HDR
         rg["{}{}".format(c, rg.max_row)].font = _HDR_F
     for grupo, d in resumen.por_grupo.items():
-        rg.append([grupo, d["casos"], d["alta"], d["lineas"], d["monto_crc"]])
+        rg.append([grupo, d["casos"], d["alta"], d["lineas"], d["monto_crc"], d["monto_usd"]])
         rg.cell(row=rg.max_row, column=5).number_format = _MONEDA
+        rg.cell(row=rg.max_row, column=6).number_format = _MONEDA
     if not resumen.por_grupo:
         rg.append(["Sin discrepancias", 0, 0, 0, 0])
     rg.append([])

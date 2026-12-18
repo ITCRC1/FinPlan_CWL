@@ -48,6 +48,15 @@ const num: React.CSSProperties = {
 
 const crc = (v: number) =>
   v.toLocaleString("es-CR", { maximumFractionDigits: 0 });
+const usd = (v: number) =>
+  v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+/** ¿El archivo vino en dólares? Lo dice su encabezado («Moneda: DOL»).
+ *
+ *  Owner, 2026-12-17, con el Audit de noviembre en USD: «no me dice la moneda y el
+ *  análisis que me da es raro». La pantalla mostraba todo en colones —convertidos
+ *  con el TC de cada asiento— sin decir que el archivo venía en dólares. */
+const enDolares = (moneda?: string) => (moneda ?? "").toUpperCase().startsWith("DOL");
 
 function Dato({ rotulo, valor, tono }: { rotulo: string; valor: string; tono?: string }) {
   return (
@@ -59,7 +68,7 @@ function Dato({ rotulo, valor, tono }: { rotulo: string; valor: string; tono?: s
   );
 }
 
-function Fila({ h }: { h: AuditoriaHallazgo }) {
+function Fila({ h, enUsd }: { h: AuditoriaHallazgo; enUsd: boolean }) {
   const [abierto, setAbierto] = useState(false);
   const s = SEV[h.severidad] ?? SEV.baja;
   return (
@@ -77,7 +86,7 @@ function Fila({ h }: { h: AuditoriaHallazgo }) {
         </td>
         <td style={td}>{h.concepto}</td>
         <td style={num}>{h.n_lineas}</td>
-        <td style={num}>{crc(h.monto_crc)}</td>
+        <td style={num}>{enUsd ? usd(h.monto_usd) : crc(h.monto_crc)}</td>
         <td style={{ ...td, fontFamily: "var(--font-mono, monospace)", fontSize: 11 }}>
           {h.sugerencia || <span style={{ color: "var(--text-secondary)" }}>—</span>}
         </td>
@@ -141,6 +150,8 @@ export default function AuditoriaDelMayor() {
    *  meses viejos la aplican sin volver a subir nada. */
   const [meses, setMeses] = useState<MesGuardado[]>([]);
   const [elegido, setElegido] = useState<string>("");
+  /** La moneda del archivo. «Detectar» lee el encabezado («Moneda: COL/DOL»). */
+  const [moneda, setMoneda] = useState<"" | "CRC" | "USD">("");
 
   const cargarGuardado = useCallback(async (anio: number, mes: number) => {
     setOcupado("revisar"); setErr(null);
@@ -174,13 +185,18 @@ export default function AuditoriaDelMayor() {
   const correr = async (f: File) => {
     setOcupado("revisar"); setErr(null); setData(null);
     try {
-      setData(await auditarMayor(f));
+      const d = await auditarMayor(f, moneda);
+      setData(d);
       // El mes acaba de quedar guardado: que aparezca en el selector sin
       // recargar la pagina.
       try {
         const r = await mesesDelMayor();
         setMeses(r.meses);
-        if (r.meses.length) setElegido(`${r.meses[0].anio}-${r.meses[0].mes}`);
+        // ⚠️ El mes DEL ARCHIVO, no el más nuevo guardado. Owner, 2026-12-17:
+        // subió noviembre con diciembre ya guardado; el resumen era de noviembre
+        // y «Qué cambió» comparaba las dos versiones de diciembre.
+        const g = d.guardado;
+        if (g?.guardado && g.anio && g.mes) setElegido(`${g.anio}-${g.mes}`);
       } catch { /* el selector es ayuda, no bloquea la revision */ }
     }
     catch (e) { setErr(e instanceof Error ? e.message : String(e)); }
@@ -240,6 +256,20 @@ export default function AuditoriaDelMayor() {
             </select>
           </div>
         )}
+        <div style={{ display: "flex", gap: 8, alignItems: "center",
+                      marginBottom: 12, fontSize: 12, flexWrap: "wrap" }}>
+          <span style={{ color: "var(--text-secondary)" }}>Moneda del archivo</span>
+          <select value={moneda} aria-label="Moneda del archivo"
+                  onChange={e => setMoneda(e.target.value as "" | "CRC" | "USD")}
+                  style={{ fontSize: 12, padding: "4px 8px", borderRadius: 5 }}>
+            <option value="">Detectar del archivo</option>
+            <option value="CRC">Colones (CRC)</option>
+            <option value="USD">Dólares (USD)</option>
+          </select>
+          <span style={{ color: "var(--text-secondary)" }}>
+            El tipo de cambio sale de cada asiento: no hace falta escribirlo.
+          </span>
+        </div>
         <label style={{ display: "block", border: "2px dashed var(--border-medium)",
                         borderRadius: 8, padding: 22, textAlign: "center",
                         cursor: "pointer", fontSize: 13 }}
@@ -263,12 +293,16 @@ export default function AuditoriaDelMayor() {
           <div style={card}>
             <div style={{ display: "flex", gap: 34, flexWrap: "wrap", alignItems: "flex-end" }}>
               <Dato rotulo="Período" valor={data.periodo || "—"} />
+              <Dato rotulo="Moneda del archivo"
+                    valor={enDolares(data.moneda) ? "Dólares (USD)" : "Colones (CRC)"} />
               <Dato rotulo="Líneas del archivo" valor={data.lineas_del_archivo.toLocaleString("es-CR")} />
               <Dato rotulo="Revisadas (clase 4+)" valor={data.lineas_revisadas.toLocaleString("es-CR")} />
               <Dato rotulo="Casos a revisar" valor={String(data.hallazgos.length)}
                     tono="var(--brand)" />
               <Dato rotulo="Líneas señaladas" valor={data.lineas_senaladas.toLocaleString("es-CR")} />
-              <Dato rotulo="Monto señalado (CRC)" valor={crc(data.monto_en_revision_crc)} />
+              {enDolares(data.moneda) && data.monto_en_revision_usd != null
+                ? <Dato rotulo="Monto señalado (USD)" valor={usd(data.monto_en_revision_usd)} />
+                : <Dato rotulo="Monto señalado (CRC)" valor={crc(data.monto_en_revision_crc)} />}
               <button onClick={bajar} disabled={ocupado !== ""}
                       style={{ padding: "7px 14px", borderRadius: 6, fontSize: 12,
                                border: "1px solid var(--border-medium)",
@@ -353,7 +387,9 @@ export default function AuditoriaDelMayor() {
             {!!tipo && data.por_grupo[tipo] && (
               <div style={{ fontSize: 11, color: "var(--text-secondary)", marginTop: 8 }}>
                 {data.por_grupo[tipo].casos} casos · {data.por_grupo[tipo].lineas} líneas
-                · CRC {crc(data.por_grupo[tipo].monto_crc)}
+                · {enDolares(data.moneda) && data.por_grupo[tipo].monto_usd != null
+                   ? `USD ${usd(data.por_grupo[tipo].monto_usd ?? 0)}`
+                   : `CRC ${crc(data.por_grupo[tipo].monto_crc)}`}
               </div>
             )}
           </div>
@@ -368,11 +404,12 @@ export default function AuditoriaDelMayor() {
               <table style={{ borderCollapse: "collapse", width: "100%", minWidth: 1100 }}>
                 <thead>
                   <tr>{["Tipo", "Severidad", "Cuenta", "Concepto", "Líneas",
-                        "Monto CRC", "Debería ir en", "Por qué"]
+                        enDolares(data.moneda) ? "Monto USD" : "Monto CRC", "Debería ir en", "Por qué"]
                         .map(c => <th key={c} style={th}>{c}</th>)}</tr>
                 </thead>
                 <tbody>
-                  {visibles.map((h, i) => <Fila key={`${h.regla}-${h.cuenta}-${h.concepto}-${i}`} h={h} />)}
+                  {visibles.map((h, i) => <Fila key={`${h.regla}-${h.cuenta}-${h.concepto}-${i}`} h={h}
+                                               enUsd={enDolares(data.moneda)} />)}
                   {!visibles.length && (
                     <tr><td style={td} colSpan={8}>
                       No hay casos con ese filtro. Si el archivo está limpio, eso es

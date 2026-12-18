@@ -185,6 +185,8 @@ class Resumen:
     por_grupo: dict[str, dict] = field(default_factory=dict)
     lineas_senaladas: int = 0
     monto_en_revision_crc: float = 0.0
+    #: El mismo monto en dólares: el archivo puede venir en cualquiera de las dos.
+    monto_en_revision_usd: float = 0.0
 
     def cerrar(self) -> "Resumen":
         orden_g = {g: i for i, g in enumerate(ORDEN_GRUPOS)}
@@ -200,11 +202,14 @@ class Resumen:
                     "casos": len(hs),
                     "lineas": sum(h.n_lineas for h in hs),
                     "monto_crc": round(sum(abs(h.monto_crc) for h in hs), 2),
+                    "monto_usd": round(sum(abs(h.monto_usd) for h in hs), 2),
                     "alta": sum(1 for h in hs if h.severidad == ALTA),
                 }
         self.lineas_senaladas = sum(h.n_lineas for h in self.hallazgos)
         self.monto_en_revision_crc = round(
             sum(abs(h.monto_crc) for h in self.hallazgos), 2)
+        self.monto_en_revision_usd = round(
+            sum(abs(h.monto_usd) for h in self.hallazgos), 2)
         return self
 
 

@@ -6503,14 +6503,18 @@ export interface AuditoriaHallazgo {
 }
 export interface AuditoriaGL {
   archivo: string; titulo: string; periodo: string; moneda: string;
+  /** El mes en el que quedó guardado (sólo en la respuesta de una subida). */
+  guardado?: { guardado: boolean; anio?: number; mes?: number };
   hojas: string[];
   lineas_del_archivo: number; lineas_revisadas: number; lineas_senaladas: number;
   monto_en_revision_crc: number;
+  /** Las subidas anteriores al 2026-12-17 no lo traen. */
+  monto_en_revision_usd?: number;
   por_regla: Record<string, number>;
   por_severidad: Record<string, number>;
   /** Por tipo de cuenta, en el orden en que se revisa. Un tipo sin hallazgos NO
    *  viene: una pestaña vacía se lee como «no revisé esto». */
-  por_grupo: Record<string, { casos: number; lineas: number; monto_crc: number; alta: number }>;
+  por_grupo: Record<string, { casos: number; lineas: number; monto_crc: number; monto_usd?: number; alta: number }>;
   que_mira: Record<string, string>;
   hallazgos: AuditoriaHallazgo[];
 }
@@ -6647,10 +6651,12 @@ export async function auditoriaGuardada(
   return api.get(`/auditoria-gl/${anio}/${mes}/`);
 }
 
-export async function auditarMayor(file: File): Promise<AuditoriaGL> {
+/** `moneda` vacía = la que dice el encabezado del archivo. Si se elige otra y no
+ *  coincide, el servidor no guarda y lo dice. */
+export async function auditarMayor(file: File, moneda: "" | "CRC" | "USD" = ""): Promise<AuditoriaGL> {
   const fd = new FormData();
   fd.append("file", file);
-  const res = await fetch(`${BASE}/auditoria-gl/revisar/`,
+  const res = await fetch(`${BASE}/auditoria-gl/revisar/${moneda ? `?moneda=${moneda}` : ""}`,
     { method: "POST", body: fd, headers: authHeaders() });
   if (!res.ok) throw await errorLegible(res);
   return res.json();
