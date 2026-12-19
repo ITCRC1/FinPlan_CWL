@@ -938,11 +938,15 @@ async def _room_stats_from_actuals(scenario_id: str, year: int, db: AsyncSession
     respuesta by-room-type con esos datos. Si no hay, devuelve None."""
     stats = (await db.execute(select(ActualRoomStat).where(
         ActualRoomStat.scenario_id == scenario_id))).scalars().all()
+    scen = await db.get(Scenario, scenario_id)
+    # Los meses FIJADOS para reporting pisan las filas del escenario (ver
+    # app/models/room_stat_fijo.py). Owner, 2026-12-18: «que venga siempre el que
+    # ya recalculamos y que nunca se recalcule otra vez».
+    stats, fijados = await _con_meses_fijados(db, scen, list(stats))
     if not stats:
         return None
     # Mapa nombre→código FIJO desde el config del hotel (así los actuales también
     # cargan el código; el link deja de depender solo del nombre).
-    scen = await db.get(Scenario, scenario_id)
     cfgs = (await db.execute(select(RoomTypeConfig).where(
         RoomTypeConfig.hotel_id == (scen.hotel_id if scen else "")))).scalars().all()
     code_by_name = {c.name: c.code for c in cfgs}
@@ -967,7 +971,12 @@ async def _room_stats_from_actuals(scenario_id: str, year: int, db: AsyncSession
     cerrados = set(meses_cerrados_resueltos(_hotel, _sm))
 
     def _disp(rec, mes: int) -> float:
-        """Las noches disponibles de esa fila: cero si el mes no se opera."""
+        """Las noches disponibles de esa fila: cero si el mes no se opera.
+
+        Un mes fijado trae las suyas tal como quedaron: si el calendario de
+        cierres cambia después, el YTD fijado no se mueve."""
+        if rec is not None and getattr(rec, "fijo", False):
+            return float(rec.nights_available or 0)
         if mes in cerrados or rec is None:
             return 0.0
         return float(rec.nights_available or 0)
@@ -998,7 +1007,45 @@ async def _room_stats_from_actuals(scenario_id: str, year: int, db: AsyncSession
                        "adr": (rev / no) if no else 0.0, "pax": pax})
     return {"scenario_id": scenario_id, "year": year, "source": "actuals",
             "room_types": [{"id": nm, "code": cf(nm), "name": nm, "units": units_by_name[nm]} for nm in names],
-            "months": months, "annual": annual}
+            "months": months, "annual": annual, "fijados": fijados}
+
+
+#: Qué fotos toma cada tipo de escenario. El ACTUAL no toma un mes proyectado:
+#: espera el cierre de ese mes.
+_FIJOS_QUE_TOMA = {"ACTUAL": ("ACTUAL",), "FORECAST": ("ACTUAL", "FORECAST")}
+
+
+async def _con_meses_fijados(db: AsyncSession, scen, stats: list):
+    """Reemplaza los meses fijados por su foto. Devuelve (filas, fijados).
+
+    `fijados` = {mes: {tipo, origen, fijado_en}} para que la pantalla lo diga.
+    Si un mes tiene foto real y foto proyectada, gana la real."""
+    from types import SimpleNamespace
+    from app.models.room_stat_fijo import RoomStatFijo
+    tipos = _FIJOS_QUE_TOMA.get(getattr(scen, "type", None) or "", ())
+    if not scen or not tipos:
+        return stats, {}
+    fotos = (await db.execute(select(RoomStatFijo).where(
+        RoomStatFijo.hotel_id == scen.hotel_id, RoomStatFijo.year == scen.year,
+        RoomStatFijo.tipo.in_(tipos)))).scalars().all()
+    por_mes: dict[int, list] = {}
+    for f in sorted(fotos, key=lambda f: f.tipo != "ACTUAL"):
+        if f.month in por_mes and por_mes[f.month][0].tipo != f.tipo:
+            continue
+        por_mes.setdefault(f.month, []).append(f)
+    if not por_mes:
+        return stats, {}
+    filas = [s for s in stats if s.month not in por_mes]
+    fijados = {}
+    for mes, fs in por_mes.items():
+        for f in fs:
+            filas.append(SimpleNamespace(
+                room_type_name=f.room_type_name, month=mes, units=f.units,
+                nights_available=f.nights_available, nights_occupied=f.nights_occupied,
+                revenue=f.revenue, pax=f.pax, fijo=True))
+        fijados[mes] = {"tipo": fs[0].tipo, "origen": fs[0].origen,
+                        "fijado_en": fs[0].fijado_en.isoformat() if fs[0].fijado_en else None}
+    return filas, fijados
 
 
 @router.get("/scenarios/{scenario_id}/revenue/by-room-type/")
@@ -4789,3 +4836,4 @@ async def set_pax_grid(
 
     await db.commit()
     return {"guardadas": guardadas, "sin_tarifa": sin_tarifa}
+

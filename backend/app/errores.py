@@ -463,6 +463,15 @@ MENSAJES: dict[str, dict[str, str]] = {
     "pase.monto_cero": {
         "es": "El monto no puede ser cero.",
         "en": "The amount cannot be zero."},
+    "room_stats_fijos.tipo": {
+        "es": "El tipo de la foto es ACTUAL o FORECAST.",
+        "en": "The snapshot type is ACTUAL or FORECAST."},
+    "room_stats_fijos.sin_datos": {
+        "es": "Ese escenario no tiene estadística de habitaciones por tipo: no hay qué fijar.",
+        "en": "That scenario has no room statistics by type: there is nothing to freeze."},
+    "room_stats_fijos.ya_fijado": {
+        "es": "Ese mes ya está fijado. Para cambiarlo hay que pedir reemplazarlo.",
+        "en": "That month is already frozen. Ask to replace it to change it."},
     "pase.descuadra": {
         "es": "El pase dejaría el detalle y el resumen de '{version}' sin calzar: no se hizo.",
         "en": "The move would leave the detail and summary of '{version}' out of balance: nothing was changed."},

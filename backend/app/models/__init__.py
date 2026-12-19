@@ -63,6 +63,7 @@ from app.models.statistical_entry import StatisticalEntry
 from app.models.club_membership_stat import ClubMembershipStat
 from app.models.club_fee_budget import ClubFeeBudget
 from app.models.actual_room_stat import ActualRoomStat
+from app.models.room_stat_fijo import RoomStatFijo
 from app.models.actual_dept_fte import ActualDeptFte
 from app.models.on_the_books import OnTheBooksEntry
 from app.models.otb_daily_occ import OtbDailyOcc
@@ -93,7 +94,7 @@ __all__ = [
     "ScenarioMaster",
     "SalesChannelConfig", "RateCard", "OccupancyBudget",
     "PackageConfig", "RevenueOther",
-    "RevenueEntry", "REVENUE_LINES", "REVENUE_LINE_LABELS", "CambioIngreso", "ActualRoomStat", "ActualDeptFte", "OnTheBooksEntry", "OtbDailyOcc",
+    "RevenueEntry", "REVENUE_LINES", "REVENUE_LINE_LABELS", "CambioIngreso", "ActualRoomStat", "RoomStatFijo", "ActualDeptFte", "OnTheBooksEntry", "OtbDailyOcc",
     "ChannelMixEntry",
     "CountryMixEntry", "COUNTRY_METRICS",
     "OpsKpiEntry",

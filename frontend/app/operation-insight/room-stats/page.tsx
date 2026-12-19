@@ -523,6 +523,16 @@ export default function OperationRoomStatsPage() {
           <h1 style={{ fontSize: 22, fontWeight: 800, margin: 0, color: "var(--text-primary)" }}>
             Rooms Statistics <span style={{ color: "#C8A24A" }}>YTD {MONTHS_EN[month-1]} {year}</span>
           </h1>
+          {/* Owner, 2026-12-18: «que venga siempre el que ya recalculamos y que
+              nunca se recalcule otra vez». Los meses fijados se leen de la foto. */}
+          {rs?.fijados && Object.keys(rs.fijados).length > 0 && (
+            <div className="no-print" style={{ fontSize: 11, color: "var(--text-secondary)", marginTop: 4 }}>
+              {t("fijados", {
+                reales: Object.entries(rs.fijados).filter(([, f]) => f.tipo === "ACTUAL").map(([m]) => MONTHS[Number(m) - 1]).join(", ") || "—",
+                proyectados: Object.entries(rs.fijados).filter(([, f]) => f.tipo === "FORECAST").map(([m]) => MONTHS[Number(m) - 1]).join(", ") || "—",
+              })}
+            </div>
+          )}
         </div>
         <div className="no-print" style={{ display: "flex", gap: 10, alignItems: "flex-end", flexWrap: "wrap" }}>
           <button onClick={openEntry} style={{ padding: "7px 14px", fontSize: 12, fontWeight: 700, borderRadius: 5, cursor: "pointer", background: "var(--positive)", color: "#fff", border: "none", alignSelf: "flex-end" }}>{t("cargarEditar", { mes: MONTHS[month-1] })}</button>

@@ -3666,6 +3666,8 @@ export interface RevenueByRoomType {
   room_types: { id: string; code?: string; name: string; units: number }[];
   months: { month: number; rows: RoomTypeRow[] }[];
   annual: RoomTypeRow[];
+  /** Meses fijados para reporting: se leen de la foto, no del escenario. */
+  fijados?: Record<string, { tipo: "ACTUAL" | "FORECAST"; origen: string | null; fijado_en: string | null }>;
 }
 
 // Etiqueta unificada de room type en TODA la app: "CÓDIGO · Nombre" (código fijo).

@@ -14,6 +14,7 @@ from app.api.accounts_api import router as accounts_router
 from app.api.scenarios_api import router as scenarios_router
 from app.api.exchange_rates_api import router as exchange_rates_router
 from app.api.revenue_api import router as revenue_router
+from app.api.room_stats_fijos_api import router as room_stats_fijos_router
 from app.api.payroll_api import router as payroll_router
 from app.api.costs_api import router as costs_router
 from app.api.opex_api import router as opex_router
@@ -166,6 +167,7 @@ app.include_router(accounts_router, prefix="/api", dependencies=_guard)
 app.include_router(scenarios_router, prefix="/api", dependencies=_guard)
 app.include_router(exchange_rates_router, prefix="/api", dependencies=_guard)
 app.include_router(revenue_router, prefix="/api", dependencies=_guard)
+app.include_router(room_stats_fijos_router, prefix="/api", dependencies=_guard)
 app.include_router(payroll_router, prefix="/api", dependencies=_guard)
 app.include_router(costs_router, prefix="/api", dependencies=_guard)
 app.include_router(opex_router, prefix="/api", dependencies=_guard)

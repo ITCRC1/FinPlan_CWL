@@ -2401,6 +2401,7 @@
     "pasteHint": "💡 Copy the 3 columns from Excel (Occupied Nights · Pax · Revenue) and paste into the first cell",
     "bajarExcelTitle": "Downloads the table by category with the scenario and the YTD cut-off you currently have set",
     "cargado": "✓ Loaded: months {meses} · {filas} rows · rev ${rev}",
+    "fijados": "🔒 Frozen for reporting, never recalculated · actual: {reales} · forecast: {proyectados}",
     "cargarEditar": "✏️ Load / Edit {mes}",
     "cargarTitulo": "Load {mes} {year} · {scn}",
     "excelSubtitulo": "{scn} · cumulative January–{mes} · USD",

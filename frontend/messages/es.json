@@ -2401,6 +2401,7 @@
     "pasteHint": "💡 Copiá de Excel las 3 columnas (Noches Ocupadas · Pax · Revenue) y pegá en la 1ª celda — llena toda la tabla.",
     "bajarExcelTitle": "Baja el cuadro por categoría con el escenario y el corte YTD que tenés puestos",
     "cargado": "✓ Cargado: meses {meses} · {filas} filas · rev ${rev}",
+    "fijados": "🔒 Fijado para reporting, no se recalcula · real: {reales} · forecast: {proyectados}",
     "cargarEditar": "✏️ Cargar / Editar {mes}",
     "cargarTitulo": "Cargar {mes} {year} · {scn}",
     "excelSubtitulo": "{scn} · acumulado enero–{mes} · USD",
