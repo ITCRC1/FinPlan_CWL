@@ -8,7 +8,7 @@ from app.db import Base
 # Order here is the display order in the checkbook screen.
 REVENUE_LINES = (
     "ROOMS", "FOOD", "BEVERAGE", "FNB_MISC", "SPA", "WELLNESS", "ACTIVITIES",
-    "TRANSPORT", "RETAIL", "INNOCEANA", "LAUNDRY", "SUSTAINABILITY",
+    "TRANSPORT", "RETAIL", "INNOCEANA", "LAUNDRY", "SUSTAINABILITY", "MISC_OTHER",
     "CLUB", "CLUB_ACTIVIDAD", "CLUB_VISITANTES",
 )
 
@@ -26,6 +26,9 @@ REVENUE_LINE_LABELS = {
     "INNOCEANA": "Innoceana",
     "LAUNDRY": "Laundry",
     "SUSTAINABILITY": "Sustainability Fee & Misc. Revenue",
+    # Owner, 2026-12-20: «crea la cuenta… me gusta más la 4800 Misceláneos». En el
+    # Budget por drivers no había dónde poner otros ingresos: Other Revenue salía en $0.
+    "MISC_OTHER": "Miscellaneous",
     # Las tres fuentes de ingreso del Club Madresal. Los nombres NO son
     # invención: son los de `account_mapping` (depto 260) y hay una prueba que
     # falla si se separan del catálogo.
@@ -49,6 +52,7 @@ REVENUE_LINE_ACCOUNT: dict[str, tuple[str, str]] = {   # línea → (depto, cuen
     # propia cuenta, en el mismo departamento y la misma línea del P&L que el
     # Spa (REV_SPA), igual que Food/Beverage/Misc caen en F&B.
     "WELLNESS": ("0140", "4213"),
+    "MISC_OTHER": ("280", "4800"),   # Other Revenue del P&L (REV_MISC_OTHER)
     "CLUB": ("260", "4500"),
     "CLUB_ACTIVIDAD": ("260", "4501"),
     "CLUB_VISITANTES": ("260", "4502"),

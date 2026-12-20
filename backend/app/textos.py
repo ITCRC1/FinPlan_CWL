@@ -63,6 +63,9 @@ TEXTOS: dict[str, dict[str, str]] = {
     "linea_ingreso.SPA": {
         "es": "Spa",
         "en": "Spa"},
+    "linea_ingreso.MISC_OTHER": {
+        "es": "Misceláneos",
+        "en": "Miscellaneous"},
     "linea_ingreso.WELLNESS": {
         "es": "Wellness (Spa)",
         "en": "Wellness (Spa)"},

@@ -57,6 +57,7 @@ def _get_revenue_line(rev: RevenueResult, line_ref: str) -> Decimal:
         # para que un monto manual no mueva el costo del Spa sin que nadie lo pida.
         "SPA":             rev.spa,
         "WELLNESS":        getattr(rev, "wellness", ZERO),
+        "MISC_OTHER":      getattr(rev, "misc_other", ZERO),
         "LAUNDRY":         rev.laundry,
         "CLUB":            rev.club + rev.club_actividad + rev.club_visitantes,
         "CLUB_ACTIVIDAD":  rev.club_actividad,

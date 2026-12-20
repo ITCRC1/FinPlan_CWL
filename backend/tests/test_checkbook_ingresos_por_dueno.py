@@ -66,11 +66,11 @@ ADMIN = SimpleNamespace(email="admin@x.test", role="admin")
 COLABORADOR = SimpleNamespace(email="c@x.test", role="collaborator")
 
 
-def test_cada_linea_tiene_un_dueno_y_las_manuales_son_cuatro():
+def test_cada_linea_tiene_un_dueno_y_las_manuales_son_cinco():
     duenos = {ln: ra.dueno_de_linea(ln) for ln in REVENUE_LINES}
     assert set(duenos.values()) <= {"drivers", "spa", "club", "manual"}
     assert sorted(ln for ln, d in duenos.items() if d == "manual") == [
-        "FNB_MISC", "INNOCEANA", "LAUNDRY", "RETAIL"]
+        "FNB_MISC", "INNOCEANA", "LAUNDRY", "MISC_OTHER", "RETAIL"]
     for ln in ("ROOMS", "FOOD", "BEVERAGE", "ACTIVITIES", "TRANSPORT", "SUSTAINABILITY"):
         assert duenos[ln] == "drivers"
 

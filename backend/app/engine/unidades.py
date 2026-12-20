@@ -59,7 +59,7 @@ DEPTOS_VILLAS = frozenset({"0115"})
 
 LINEAS = ("rooms", "food", "beverage", "activities", "transport", "sustainability",
           "spa", "wellness", "retail", "fnb_misc", "innoceana", "laundry",
-          "club", "club_actividad", "club_visitantes")
+          "club", "club_actividad", "club_visitantes", "misc_other")
 
 
 def separable(scenario) -> bool:
