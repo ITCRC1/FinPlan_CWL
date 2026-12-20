@@ -3512,6 +3512,8 @@
     "editLineMonths": "Monto de cada mes",
     "editLineTotal": "Total del año:",
     "editLineBefore": "antes:",
+    "editLineDesc": "Descripción del detalle",
+    "editLineDescPh": "Ej.: Viáticos del gerente, cena con agencias…",
     "onlyCheckbook": "solo checkbook",
     "seedBtn": "+ Abrir cuentas del catálogo",
     "seedHint": "Crea en cero las cuentas del catálogo para este departamento",
