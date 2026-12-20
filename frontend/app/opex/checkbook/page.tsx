@@ -46,41 +46,193 @@ function fmtUsdTxt(v: string | number) {
   return "$" + n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
-function NumCell({ value, onSave, onPegar }: {
-  value: string; onSave: (v: number) => void;
+/**
+ * Celda de un mes. La abre y la cierra la línea (`activa`), no ella misma: así
+ * Tab o Enter guardan y pasan al mes siguiente sin soltar el teclado
+ * (owner 2026-12-20: «poder ajustar todos los meses y que guarde sin
+ * sobresaltos de la pantalla»).
+ */
+function NumCell({ value, activa, onAbrir, onSave, onIr, onCerrar, onPegar }: {
+  value: string;
+  activa: boolean;
+  onAbrir: () => void;
+  onSave: (v: number) => void;
+  /** Tras guardar: +1 al mes siguiente, −1 al anterior. */
+  onIr: (paso: 1 | -1) => void;
+  onCerrar: () => void;
   /** Un bloque pegado desde Excel, con esta celda como esquina. */
   onPegar?: (bloque: string[][]) => void;
 }) {
-  const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(money2(value));
+  // Cada vez que se abre, arranca con lo que hay guardado.
+  useEffect(() => { if (activa) setDraft(money2(value)); }, [activa]);   // eslint-disable-line react-hooks/exhaustive-deps
+  // Tab y Enter ya guardaron: el blur que viene detrás no debe guardar otra vez.
+  const hecho = useRef(false);
 
-  function commit() {
-    const n = parseFloat(draft);
-    if (!isNaN(n)) onSave(n);
-    setEditing(false);
+  function guardarSiCambio() {
+    const n = parseFloat(draft.replace(/[\s,$₡]/g, ""));
+    if (!isNaN(n) && Math.abs(n - (parseFloat(value) || 0)) > 0.0049) onSave(n);
   }
 
   return (
     <td
       className="mono"
       style={{ textAlign: "right", cursor: "text", padding: "2px 6px", minWidth: 78 }}
-      onClick={() => { setDraft(money2(value)); setEditing(true); }}
+      onClick={() => { if (!activa) { hecho.current = false; onAbrir(); } }}
     >
-      {editing ? (
+      {activa ? (
         <input
           autoFocus
+          onFocus={e => e.target.select()}
           value={draft}
           onChange={e => setDraft(e.target.value)}
-          onBlur={commit}
+          onBlur={() => { if (!hecho.current) { guardarSiCambio(); onCerrar(); } hecho.current = false; }}
           onPaste={onPegar
-            ? e => manejarPegado(e, b => { setEditing(false); onPegar(b); })
+            ? e => manejarPegado(e, b => { hecho.current = true; onCerrar(); onPegar(b); })
             : undefined}
-          onKeyDown={e => { if (e.key === "Enter") commit(); if (e.key === "Escape") setEditing(false); }}
+          onKeyDown={e => {
+            if (e.key === "Enter" || e.key === "Tab") {
+              e.preventDefault();
+              hecho.current = true;
+              guardarSiCambio();
+              onIr(e.shiftKey ? -1 : 1);
+            } else if (e.key === "Escape") {
+              hecho.current = true;
+              onCerrar();
+            }
+          }}
           className="fin-input"
           style={{ width: 80, textAlign: "right" }}
         />
       ) : fmtUsd(value)}
     </td>
+  );
+}
+
+/**
+ * Ventana para editar una línea completa: los doce meses a la vista, o un total
+ * del año repartido parejo. Un solo guardado para toda la línea.
+ * (owner 2026-12-20: «posicionarme en un detalle y que me dé la opción de poner
+ * el mes o que se haga dividido entre todos los meses… parecido a como se agrega
+ * una posición en payroll».)
+ */
+function EditarLineaModal({ acct, line, meses, busy, onClose, onSave }: {
+  acct: OpexAccount;
+  line: OpexEntry;
+  meses: string[];
+  busy: boolean;
+  onClose: () => void;
+  onSave: (body: Record<string, number>) => void;
+}) {
+  const t = useTranslations("opexCheckbook");
+  const tc = useTranslations("common");
+  const crc = (line.currency ?? "USD") === "CRC";
+  const actual = MONTH_KEYS.map(mk => parseFloat((crc ? line.crc_months?.[mk] : line.months[mk]) ?? "0") || 0);
+  const [vals, setVals] = useState<string[]>(actual.map(v => money2(String(v))));
+  const [total, setTotal] = useState("");
+  const num = (s: string) => Number(String(s).replace(/[\s,$₡]/g, ""));
+  const nums = vals.map(num);
+  const malos = nums.map(v => !Number.isFinite(v));
+  const suma = nums.reduce((a, b) => a + (Number.isFinite(b) ? b : 0), 0);
+  const simbolo = crc ? "₡" : "$";
+
+  /** Total del año entre doce, a dos decimales; diciembre se queda con los centavos que sobran. */
+  function repartir() {
+    const tot = num(total);
+    if (!Number.isFinite(tot)) return;
+    const cent = Math.round(tot * 100);
+    const base = Math.trunc(cent / 12);
+    setVals(MONTH_KEYS.map((_, i) => ((i === 11 ? cent - base * 11 : base) / 100).toFixed(2)));
+  }
+
+  function guardar() {
+    // Solo los meses que cambiaron: lo que no se tocó no se escribe.
+    const body: Record<string, number> = {};
+    MONTH_KEYS.forEach((mk, i) => {
+      if (Math.abs(nums[i] - actual[i]) > 0.0049) body[crc ? `crc_${mk}` : mk] = Math.round(nums[i] * 100) / 100;
+    });
+    if (!Object.keys(body).length) { onClose(); return; }
+    onSave(body);
+  }
+
+  const inp: React.CSSProperties = {
+    background: "var(--bg-input)", color: "var(--text-primary)",
+    border: "1px solid var(--border-medium)", borderRadius: 4,
+    padding: "6px 8px", fontSize: 13, width: "100%",
+  };
+  const lbl: React.CSSProperties = { fontSize: 11, color: "var(--text-secondary)", marginBottom: 4, display: "block" };
+  const puede = !malos.some(Boolean) && !busy;
+
+  return (
+    // Sin cerrar al hacer clic afuera: igual que la ventana de planilla, se cierra
+    // con Cancelar o Guardar (al seleccionar un monto y soltar el mouse afuera se
+    // perdía todo).
+    <div style={{
+      position: "fixed", inset: 0, background: "rgba(0,0,0,0.5)", zIndex: 50,
+      display: "flex", alignItems: "center", justifyContent: "center",
+    }}>
+      <div style={{
+        background: "var(--bg-surface)", border: "1px solid var(--border-medium)",
+        borderRadius: 8, padding: 20, width: 680, maxWidth: "94vw", maxHeight: "92vh", overflowY: "auto",
+      }}>
+        <h3 style={{ margin: "0 0 4px", fontSize: 16, color: "var(--text-primary)" }}>
+          {acct.account_code} — {acct.account_name}
+        </h3>
+        <p style={{ margin: "0 0 16px", fontSize: 12, color: "var(--text-secondary)" }}>
+          {t("editLineOf", { det: line.detail_code ?? "", desc: line.detail_desc || "—", moneda: crc ? "CRC" : "USD" })}
+        </p>
+
+        <label style={lbl}>{t("editLineSpread")}</label>
+        <div style={{ display: "flex", gap: 8, marginBottom: 16 }}>
+          <input value={total} onChange={e => setTotal(e.target.value)} className="mono" inputMode="decimal"
+            placeholder={`${simbolo}0.00`} style={{ ...inp, width: 180, textAlign: "right" }}
+            onKeyDown={e => { if (e.key === "Enter") repartir(); }} />
+          <button onClick={repartir} disabled={!Number.isFinite(num(total)) || total.trim() === ""} style={{
+            padding: "6px 14px", fontSize: 12.5, borderRadius: 5, cursor: "pointer",
+            background: "var(--bg-elevated)", color: "var(--text-primary)",
+            border: "1px solid var(--border-medium)" }}>{t("editLineSpreadBtn")}</button>
+        </div>
+
+        <label style={lbl}>{t("editLineMonths")}</label>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(6, 1fr)", gap: 8 }}>
+          {MONTH_KEYS.map((mk, i) => (
+            <div key={mk}>
+              <div style={{ fontSize: 10.5, color: "var(--text-secondary)", marginBottom: 2 }}>{meses[i]}</div>
+              <input value={vals[i]} className="mono" inputMode="decimal"
+                onFocus={e => e.target.select()}
+                onChange={e => setVals(prev => prev.map((v, k) => k === i ? e.target.value : v))}
+                style={{ ...inp, textAlign: "right", fontSize: 12.5,
+                  borderColor: malos[i] ? "var(--negative)" : "var(--border-medium)" }} />
+            </div>
+          ))}
+        </div>
+        <div style={{ marginTop: 12, fontSize: 12.5, color: "var(--text-secondary)", textAlign: "right" }}>
+          {t("editLineTotal")}{" "}
+          <b className="mono" style={{ color: "var(--text-primary)" }}>
+            {simbolo}{suma.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+          </b>
+          {"  ·  "}{t("editLineBefore")}{" "}
+          <span className="mono">
+            {simbolo}{actual.reduce((a, b) => a + b, 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+          </span>
+        </div>
+
+        <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 20 }}>
+          <button onClick={onClose} disabled={busy} style={{
+            padding: "7px 14px", fontSize: 13, borderRadius: 5, cursor: "pointer",
+            background: "var(--bg-surface)", color: "var(--text-secondary)",
+            border: "1px solid var(--border-medium)" }}>{tc("cancel")}</button>
+          <button onClick={guardar} disabled={!puede}
+            style={{
+              padding: "7px 16px", fontSize: 13, borderRadius: 5, fontWeight: 600,
+              cursor: puede ? "pointer" : "not-allowed",
+              background: puede ? "var(--brand)" : "var(--bg-surface)",
+              color: puede ? "#fff" : "var(--text-disabled)", border: "none" }}>
+            {busy ? "…" : tc("save")}
+          </button>
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -93,6 +245,7 @@ function AccountGroup({
   onPegarBloque,
   onToggleMoneda,
   onAddLines,
+  onEditarLinea,
   saving,
   addingLines,
 }: {
@@ -106,6 +259,8 @@ function AccountGroup({
   onPegarBloque: (porLinea: { entry: OpexEntry; meses: Record<string, number> }[]) => void;
   onToggleMoneda: (entry: OpexEntry) => void;
   onAddLines: (acct: OpexAccount) => void;
+  /** Abre la ventana para editar la línea entera (doce meses o repartir). */
+  onEditarLinea: (acct: OpexAccount, line: OpexEntry) => void;
   saving: string | null;
   addingLines: string | null;   // account_code currently being extended
 }) {
@@ -130,6 +285,16 @@ function AccountGroup({
 
   const t = useTranslations("opexCheckbook");
   const isAdding = addingLines === acct.account_code;
+
+  // La celda abierta: línea y mes. Tab/Enter guardan y pasan al mes siguiente;
+  // después de diciembre sigue en enero de la línea de abajo, sin salirse de la cuenta.
+  const [activa, setActiva] = useState<{ li: number; mi: number } | null>(null);
+  function ir(li: number, mi: number, paso: 1 | -1) {
+    let l = li, m = mi + paso;
+    if (m > 11) { l += 1; m = 0; }
+    if (m < 0) { l -= 1; m = 11; }
+    setActiva(l >= 0 && l < acct.lines.length ? { li: l, mi: m } : null);
+  }
 
   return (
     <>
@@ -194,6 +359,16 @@ function AccountGroup({
           <td style={{ color: "var(--text-secondary)", fontSize: 11, maxWidth: 220 }}>
             {line.detail_desc || "—"}
             <button
+              onClick={() => onEditarLinea(acct, line)}
+              title={t("editLineHint")}
+              style={{
+                marginLeft: 6, padding: "1px 5px", borderRadius: 3, cursor: "pointer",
+                fontSize: 10, background: "transparent", color: "var(--text-secondary)",
+                border: "1px solid var(--border-medium)",
+              }}>
+              ✎
+            </button>
+            <button
               onClick={() => onToggleMoneda(line)}
               title={(line.currency ?? "USD") === "CRC"
                 ? t("lineCrcHint")
@@ -215,6 +390,10 @@ function AccountGroup({
               <NumCell
                 key={mk}
                 value={line.crc_months?.[mk] ?? "0"}
+                activa={activa?.li === li && activa?.mi === mi}
+                onAbrir={() => setActiva({ li, mi })}
+                onCerrar={() => setActiva(a => (a?.li === li && a?.mi === mi) ? null : a)}
+                onIr={paso => ir(li, mi, paso)}
                 onSave={v => onSaveEntry(line, `crc_${mk}`, v)}
                 onPegar={b => pegarDesde(li, mi, b)}
               />
@@ -222,6 +401,10 @@ function AccountGroup({
               <NumCell
                 key={mk}
                 value={line.months[mk] ?? "0"}
+                activa={activa?.li === li && activa?.mi === mi}
+                onAbrir={() => setActiva({ li, mi })}
+                onCerrar={() => setActiva(a => (a?.li === li && a?.mi === mi) ? null : a)}
+                onIr={paso => ir(li, mi, paso)}
                 onSave={v => onSaveEntry(line, mk, v)}
                 onPegar={b => pegarDesde(li, mi, b)}
               />
@@ -316,22 +499,30 @@ export default function OpexCheckbookPage() {
   // elegida) quedan dos pedidos en el aire y ganaba el que llegara último: la pantalla
   // decía «0115 Villas» con los renglones de Rooms.
   const pedido = useRef("");
-  const loadDept = useCallback(async (deptCode: string) => {
+  /**
+   * `silencioso`: la recarga que sigue a un guardado. **No** esconde la tabla ni
+   * vuelve a decidir qué cuentas van abiertas. Antes cada celda guardada ponía
+   * «Cargando…» en lugar de la tabla: la página se encogía, el navegador volvía
+   * arriba y las cuentas abiertas a mano se cerraban (owner 2026-12-20, 7670 de
+   * Administración: «pongo enero y brinca… y va al principio de la pantalla»).
+   */
+  const loadDept = useCallback(async (deptCode: string, silencioso = false) => {
     if (!scenarioId) return;
     const este = `${scenarioId}/${deptCode}`;
     pedido.current = este;
-    setDeptLoading(true);
+    if (!silencioso) setDeptLoading(true);
     try {
       const cb = await getOpexDeptCheckbook(scenarioId, deptCode);
       if (pedido.current !== este) return;   // ya se pidió otro
       setCheckbook(cb);
-      // Auto-expand accounts that have non-zero annual total
-      const nonZero = new Set(
-        cb.accounts.filter(a => parseFloat(a.annual_total) > 0).map(a => a.account_code)
-      );
-      setExpanded(nonZero);
+      if (!silencioso) {
+        // Al entrar al departamento: abiertas las cuentas que tienen monto.
+        setExpanded(new Set(
+          cb.accounts.filter(a => parseFloat(a.annual_total) > 0).map(a => a.account_code)
+        ));
+      }
     } finally {
-      if (pedido.current === este) setDeptLoading(false);
+      if (pedido.current === este && !silencioso) setDeptLoading(false);
     }
   }, [scenarioId]);
 
@@ -362,7 +553,7 @@ export default function OpexCheckbookPage() {
     setSaving(entry.id);
     try {
       await updateOpexEntry(scenarioId, entry.id, { [monthKey]: value });
-      if (selectedDept) await loadDept(selectedDept);
+      if (selectedDept) await loadDept(selectedDept, true);
     } finally {
       setSaving(null);
     }
@@ -383,7 +574,7 @@ export default function OpexCheckbookPage() {
       for (const { entry, meses } of porLinea) {
         await updateOpexEntry(scenarioId, entry.id, meses);
       }
-      if (selectedDept) await loadDept(selectedDept);
+      if (selectedDept) await loadDept(selectedDept, true);
     } finally {
       setSaving(null);
     }
@@ -406,9 +597,26 @@ export default function OpexCheckbookPage() {
         }
       }
       await updateOpexEntry(scenarioId, entry.id, body);
-      if (selectedDept) await loadDept(selectedDept);
+      if (selectedDept) await loadDept(selectedDept, true);
     } finally {
       setSaving(null);
+    }
+  }
+
+  // La ventana de una línea entera.
+  const [editando, setEditando] = useState<{ acct: OpexAccount; line: OpexEntry } | null>(null);
+  const [guardandoLinea, setGuardandoLinea] = useState(false);
+  async function guardarLinea(body: Record<string, number>) {
+    if (!scenarioId || !editando) return;
+    setGuardandoLinea(true);
+    try {
+      await updateOpexEntry(scenarioId, editando.line.id, body);
+      if (selectedDept) await loadDept(selectedDept, true);
+      setEditando(null);
+    } catch (e) {
+      alert(e instanceof Error ? e.message : tc("error"));
+    } finally {
+      setGuardandoLinea(false);
     }
   }
 
@@ -418,7 +626,7 @@ export default function OpexCheckbookPage() {
     setAddingLines(acct.account_code);
     try {
       await addOpexLines(scenarioId, selectedDept, acct.account_code, acct.account_name, 10);
-      await loadDept(selectedDept);
+      await loadDept(selectedDept, true);
     } finally {
       setAddingLines(null);
     }
@@ -649,6 +857,17 @@ export default function OpexCheckbookPage() {
         </div>
       )}
 
+      {editando && (
+        <EditarLineaModal
+          acct={editando.acct}
+          line={editando.line}
+          meses={MONTHS}
+          busy={guardandoLinea}
+          onClose={() => setEditando(null)}
+          onSave={guardarLinea}
+        />
+      )}
+
       {/* Checkbook table */}
       {!loading && !error && !deptLoading && checkbook && checkbook.accounts.length > 0 && (
         <div className="fin-sticky" style={{ overflowX: "auto" }}>
@@ -674,6 +893,7 @@ export default function OpexCheckbookPage() {
                   onPegarBloque={handlePegarBloque}
                   onToggleMoneda={handleToggleMoneda}
                   onAddLines={handleAddLines}
+                  onEditarLinea={(a, l) => setEditando({ acct: a, line: l })}
                   saving={saving}
                   addingLines={addingLines}
                 />
