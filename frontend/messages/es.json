@@ -329,6 +329,7 @@
   },
   "reports": {},
   "pl": {
+    "corteFijo": "Corte de reales fijo: no se puede mover desde la pantalla ni con las cargas",
     "loadingScenarios": "Cargando escenarios…",
     "fullTitle": "Full P&L — {hotel}",
     "simplifiedTitle": "Simplified P&L — {hotel}",
@@ -433,6 +434,7 @@
     "breakdownChip": "apertura — no suma aparte"
   },
   "scenarios": {
+    "corteFijo": "Corte de reales fijo: no se puede mover desde la pantalla ni con las cargas",
     "title": "Escenarios — Budgets & Forecasts",
     "howStarts": "Cómo arranca",
     "monthlySnapshot": "Snapshot mensual del Forecast Current",

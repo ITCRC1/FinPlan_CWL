@@ -212,6 +212,12 @@ MENSAJES: dict[str, dict[str, str]] = {
         "en": ("Scenario “{escenario}” is locked (status=locked). "
                "Create a new version in order to edit.")},
 
+    "escenario.corte_fijo": {
+        "es": ("«{escenario}» tiene el corte de reales FIJO en el mes {mes}: no se mueve "
+               "desde la pantalla ni con las cargas. Pedí que se libere si hay que cambiarlo."),
+        "en": ("“{escenario}” has its actuals cut-off FIXED at month {mes}: it cannot be moved "
+               "from the screen or by uploads. Ask for it to be released if it must change.")},
+
     # ── Tipos de cambio ───────────────────────────────────────────────────────
     "tc.sin_tipos_de_cambio": {
         "es": "Este escenario no tiene tipos de cambio — cargalos primero",

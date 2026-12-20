@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime
 from sqlalchemy import String, Integer, DateTime, ForeignKey, Boolean, or_
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, mapped_column, relationship, validates
 from app.db import Base
 
 SCENARIO_TYPES = ("ACTUAL", "BUDGET", "FORECAST")
@@ -26,6 +26,11 @@ class Scenario(Base):
     # the linked ACTUAL scenario (same hotel+year); months after use this
     # scenario's own checkbooks. 0 = no actuals yet (pure forecast/budget).
     actuals_through: Mapped[int] = mapped_column(Integer, default=0)
+    # Corte FIJO (owner 2026-12-20: «que queden esclavas como actual noviembre para
+    # que no cambie solo»). Con valor, `actuals_through` no se mueve: el validador
+    # de abajo repone este mes en cualquier escritura (desplegable, cierre de mes,
+    # auto-avance al subir el ACTUAL, copiar escenario). Se cambia solo por script.
+    corte_fijo: Mapped[int | None] = mapped_column(Integer, nullable=True, default=None)
     # Forecast "Current": el forecast vivo al que apuntan los uploads del bloque
     # Forecast (sin ambigüedad cuando hay varias versiones) y que auto-avanza el cut.
     # Solo uno por (hotel, año). Snapshots mensuales / reforecasts archivados = False.
@@ -82,6 +87,11 @@ class Scenario(Base):
     @property
     def is_locked(self) -> bool:
         return self.status == "locked"
+
+    @validates("actuals_through")
+    def _respeta_corte_fijo(self, _key, valor):
+        fijo = self.__dict__.get("corte_fijo")
+        return fijo if fijo is not None else valor
 
     def assert_editable(self) -> None:
         """Lanza ScenarioLockedError si el escenario está bloqueado."""

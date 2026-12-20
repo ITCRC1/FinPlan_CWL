@@ -399,6 +399,7 @@ export interface Scenario {
   status: string;
   is_locked: boolean;
   actuals_through: number;  // 0=none, 1-12=month through which actuals override forecast
+  corte_fijo?: number | null;  // con valor: el corte no se mueve (owner 2026-12-20)
   is_current_forecast?: boolean;  // el Forecast "Current" (target de uploads + auto-cut)
   source_mode?: string;    // "imported" | "checkbook"
   revenue_source?: string; // "drivers" | "checkbook"

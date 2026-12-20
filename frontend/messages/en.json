@@ -329,6 +329,7 @@
   },
   "reports": {},
   "pl": {
+    "corteFijo": "Actuals cut-off is fixed: it cannot be moved from the screen or by uploads",
     "loadingScenarios": "Loading scenarios…",
     "fullTitle": "Full P&L — {hotel}",
     "simplifiedTitle": "Simplified P&L — {hotel}",
@@ -433,6 +434,7 @@
     "breakdownChip": "breakdown — not summed"
   },
   "scenarios": {
+    "corteFijo": "Actuals cut-off is fixed: it cannot be moved from the screen or by uploads",
     "title": "Scenarios — Budgets & Forecasts",
     "howStarts": "How it starts",
     "monthlySnapshot": "Monthly snapshot of the Current Forecast",

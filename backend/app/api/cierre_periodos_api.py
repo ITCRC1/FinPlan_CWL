@@ -166,6 +166,9 @@ async def mover_corte(scenario_id: str, cambio: CambioCorte,
         raise ErrorApi(422, "cierre.mes_invalido", mes=cambio.corte)
 
     antes = int(sc.actuals_through or 0)
+    fijo = getattr(sc, "corte_fijo", None)
+    if fijo is not None and cambio.corte != fijo:
+        raise ErrorApi(409, "escenario.corte_fijo", escenario=f"{sc.type} {sc.version} {sc.year}", mes=fijo)
 
     # ⚠️ **Abrir mueve números.** Bajar el corte devuelve esos meses al
     # checkbook, o sea al plan: el P&L, el cash flow y todo lo que cuelga

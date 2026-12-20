@@ -590,6 +590,10 @@ async def update_actuals_through(
     scenario = await db.get(Scenario, scenario_id)
     if not scenario:
         raise ErrorApi(404, "escenario.no_encontrado")
+    fijo = getattr(scenario, "corte_fijo", None)
+    if fijo is not None and payload.actuals_through != fijo:
+        raise ErrorApi(409, "escenario.corte_fijo", escenario=f"{scenario.type} {scenario.version} {scenario.year}",
+                       mes=fijo)
     scenario.actuals_through = payload.actuals_through
     await db.commit()
     return {"id": scenario_id, "actuals_through": scenario.actuals_through}
@@ -1374,6 +1378,7 @@ def _scenario_summary(s: Scenario) -> dict:
         "status": s.status,
         "is_locked": s.is_locked,
         "actuals_through": s.actuals_through,
+        "corte_fijo": getattr(s, "corte_fijo", None),
         "is_current_forecast": getattr(s, "is_current_forecast", False),
         "source_mode": getattr(s, "source_mode", "imported"),
         "created_by": s.created_by,
@@ -1671,6 +1676,7 @@ async def import_pl_snapshot(
         for s in scenarios:
             if (s.type == "FORECAST" and s.hotel_id == hotel_id and s.year == yr
                     and getattr(s, "is_current_forecast", False)
+                    and getattr(s, "corte_fijo", None) is None
                     and (s.actuals_through or 0) < last_m):
                 s.actuals_through = last_m
                 cut_advanced.append({"scenario_id": s.id, "version": s.version,
@@ -2459,7 +2465,8 @@ async def import_gl_detail(
                 Scenario.is_current_forecast == True,  # noqa: E712
             ))).scalars().all()
             for f in fcs:
-                if (f.actuals_through or 0) < last_m:
+                # Corte fijo: el owner lo clavó a propósito (2026-12-20). No se avanza.
+                if getattr(f, "corte_fijo", None) is None and (f.actuals_through or 0) < last_m:
                     f.actuals_through = last_m
                     cut_advanced.append({"scenario_id": f.id, "version": f.version,
                                          "actuals_through": last_m})

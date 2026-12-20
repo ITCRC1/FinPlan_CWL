@@ -411,7 +411,9 @@ export default function ScenariosPage() {
                 <td style={{ textAlign: "left", color: "var(--text-secondary)", fontSize: 12 }}>{s.source_mode ?? "imported"}</td>
                 <td style={{ textAlign: "left" }}>
                   {s.type === "FORECAST" ? (
+                    <>{s.corte_fijo != null && <span title={t("corteFijo")} style={{ marginRight: 4 }}>🔒</span>}
                     <select className="fin-input" style={{ fontSize: 12 }} value={s.actuals_through ?? 0}
+                      disabled={s.corte_fijo != null} title={s.corte_fijo != null ? t("corteFijo") : undefined}
                       onChange={async e => {
                         const m = Number(e.target.value);
                         try {
@@ -425,7 +427,7 @@ export default function ScenariosPage() {
                       }}>
                       <option value={0}>{tCom("noneDash")}</option>
                       {MONTHS.map((mn, i) => <option key={i+1} value={i+1}>{t("actualsUntil", { mes: mn })}</option>)}
-                    </select>
+                    </select></>
                   ) : <span style={{ color: "var(--text-disabled)", fontSize: 12 }}>—</span>}
                 </td>
                 <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>

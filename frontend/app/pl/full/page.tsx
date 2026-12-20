@@ -562,14 +562,18 @@ export default function PLFullPage() {
                   <span style={{ fontSize: 11, color: "var(--text-dim)", whiteSpace: "nowrap" }}>{t("actualsThrough")}</span>
                   <select
                     value={scn.actuals_through ?? 0}
+                    disabled={scn.corte_fijo != null}
+                    title={scn.corte_fijo != null ? t("corteFijo") : undefined}
                     onChange={e => handleActualsThrough(scn.id, Number(e.target.value))}
-                    style={{ ...SEL, minWidth: 0, flex: 1, fontSize: 12, padding: "4px 8px" }}
+                    style={{ ...SEL, minWidth: 0, flex: 1, fontSize: 12, padding: "4px 8px",
+                             opacity: scn.corte_fijo != null ? 0.7 : 1 }}
                   >
                     <option value={0} style={{ background: "var(--bg-input)" }}>{tc("noneDash")}</option>
                     {MONTHS.map((m, i) => (
                       <option key={i+1} value={i+1} style={{ background: "var(--bg-input)" }}>{m}</option>
                     ))}
                   </select>
+                  {scn.corte_fijo != null && <span title={t("corteFijo")} style={{ fontSize: 12 }}>🔒</span>}
                 </div>
               )}
             </div>
