@@ -738,6 +738,13 @@ export default function RevenueCheckbookPage() {
             </button>
           </div>
           {msg && <div style={{ color: "var(--accent-green, #1A7F4B)", fontSize: 13, marginBottom: 8 }}>{msg}</div>}
+          {/* Los supuestos son de toda la propiedad: con Hotel o Villas elegido, avisar que el selector no filtra acá. */}
+          {unidad && (
+            <div role="note" style={{ border: "1px solid #F59E0B", background: "rgba(245,158,11,0.10)", borderRadius: 4,
+                                      padding: "8px 12px", fontSize: 13, marginBottom: 12, color: "var(--text-primary)" }}>
+              ⚠ {t("pestanaTodaPropiedad")}
+            </div>
+          )}
           {pestana === "supuestos" && <Supuestos scenarioId={scenarioId} bloqueado={sel?.is_locked} />}
           {pestana === "ocupacion" && <OccupancyPanel escenarioFijo={scenarioId} embebido />}
           {pestana === "rack" && <RackRatesPanel escenarioFijo={scenarioId} embebido />}

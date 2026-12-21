@@ -2726,6 +2726,7 @@
     "tabPaquete": "Paquete",
     "tabSpa": "Spa",
     "pestanaNota": "Lo que cambies acá se guarda en esta versión. Para verlo en el checkbook y el P&L, apretá Recalcular P&L.",
+    "pestanaTodaPropiedad": "Esta pestaña es de toda la propiedad (Hotel y Villas): el selector de unidad no aplica acá. La separación por unidad está en la pestaña Checkbook y en el P&L.",
     "tabSupuestos": "Supuestos",
     "supIntro": "Los supuestos que el cálculo por drivers de esta versión usa de verdad. A la derecha, las perillas del modelo anterior (la calculadora del checkbook), para comparar. «Ver impacto» no guarda nada.",
     "supCol": "Supuesto",

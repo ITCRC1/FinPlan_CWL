@@ -2726,6 +2726,7 @@
     "tabPaquete": "Package",
     "tabSpa": "Spa",
     "pestanaNota": "What you change here is saved in this version. To see it in the checkbook and the P&L, press Recalculate P&L.",
+    "pestanaTodaPropiedad": "This tab covers the whole property (Hotel and Villas): the unit selector does not apply here. The split by unit is in the Checkbook tab and the P&L.",
     "tabSupuestos": "Assumptions",
     "supIntro": "The assumptions this version's driver calculation actually uses. On the right, the previous model's knobs (the checkbook calculator), for comparison. «See impact» saves nothing.",
     "supCol": "Assumption",
