@@ -603,12 +603,12 @@ if _REAL_CONT == 11:
 for m in range(_REAL_CONT, 12):
     for t, v in act:
         if t.startswith("Capex"):
-            v[m] = -round(_cfv("SUBTOTAL_CAPEX", m))
+            v[m] = -round(_cfv("SUBTOTAL_CAPEX", m), 2)
         elif t in _CFK:
-            v[m] = round(sum(_cfv(k, m) for k in _CFK[t]))
+            v[m] = round(sum(_cfv(k, m) for k in _CFK[t]), 2)
         elif not t.startswith("Otros"):
             v[m] = 0
-    act[-1][1][m] = round(_cfv("NET_CHANGE", m)) - sum(v[m] for _, v in act[:-1])
+    act[-1][1][m] = round(_cfv("NET_CHANGE", m) - sum(v[m] for _, v in act[:-1]), 2)
 _FCF = PatternFill("solid", fgColor="FFF2CC")       # meses de forecast; los reales sin relleno
 for i, (t, v) in enumerate(act):
     r = 5 + i
@@ -621,7 +621,7 @@ put(A, f"B{last + 1}", "Net Change (suma de partidas)", bold=True)
 for m in range(12):
     put(A, f"{L(3 + m)}{last + 1}", f"=SUM({L(3 + m)}5:{L(3 + m)}{last})", fmt=NUM, bold=True)
 put(A, f"B{last + 2}", "Net Change reportado (contabilidad / FinPlan)", bold=True)
-rep = [254660, 219070, 66415, -114602, -110278, -198138, -60594, -172820, 305288, -49410] + [round(x) for x in NOVCF_NET[10:12]]   # nov–dic: FinPlan, escenario anclado
+rep = [254660, 219070, 66415, -114602, -110278, -198138, -60594, -172820, 305288, -49410] + [round(x, 2) for x in NOVCF_NET[10:12]]   # nov–dic: FinPlan, escenario anclado
 if _REAL_CONT == 11:
     rep[10] = _NOV_NET
 for m in range(12):
@@ -632,8 +632,13 @@ for m in range(12):
 put(A, f"B{last + 5}", "Beginning Cash", bold=True)
 put(A, f"C{last + 5}", 267905, BLUE, NUM)
 for m in range(1, 12):
-    # noviembre arranca del BANCO real de octubre (el resumen contable no encadena)
-    put(A, f"{L(3 + m)}{last + 5}", f"={L(2 + m)}{last + 7}" if m == 10 else f"={L(2 + m)}{last + 6}", fmt=NUM)
+    # noviembre arranca del BANCO real de octubre (el resumen contable no encadena). El
+    # banco de oct está en dólares enteros: se toma el de nov − el movimiento de nov, así
+    # nov cierra exacto en el banco real y dic en la caja de FinPlan (sin centavos sueltos).
+    if m == 10 and _REAL_CONT == 11:
+        put(A, f"{L(3 + m)}{last + 5}", f"={L(3 + m)}{last + 7}-{L(3 + m)}{last + 2}", fmt=NUM)
+    else:
+        put(A, f"{L(3 + m)}{last + 5}", f"={L(2 + m)}{last + 7}" if m == 10 else f"={L(2 + m)}{last + 6}", fmt=NUM)
 put(A, f"B{last + 6}", "Ending Cash", bold=True)
 for m in range(12):
     put(A, f"{L(3 + m)}{last + 6}", f"={L(3 + m)}{last + 5}+{L(3 + m)}{last + 2}", fmt=NUM, bold=True)
