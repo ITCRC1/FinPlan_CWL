@@ -29,10 +29,10 @@ _meses = [(SC["year"] - 1, _m0 + 1 + i) for i in range(_npre)] + [(SC["year"], m
 _caja = [f"='Real 2026'!{L(3 + _m0 + i)}{_REAL_END}" for i in range(_npre)] + [f"=Resumen!{RC[m]}42" for m in range(12)]
 Bz, _BZ = _balance(
     wb, "Balance Sheet", f"Balance Sheet proyectado — {LABEL}",
-    f"Se muestra {SC['year']} (dic-{_yy} = punto de partida). El balance real de {_ult_txt} y los meses previos a dic están ocultos (clic derecho → Mostrar). Cada mes = mes anterior + movimientos del cash flow + P&L, TODO con fórmulas "
+    f"Columna C = balance REAL de {_ult_txt} (Integrity / owner-dashboard){'; todo es del Hotel: las Villas no tuvieron movimientos en ' + str(SC['year'] - 1) if SC.get('unidad') else ''}. Después, estimado mes a mes hasta dic-{str(SC['year'])[2:]}. Cada mes = mes anterior + movimientos del cash flow + P&L, TODO con fórmulas "
     f"({_pre_txt}: Forecast {ANC_V}; {SC['year']}: hoja Resumen y P&L del año). Al pie, el balance de FinPlan para control. "
     "Owner 14-dic-2026: se deja así mientras contabilidad revisa aguinaldo, vacaciones e IVA.",
-    BS, _meses, _mov, _pl, _caja, f"{_pre_txt}: Forecast {ANC_V} (dato) · {SC['year']}: hoja Resumen (fórmula)", anio=SC["year"])
+    BS, _meses, _mov, _pl, _caja, f"{_pre_txt}: Forecast {ANC_V} (dato) · {SC['year']}: hoja Resumen (fórmula)", anio=SC["year"], ver_ancla=True)
 _c = _BZ["cols"]
 put(K, "B60", f"Balance Sheet: Σ |balance de este libro − balance de FinPlan| ({_npre + 12} meses) — debe ser 0", bold=True)
 put(K, "C60", f"=SUMPRODUCT(ABS('Balance Sheet'!{_c[0]}{_BZ['chk'] + 3}:{_c[-1]}{_BZ['chk'] + 3}))", fmt=NUM, bold=True, fill=YEL)

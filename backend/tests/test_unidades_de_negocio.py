@@ -118,8 +118,9 @@ def test_el_flujo_sin_villas_se_edita_como_con_villas():
 
 def test_el_paquete_completo_tambien_sale_sin_villas():
     """Owner, 2026-12-21: «por qué no puede generar el reporte de full package sin
-    villas». El botón se ve en las dos vistas y pide el libro de la vista; sin Villas
-    el libro va sin Balance Sheet (el balance real es de toda la empresa)."""
+    villas». El botón se ve en las dos vistas y pide el libro de la vista. Owner, el
+    mismo día: sin Villas también lleva Balance Sheet — el real de nov-26 es todo del
+    Hotel y 2027 se proyecta con el cash flow sin Villas y el P&L de la unidad Hotel."""
     from pathlib import Path
     from app.api import pl_api
     from app.export import cf_paquete
@@ -128,7 +129,10 @@ def test_el_paquete_completo_tambien_sale_sin_villas():
     assert 'cashflow-paquete.xlsx${sinVillas ? "?sin_villas=true" : ""}' in pag
     assert "sin_villas" in inspect.signature(pl_api.get_cashflow_paquete).parameters
     src = inspect.getsource(cf_paquete.armar_paquete)
-    assert "None if sin_villas else meses" in src, "sin Villas no se proyecta el balance"
+    assert "_dump(ids[0], meses, sin_villas)" in src, "sin Villas también se proyecta el balance"
+    assert "sin_villas" in inspect.signature(pl_api.get_balance_sheet_projection).parameters
+    fuente = inspect.getsource(pl_api.get_balance_sheet_projection)
+    assert "pl_de_la_unidad(session, scn, \"hotel\")" in fuente, "sin Villas el balance usa el P&L del Hotel"
     assert "_vecino(" in src, "el año vecino sin Villas va por la regla de la pantalla"
     libro = (Path(cf_paquete.__file__).parent / "libro_budget.py").read_text(encoding="utf-8")
     assert "if BS:" in libro

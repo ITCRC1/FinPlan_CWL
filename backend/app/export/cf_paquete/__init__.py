@@ -340,7 +340,7 @@ async def _dump(scenario_id: str, months: int | None, sin_villas: bool = False) 
     bs = None
     if months:
         try:
-            bs = await get_balance_sheet_projection(scenario_id, months)
+            bs = await get_balance_sheet_projection(scenario_id, months, sin_villas)
         except Exception:      # sin balance real cargado: el paquete sale sin la hoja Balance
             bs = None
     return {"cf": cf, "lines": lines, "plmeta": meta, "bs": bs}
@@ -361,7 +361,34 @@ async def _vecino(vec_id: str, este_id: str, V: dict, sin_villas: bool) -> dict:
     if abre:
         return await _dump(vec_id, None, True)
     D = await _dump(vec_id, None)
-    con = (await _dump(este_id, None))["cf"].get("calculo") or {}
+    C = await _dump(este_id, None)
+    # El revenue del año vecino (la Ventana lo usa para los depósitos del cruce de año) con
+    # la misma proporción que el motor (`ventana_wc`, serie()).
+    # Sin esto el libro sin Villas cobraba en sep–dic los depósitos de un 2028 CON Villas
+    # (C32 ≠ 0, owner 2026-12-21).
+    lc, ls, lv = C["lines"], V["lines"], D["lines"]
+    _r = lambda d, m: float((d.get("TOTAL_REVENUES") or [0.0] * 12)[m] or 0)
+    kr = [_r(ls, m) / _r(lc, m) if _r(lc, m) else 1.0 for m in range(12)]
+    # El revenue del año vecino (renglón por renglón y su total: la hoja de apoyo suma el
+    # detalle con fórmulas) con la proporción del revenue de este año. Los gastos quedan como
+    # los da FinPlan: con ellos el Excel cuadra con la caja de FinPlan (C32 = 0). Las
+    # utilidades suben o bajan lo mismo que el revenue, para que el control al pie de la
+    # hoja dé 0.
+    d_rev, hecho = [0.0] * 12, set()
+    for cod, _n, sec in D["plmeta"]:
+        if (sec or "").strip().upper() != "REVENUES" or cod not in lv or cod in hecho:
+            continue
+        hecho.add(cod)
+        for m in range(12):
+            viejo = float(lv[cod][m] or 0)
+            lv[cod][m] = viejo * kr[m]
+            if cod == "TOTAL_REVENUES":
+                d_rev[m] = lv[cod][m] - viejo
+    for cod in ("OPERATING_PROFIT", "TOTAL_GOP", "EBITDA_BEFORE_CAPITAL", "EBITDA_AFTER_CAPITAL",
+                "EBT", "NET_PROFIT"):
+        if cod in lv:
+            lv[cod] = [float(lv[cod][m] or 0) + d_rev[m] for m in range(12)]
+    con = C["cf"].get("calculo") or {}
     sin = V["cf"].get("calculo") or {}
     cal = D["cf"].get("calculo") or {}
     for grupo, clave in (("planilla", "c6021_aguinaldo"), ("inputs", "fb")):
@@ -401,7 +428,8 @@ async def armar_paquete(scenario_id: str, sin_villas: bool = False) -> tuple[byt
         ids = (scn.id, ant.id if ant else None, sig.id if sig else None)
     meses = 12 * (sc["year"] - ult[0]) + (12 - ult[1]) if ult else None
     meses = max(3, min(36, meses)) if meses else None
-    V = await _dump(ids[0], None if sin_villas else meses, sin_villas)
+    # Sin Villas también lleva balance (owner 2026-12-21): real nov-26 (todo Hotel) → 2027 sin Villas.
+    V = await _dump(ids[0], meses, sin_villas)
     if sin_villas:
         sc["unidad"] = " · Sin Villas"
     V["scenario"] = sc

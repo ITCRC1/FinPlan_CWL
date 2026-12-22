@@ -1928,7 +1928,7 @@ async def put_cashflow_budget_drivers(scenario_id: str, payload: CFBDriversPaylo
 
 
 @router.get("/scenarios/{scenario_id}/balance-sheet-projection/")
-async def get_balance_sheet_projection(scenario_id: str, months: int = 24):
+async def get_balance_sheet_projection(scenario_id: str, months: int = 24, sin_villas: bool = False):
     """Balance Sheet COMPLETO proyectado DESDE EL CASH FLOW (owner 14-dic-2026).
 
     Ancla: el último balance real cargado (Actual). Cada mes siguiente se mueve
@@ -1936,7 +1936,12 @@ async def get_balance_sheet_projection(scenario_id: str, months: int = 24):
     año, el forecast al que está anclada su caja inicial en el año anterior, el
     budget vecino en el siguiente—, así que la caja del balance ES la caja del
     cash flow y el modelo queda vivo: cambia solo al cambiar la versión.
-    Detalle de la regla en app/engine/balance_desde_cashflow.py."""
+    Detalle de la regla en app/engine/balance_desde_cashflow.py.
+
+    `sin_villas` (owner, 2026-12-21: «por ahora es solo hotel… poner el balance real
+    y el estimado por mes para todo el 2027»): el ancla real es toda del Hotel (las
+    Villas no tuvieron movimientos en 2026) y cada mes se mueve con el cash flow SIN
+    Villas y el P&L de la unidad Hotel. Un año sin Villas usa el mismo de siempre."""
     from app.engine.balance_desde_cashflow import proyectar_balance
     horizon = max(3, min(36, months))
     async with get_session() as session:
@@ -1976,9 +1981,14 @@ async def get_balance_sheet_projection(scenario_id: str, months: int = 24):
             if scn is None:
                 cache[anio] = None
                 return None
-            cfp = await _cashflow_budget_payload(session, scn)
+            cfp = await _cashflow_budget_payload(session, scn, sin_villas)
             filas = {r["key"]: (r.get("values") or [0.0] * 12) for r in cfp.get("rows", [])}
-            mens = await _monthly_results(session, scn)
+            from app.api._cashflow_criterios import hay_que_sacar_villas
+            if await hay_que_sacar_villas(session, scn, sin_villas):
+                from app.api.unidades_api import pl_de_la_unidad
+                mens = await pl_de_la_unidad(session, scn, "hotel")
+            else:
+                mens = await _monthly_results(session, scn)
             pl = {m["month"]: {ln.line_code: float(ln.amount_usd) for ln in m["lines"]} for m in mens}
             cache[anio] = {"scn": scn, "filas": filas, "pl": pl,
                            "label": f"{scn.type.title()} {scn.version} {scn.year}"}

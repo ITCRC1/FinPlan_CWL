@@ -29,7 +29,17 @@ ANC_TXT = f"Forecast 2026 · {ANC_V}"
 REAL_TXT = f"ene–{_mes[ANC_THR - 1]}"                                   # meses reales del ancla
 FC_TXT = "dic" if ANC_THR == 11 else f"{_mes[ANC_THR]}–dic"              # meses de forecast
 REAL_EN, FC_EN = f"Jan–{_mon[ANC_THR - 1]}", ("Dec" if ANC_THR == 11 else f"{_mon[ANC_THR]}–Dec")
-_REAL_CONT = 10        # meses de la hoja «Real 2026» que salen del resumen de contabilidad (ene–oct)
+# Meses de la hoja «Real 2026» que salen del Cash Flow Summary del owner-dashboard (contabilidad).
+# Owner 2026-12-21: «debe tomar balance y cash flow de noviembre como real». Nov-26 = CF_SUMMARY
+# 2026-11 (subido 21-dic 09:53); su caja final 351,109.61 = balance real de nov-26 en FinPlan.
+_NOV_REAL = {"Net Operating Income": -187777.34, "Capex (aprobado + nuevo + reserva 4%)": -348270.38,
+             "Deposits Received": 529919.55, "Deposits Applied": -375783.30, "Accounts Payable": 96885.67,
+             "Accounts Receivable": -63855.39, "Inventory": -7445.36, "Tax credits/debits": -58705.98,
+             "Deferred expense (prepagos)": -4526.85, "Depreciation (no caja, se suma)": 27398.61,
+             "Provisions and reserves": -13689.13, "Contributions (Distributions)": 361775.00,
+             "Exchange rate variations": -20833.91, "House Ledger": -1173.13}
+_NOV_NET, _NOV_BANK = -66081.94, 351109.61
+_REAL_CONT = 11 if ANC_THR >= 11 else 10
 
 
 def title(ws, t, sub=None):
@@ -556,9 +566,11 @@ for c in range(3, 18):
 
 # ═════════════════════════ Real 2026 ═════════════════════════
 A = wb.create_sheet("Real 2026")
+_RC_TXT = f"ene–{_mes[_REAL_CONT - 1]}"
 title(A, f"2026: caja real {REAL_TXT} + forecast {FC_TXT} → caja inicial 2027",
-      f"Ene–oct: Cash Flow Summary del owner-dashboard (Balance Sheet & Cash Flow Oct 2026). Nov–dic: FinPlan '{ANC_TXT}' (real {REAL_TXT}, forecast {FC_TXT}).")
-hdr_row(A, 4, ["", "Concepto"] + [f"{m}-26" for m in MES] + ["Total 2026"])
+      f"Real {_RC_TXT}: Cash Flow Summary del owner-dashboard (Balance Sheet & Cash Flow {MES[_REAL_CONT - 1]} 2026). "
+      f"Forecast {FC_TXT}: FinPlan '{ANC_TXT}'. Las columnas de forecast van en amarillo.")
+hdr_row(A, 4, ["", "Concepto"] + [f"{m}-26" + (" fcst" if i >= _REAL_CONT else "") for i, m in enumerate(MES)] + ["Total 2026"])
 act = [
     ("Net Operating Income", [195973, 181706, 243696, 52031, -127273, -139768, -94247, -96333, -358427, -298585, -118966, 172251]),
     ("Capex (aprobado + nuevo + reserva 4%)", [-19299, -27430, -6121, -42260, -9077, 8930, -4855, -169359, -205250, -396625, -68481, -94449]),
@@ -585,6 +597,9 @@ _CFK = {"Net Operating Income": ["NET_OPERATING_INCOME"], "Deposits Received": [
         "Exchange rate variations": ["OTH_FX"], "House Ledger": ["OTH_HOUSE"]}
 _cfv = lambda k, m: float((CF26.get(k) or [0] * 12)[m] or 0)
 act = [(t, list(v)) for t, v in act] + [("Otros (ajustes, conciliación)", [0] * 12)]
+if _REAL_CONT == 11:
+    for t, v in act:
+        v[10] = _NOV_REAL.get(t, 0)
 for m in range(_REAL_CONT, 12):
     for t, v in act:
         if t.startswith("Capex"):
@@ -594,11 +609,12 @@ for m in range(_REAL_CONT, 12):
         elif not t.startswith("Otros"):
             v[m] = 0
     act[-1][1][m] = round(_cfv("NET_CHANGE", m)) - sum(v[m] for _, v in act[:-1])
+_FCF = PatternFill("solid", fgColor="FFF2CC")       # meses de forecast; los reales sin relleno
 for i, (t, v) in enumerate(act):
     r = 5 + i
     put(A, f"B{r}", t)
     for m in range(12):
-        put(A, f"{L(3 + m)}{r}", v[m], BLUE, NUM)
+        put(A, f"{L(3 + m)}{r}", v[m], BLUE, NUM, fill=_FCF if m >= _REAL_CONT else None)
     put(A, f"O{r}", f"=SUM(C{r}:N{r})", fmt=NUM, bold=True)
 last = 5 + len(act) - 1
 put(A, f"B{last + 1}", "Net Change (suma de partidas)", bold=True)
@@ -606,6 +622,8 @@ for m in range(12):
     put(A, f"{L(3 + m)}{last + 1}", f"=SUM({L(3 + m)}5:{L(3 + m)}{last})", fmt=NUM, bold=True)
 put(A, f"B{last + 2}", "Net Change reportado (contabilidad / FinPlan)", bold=True)
 rep = [254660, 219070, 66415, -114602, -110278, -198138, -60594, -172820, 305288, -49410] + [round(x) for x in NOVCF_NET[10:12]]   # nov–dic: FinPlan, escenario anclado
+if _REAL_CONT == 11:
+    rep[10] = _NOV_NET
 for m in range(12):
     put(A, f"{L(3 + m)}{last + 2}", rep[m], BLUE, NUM)
 put(A, f"B{last + 3}", "Diferencia (Integrity: 'tiene que ser cero')")
@@ -621,7 +639,7 @@ for m in range(12):
     put(A, f"{L(3 + m)}{last + 6}", f"={L(3 + m)}{last + 5}+{L(3 + m)}{last + 2}", fmt=NUM, bold=True)
 put(A, f"B{last + 7}", "Ending Cash según banco / contabilidad")
 bank = [522564, 741634, 808049, 693447, 583169, 385031, 324437, 154369, 466601, 417192]
-bank += [round(_cfv("ENDING_CASH", m)) for m in range(_REAL_CONT, ANC_THR)]   # nov real: saldo de FinPlan (balance real)
+bank += [_NOV_BANK] * (_REAL_CONT - 10)            # nov real: owner-dashboard = balance real de FinPlan
 for m in range(len(bank)):
     put(A, f"{L(3 + m)}{last + 7}", bank[m], BLUE, NUM)
 _REAL_END = last + 6
@@ -631,7 +649,7 @@ put(A, f"B{last + 10}", "Caja inicial usada en 'Supuestos'")
 put(A, f"C{last + 10}", f"={OPEN}", GREEN, NUM)
 put(A, f"D{last + 10}", f"=ROUND(C{last + 9}-C{last + 10},0)", fmt=NUM, bold=True)
 put(A, f"E{last + 10}", "← diferencia (debe ser 0; ±1 por redondeo del saldo de banco)")
-note(A, f"B{last + 12}", f"Notas: en jun–sep la fila de diferencia de Integrity no da cero (2.4k, −2.8k, −6.9k, −14.8k), y el resumen de contabilidad no encadena ago→sep. Noviembre arranca del saldo de banco real a oct-26 (417,192). Nov–dic: cash flow de FinPlan '{ANC_TXT}' (real {REAL_TXT}, forecast {FC_TXT}); 'Otros' = conciliación, ajuste manual y otros movimientos de ese cash flow. Depreciación/inventario/prepagos de nov–dic en 0 porque FinPlan no los modela.")
+note(A, f"B{last + 12}", f"Notas: en jun–sep la fila de diferencia de Integrity no da cero (2.4k, −2.8k, −6.9k, −14.8k), y el resumen de contabilidad no encadena ago→sep. Noviembre arranca del saldo de banco real a oct-26 (417,192). Real {_RC_TXT}: owner-dashboard (CF_SUMMARY). Forecast {FC_TXT}: cash flow de FinPlan '{ANC_TXT}'; 'Otros' = conciliación, ajuste manual y otros movimientos de ese cash flow; depreciación/inventario/prepagos en 0 porque FinPlan no los modela.")
 A.column_dimensions["A"].width = 3
 A.column_dimensions["B"].width = 44
 for c in range(3, 16):
@@ -671,11 +689,11 @@ for i, (t, src, v) in enumerate(runs):
     note(Mc, f"D{rr}", src)
     put(Mc, f"E{rr}", v if v is not None else "n/d", BLUE, NUM)
     if i >= 2:
-        put(Mc, f"F{rr}", f"=E{rr}-E{rr - 1}", fmt=NUM)
+        put(Mc, f"F{rr}", f'=IF(AND(ISNUMBER(E{rr}),ISNUMBER(E{rr - 1})),E{rr}-E{rr - 1},"")', fmt=NUM)
 r = r + 1 + len(runs)
 note(Mc, f"C{r}", "La última corrida es la vigente y coincide con el Resumen (celda N42).")
 put(Mc, f"E{r}", "=Resumen!N42", GREEN, NUM)
-put(Mc, f"F{r}", f"=ROUND(E{r}-E{r - 1},0)", fmt=NUM)
+put(Mc, f"F{r}", f'=IF(ISNUMBER(E{r - 1}),ROUND(E{r}-E{r - 1},0),"")', fmt=NUM)
 
 r += 3
 put(Mc, f"B{r}", "B. Estudio de depósitos en Opera (oct-2025 → nov-2026)", bold=True)
@@ -751,7 +769,7 @@ crit = [
     ("IVA", "Entra con ventas, sale con compras y la retención de tarjeta; se remite el mes siguiente. El crédito fiscal NO entra como caja: se arrastra."),
     ("Aguinaldo", "Provisión mensual según planilla 2027. En diciembre se paga el período dic del año anterior → nov del año (ej.: dic-2025 a nov-2026 se paga en dic-2026). La provisión de diciembre queda como pasivo y se paga el diciembre siguiente."),
     ("Impuesto de renta", "En marzo se paga la liquidación del año anterior. 2026 cierra con pérdida (EBT −567,353) → 0 (owner 13-dic-2026). Los 120,912 de 2027 van a marzo 2028 (Budget 2028 · Working)."),
-    ("Caja inicial", "No se teclea: cierre dic-2026 del forecast con reales ene–oct (hoja Real 2026)."),
+    ("Caja inicial", f"No se teclea: cierre dic-2026 de '{ANC_TXT}' con reales {REAL_TXT} (hoja Real 2026)."),
     ("Caja mínima", "No se descuenta de la caja (en 2026 la reserva de 140k rompía el saldo). Se reporta la mínima del año en el Resumen."),
     ("Cruce de año", "Depósitos de ene–abr 2027 cobrados en 2026 ya están en la caja inicial; los de 2028 cobrados en oct–dic 2027 sí entran. Por eso la Ventana corre 36 meses."),
 ]
@@ -935,7 +953,7 @@ xrow("Each month-end", None, "1) Load the month's actuals into the current forec
 
 import os as _os
 exec(open(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "tabs_gen.py"), encoding="utf-8").read())
-# Sin Villas no hay Balance: el balance real es de toda la empresa y no se parte por unidad.
+# Sin Villas también: el balance real de nov-26 es todo del Hotel (owner 2026-12-21).
 if BS:
     exec(open(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "balance_tab.py"), encoding="utf-8").read())
 else:

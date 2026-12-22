@@ -196,7 +196,7 @@ PL_LABEL = {"NET_PROFIT": "Utilidad neta del mes", "DEPRECIATION": "Depreciació
             "CAPITAL_RESERVE": "Capital reserve 4% (fondo apartado)"}
 
 
-def balance(wb, nombre, titulo, sub, bs, meses, mov, pl, caja_ref, fuente_mov, posicion=None, anio=None, inicio="real"):
+def balance(wb, nombre, titulo, sub, bs, meses, mov, pl, caja_ref, fuente_mov, posicion=None, anio=None, inicio="real", ver_ancla=False):
     """bs: respuesta de balance-sheet-projection (lines con anchor y values).
     meses: [(año, mes)] de cada columna proyectada. mov: {fila CF: [n celdas]} y
     pl: {NET_PROFIT…: [n celdas]} — fórmula (str '=…', verde) o número (azul).
@@ -424,11 +424,17 @@ def balance(wb, nombre, titulo, sub, bs, meses, mov, pl, caja_ref, fuente_mov, p
     if anio is not None and any(y != anio for y, _ in meses):
         prim = next(i for i, (y, _) in enumerate(meses) if y == anio)
         ini = prim - 1                       # columna del cierre anterior (-1 = el ancla real)
+        # ver_ancla (owner 2026-12-21: «poner el balance real a nombre y el estimado por mes»):
+        # se ve el último balance REAL y los meses estimados que lo llevan al cierre del año anterior.
         if ini >= 0:
-            ws.column_dimensions["C"].hidden = True
+            if not ver_ancla:
+                ws.column_dimensions["C"].hidden = True
             y0, m0 = meses[ini]
-            ws[f"{C[ini]}4"].value = f"{MES[m0 - 1]}-{str(y0)[2:]} (inicio)"
+            ws[f"{C[ini]}4"].value = f"{MES[m0 - 1]}-{str(y0)[2:]} " + ("estimado" if ver_ancla else "(inicio)")
         for i in range(n):
+            if ver_ancla and i < prim:
+                ws[f"{C[i]}4"].value = f"{MES[meses[i][1] - 1]}-{str(meses[i][0])[2:]} estimado"
+                continue
             if i < ini or (meses[i][0] != anio and i != ini):
                 ws.column_dimensions[C[i]].hidden = True
     return ws, {"chk": r_chk, "cols": C, "cash": cash_row, "conc": r_conc}
