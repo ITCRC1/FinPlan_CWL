@@ -49,3 +49,18 @@ def test_cuadra_y_pega_con_caja():
     assert ln["Total Owners Capital"][2] == 15662000      # no mete el YTD
     assert ln["Land"][2] == 2000000                       # la tierra no se deprecia
     assert len(r["avisos"]) == 1 and "OTH_HOUSE" in r["avisos"][0]   # sin Guest Ledger en este ancla
+
+
+def test_ancla_sin_fila_assets_igual_mueve_la_caja():
+    """Balance real de nov-2026: Integrity no trajo la fila «Assets» y los activos se
+    cargaron con sección vacía. La caja tiene que moverse igual (owner 2026-12-21)."""
+    pl = {"NET_PROFIT": 20000, "DEPRECIATION": 30000, "INCOME_TAXES": 10000, "CAPITAL_RESERVE": 15000}
+    ancla = [dict(l, section="" if l["section"] == "ASSET" else l["section"]) for l in _ancla()[1:]]
+    m1 = _mes(12, 417000, 75000, 15000, {"WC_DEP_APPL": -50000, "WC_AP": 12000}, pl)
+    m2 = _mes(1, m1["caja_cf"], 75000, 0, {"WC_AP": -20000}, pl)
+    r = proyectar_balance(ancla, [m1, m2])
+    assert all(abs(x) < 0.01 for x in r["checks"]["cuadre"])
+    assert all(abs(x) < 0.01 for x in r["checks"]["caja_vs_cf"])
+    ln = {l["label"]: l for l in r["lines"]}
+    assert ln["($) - Banks"]["values"][0] == 400000 + 75000 - 15000 - 50000 + 12000
+    assert ln["($) - Banks"]["section"] == "ASSET" and ln["A/P - USD Vendors"]["section"] == "LIABILITY"

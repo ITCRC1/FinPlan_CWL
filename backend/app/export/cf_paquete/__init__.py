@@ -55,8 +55,17 @@ def _datos(V: dict, A: dict, N: dict, key: str) -> dict:
                   DEPREC=l(V, "DEPRECIATION"), EBT=l(V, "EBT"), TAX=l(V, "INCOME_TAXES"), NET=l(V, "NET_PROFIT")),
         PLAN={k: _r(v) for k, v in V["cf"]["calculo"]["planilla"].items()},
         HON=dict(pct=h["pct_fee"], minimo=h["minimo"], fee=h["fee"], roy=h["roy"], proc=h["proc"]),
-        BS=V["bs"], SEGURO_MESES=P.get("seguro_pago_meses") or 6, SEGURO_INICIO=P.get("seguro_mes_inicio") or 1,
+        BS=V["bs"], # Seguro: sin el parámetro el motor NO prorratea (fila «Other» manual); antes el libro
+        # suponía semestral y el control C32 dejaba de dar 0 (2026-12-21).
+        SEGURO_MESES=P.get("seguro_pago_meses"), SEGURO_INICIO=P.get("seguro_mes_inicio") or 1,
+        # Renta: lo que paga FinPlan (fila «Impuesto de renta» del cash flow), no un 0 tecleado.
+        RENTA_PAGO=round(-sum(fp.get("OTH_RENTA") or [0] * 12), 2),
+        RENTA_MES=next((m + 1 for m, x in enumerate(fp.get("OTH_RENTA") or []) if abs(x) > 0.004), int(P.get("renta_mes_pago") or 3)),
         NOVCF_NET=_r(next(r["values"] for r in A["cf"]["rows"] if r["key"] == "NET_CHANGE")),
+        # owner 2026-12-21: el ancla ya no es fija («November CF», real ene–oct). Se lee del escenario
+        # anclado: versión y último mes real (December CF = real ene–nov + forecast dic).
+        ANC_V=(A.get("scenario") or {}).get("version") or "November CF",
+        ANC_THR=int((A.get("scenario") or {}).get("actuals_through") or 10),
         PLMETA=V["plmeta"], LINES26=A["lines"], LINES27=V["lines"], LINES28=(N or {}).get("lines") or {},
         CF26={r["key"]: r["values"] for r in A["cf"]["rows"]},
         DIR_END=next((r["values"] for r in ((V.get("dir") or {}).get("resumen") or []) if (r.get("label") or "").strip().upper().startswith("SALDO FINAL")), None),
@@ -388,6 +397,7 @@ async def armar_paquete(scenario_id: str, sin_villas: bool = False) -> tuple[byt
                .where(Scenario.hotel_id == scn.hotel_id, actual_de_verdad())
                .order_by(BalanceSheetLine.year.desc(), BalanceSheetLine.month.desc()).limit(1))).first()
         sc = {"type": scn.type, "version": scn.version or "", "year": scn.year, "actuals_through": getattr(scn, "actuals_through", None) or 0}
+        sc_ant = {"version": ant.version or "", "actuals_through": getattr(ant, "actuals_through", None) or 0} if ant else None
         ids = (scn.id, ant.id if ant else None, sig.id if sig else None)
     meses = 12 * (sc["year"] - ult[0]) + (12 - ult[1]) if ult else None
     meses = max(3, min(36, meses)) if meses else None
@@ -404,6 +414,7 @@ async def armar_paquete(scenario_id: str, sin_villas: bool = False) -> tuple[byt
         except Exception:
             V["dir"] = None
         A = await _vecino(ids[1], ids[0], V, sin_villas)
+        A["scenario"] = sc_ant
         N = await _vecino(ids[2], ids[0], V, sin_villas) if ids[2] else None
         return libro_budget(V, A, N), base + "_paquete.xlsx"
     return libro_valores(V, int(sc["actuals_through"] or 0)), base + "_paquete.xlsx"

@@ -62,6 +62,22 @@ NO_MOV = {"BEGINNING_CASH", "ENDING_CASH", "NET_CHANGE", "NET_OPERATING_INCOME",
           "REVENUE", "OPEX", "OVERHEAD", "NONALLOC", "TOTAL_EXPENSES"}
 
 
+def completar_secciones(base: list[dict]) -> list[dict]:
+    """Las líneas sin sección antes del primer pasivo/patrimonio son ACTIVO.
+    El balance real de nov-2026 vino sin la fila «Assets» (Integrity cambió el
+    formato): los activos quedaron con sección vacía, _busca(…, "ASSET") no
+    encontraba la caja y el balance proyectado la dejaba fija en el saldo real
+    (owner 2026-12-21). Se corrige al leer, sin tocar lo cargado."""
+    vista = False
+    for ln in base:
+        sec = ln.get("section") or ""
+        if sec in ("LIABILITY", "EQUITY"):
+            vista = True
+        elif not sec and not vista:
+            ln["section"] = "ASSET"
+    return base
+
+
 def _busca(base, claves, seccion=None, excluir=()):
     for clave in claves:
         for i, ln in enumerate(base):
@@ -114,7 +130,7 @@ def proyectar_balance(anchor_lines: list[dict], meses: list[dict]) -> dict:
     meses: por mes proyectado {"mes": 1..12, "cf": {fila: valor}, "pl": {NET_PROFIT,
     DEPRECIATION, INCOME_TAXES, CAPITAL_RESERVE}, "caja_cf": caja final del CF,
     "fuente": etiqueta}. Devuelve líneas con valores, chequeos y avisos."""
-    base = [dict(l) for l in anchor_lines]
+    base = completar_secciones([dict(l) for l in anchor_lines])
     cur = [float(l["usd"] or 0) for l in base]
     bloques = _bloques_de_totales(base)
     i_caja = _busca(base, CAJA, "ASSET")

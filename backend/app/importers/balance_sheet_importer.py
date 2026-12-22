@@ -113,7 +113,7 @@ def _emit_lines(cell, grid, ncols, periods, get_vals) -> list:
             start = r + 1
             break
     lines = []
-    section = ""
+    section = "ASSET"     # el balance arranca por los activos aunque falte la fila «Assets» (nov-2026)
     order = 0
     last_label = ""
     blanks = 0
