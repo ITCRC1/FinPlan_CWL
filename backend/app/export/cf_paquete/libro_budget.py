@@ -1029,4 +1029,9 @@ for ws in wb.worksheets:
 from app.export.cf_paquete.formulas import formato_dolares as _fd
 _fd(wb)
 wb.active = 0
+# Owner 2026-12-21: «este excel interno debe estar en inglés». Se traduce el libro ya
+# armado (pestañas, fórmulas que las nombran, textos y notas) con un solo diccionario;
+# los números y las fórmulas no cambian (ingles.py, tests/test_paquete_en_ingles.py).
+from app.export.cf_paquete.ingles import traducir
+traducir(wb)
 wb.save(OUT)
