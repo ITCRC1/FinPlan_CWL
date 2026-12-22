@@ -46,8 +46,9 @@ export default function CashflowBudgetPage() {
   const tc = useTranslations("common");
   const t = useTranslations("cashflow");
   const tu = useTranslations("unidad");
-  // Con o sin las Villas: es el MISMO cash flow. Sin ellas es solo lectura —guardar
-  // escribiría el flujo recortado encima del presupuesto de la versión—.
+  // Con o sin las Villas: es el MISMO cash flow, y se edita en las dos vistas (owner,
+  // 2026-12-20). Lo que se guarda —filas manuales, criterios, pisadas, caja inicial—
+  // es de la versión: el backend manda esas filas con los mismos valores en las dos.
   const sinVillas = useUnidad()[0] === "hotel";
   // La caja final con Villas, para compararla al lado de la que no las trae.
   const [conVillas, setConVillas] = useState<{ id: string; cierre: number[] } | null>(null);
@@ -169,6 +170,13 @@ export default function CashflowBudgetPage() {
     finally { if (ultimoPedido.current === pedido) setLoading(false); }
   }, [ingest, sinVillas]);
   useEffect(() => { if (scnId) load(scnId); }, [scnId, load]);
+  // Lo que se guarda vuelve del servidor corrido CON Villas. En la vista sin ellas eso
+  // es la caja «con Villas» de la comparación, y el flujo de la pantalla se vuelve a pedir.
+  const recibir = useCallback(async (res: CashFlowBudget) => {
+    if (!sinVillas) { ingest(res); return; }
+    setConVillas(resumenDe(res));
+    await load(res.scenario_id);
+  }, [ingest, load, sinVillas]);
   // El otro lado de la comparación, recién cuando el flujo pedido ya está en pantalla:
   // son dos corridas completas y pedirlas juntas atrasaba la que se está esperando.
   const faltaCon = sinVillas && !!data?.sin_villas && data.scenario_id === scnId && conVillas?.id !== scnId;
@@ -423,7 +431,7 @@ export default function CashflowBudgetPage() {
     setSaving(true); setMsg(null); setError(null);
     try {
       const res = await copyCashflowFromVersion(scnId, srcVersion, [1, 2, 3, 4, 5]);
-      ingest(res);
+      await recibir(res);
       const cr = res.copy_result;
       setMsg(cr
         ? t("copiadosReales", { version: cr.version_name, n: cr.mapped.length, lineas: cr.mapped.join(", ") })
@@ -437,20 +445,20 @@ export default function CashflowBudgetPage() {
   async function clearOverrides() {
     if (!scnId) return;
     setSaving(true); setMsg(null); setError(null);
-    try { ingest(await saveCashflowWcOverrides(scnId, {})); setMsg(t("realesQuitados")); }
+    try { await recibir(await saveCashflowWcOverrides(scnId, {})); setMsg(t("realesQuitados")); }
     catch (e) { setError(e instanceof Error ? e.message : "Error"); }
     finally { setSaving(false); }
   }
 
   async function save(recalc = false) {
-    if (!scnId || sinVillas || data?.sin_villas) return;
+    if (!scnId) return;
     setSaving(true); setMsg(null); setError(null);
     try {
       const inRows = Object.entries(inputs).map(([row_key, values]) => ({ row_key, values }));
       await saveCashflowBudgetInputs(scnId, opening, inRows);
       const drvRows = Object.entries(drivers).map(([row_key, d]) => ({ row_key, mode: d.mode, pct: d.pct, lag: d.lag }));
       await saveCashflowBudgetDrivers(scnId, drvRows);
-      ingest(await saveCashflowWcOverrides(scnId, overrides));   // el backend devuelve TODO recalculado
+      await recibir(await saveCashflowWcOverrides(scnId, overrides));   // el backend devuelve TODO recalculado
       if (!recalc) {
         setMsg(t("guardadoOk"));
         return;
@@ -496,11 +504,11 @@ export default function CashflowBudgetPage() {
   useEffect(() => { setAnchorSrc(anchorSources[0]?.id ?? ""); }, [anchorSources]);
 
   async function anchorBase() {
-    if (!scnId || !anchorSrc || sinVillas) return;
+    if (!scnId || !anchorSrc) return;
     setSaving(true); setMsg(null); setError(null);
     try {
       const res = await anchorOpeningCash(scnId, anchorSrc);
-      ingest(res);
+      await recibir(res);
       const ef = res.anchored_from;
       const de = ef?.label ?? scenarios.find(s => s.id === anchorSrc)?.version ?? "";
       setMsg(t("anclada", { de, monto: ef ? `: $${ef.ending_cash.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : "" }));
@@ -571,8 +579,8 @@ export default function CashflowBudgetPage() {
     if (!scnId) return;
     setBajandoPaq(true);
     const sc = scenarios.find(s => s.id === scnId);
-    const nombre = `Cash_Flow_${sc ? scnLabel(sc).replace(/[·\s]+/g, "_") : ""}_paquete.xlsx`;
-    try { await bajarArchivo(`/scenarios/${scnId}/cashflow-paquete.xlsx`, nombre); }
+    const nombre = `Cash_Flow_${sc ? scnLabel(sc).replace(/[·\s]+/g, "_") : ""}${sinVillas ? "_sin_Villas" : ""}_paquete.xlsx`;
+    try { await bajarArchivo(`/scenarios/${scnId}/cashflow-paquete.xlsx${sinVillas ? "?sin_villas=true" : ""}`, nombre); }
     catch (e) { setError(e instanceof Error ? e.message : t("cfbExcelFallo")); }
     finally { setBajandoPaq(false); }
   }
@@ -630,8 +638,8 @@ export default function CashflowBudgetPage() {
 
       <div className="no-print" style={{ display: "flex", gap: 10, justifyContent: "center", alignItems: "flex-end", margin: "16px 0 18px", flexWrap: "wrap" }}>
         <div style={{ display: "flex", flexDirection: "column", gap: 4 }}><span style={{ fontSize: 10, fontWeight: 700, color: "var(--text-secondary)", textTransform: "uppercase" }}>{tc("scenario")}</span><select value={scnId} onChange={e => setScnId(e.target.value)} style={sel}>{scenarios.map(s => <option key={s.id} value={s.id} style={{ background: "var(--bg-input)" }}>{scnLabel(s)}</option>)}</select></div>
-        <div style={{ display: "flex", flexDirection: "column", gap: 4 }}><span style={{ fontSize: 10, fontWeight: 700, color: "var(--text-secondary)", textTransform: "uppercase" }}>{t("beginningCashEne")}</span><input className="mono" value={sinVillas ? m0(opening) : opening} readOnly={sinVillas} onChange={e => setOpening(num(e.target.value))} style={{ ...sel, textAlign: "right", width: 130 }} /></div>
-        {!sinVillas && anchorSources.length > 0 && (
+        <div style={{ display: "flex", flexDirection: "column", gap: 4 }}><span style={{ fontSize: 10, fontWeight: 700, color: "var(--text-secondary)", textTransform: "uppercase" }}>{t("beginningCashEne")}</span><input className="mono" value={opening} onChange={e => setOpening(num(e.target.value))} style={{ ...sel, textAlign: "right", width: 130 }} /></div>
+        {anchorSources.length > 0 && (
           <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
             <span style={{ fontSize: 10, fontWeight: 700, color: "var(--text-secondary)", textTransform: "uppercase" }}>{t("anchorTo")}</span>
             <div style={{ display: "flex", gap: 6 }}>
@@ -645,8 +653,8 @@ export default function CashflowBudgetPage() {
           </div>
         )}
         <Link href="/reports/cashflow-criteria" style={{ padding: "7px 14px", fontSize: 12, fontWeight: 700, borderRadius: 6, cursor: "pointer", background: wcEnabled ? "var(--brand)" : "var(--bg-input)", color: wcEnabled ? "#fff" : "var(--text-primary)", border: "1px solid var(--border-medium)", textDecoration: "none" }}>{t("criteriosBtn")} {wcEnabled ? t("modeloOn") : t("modeloOff")}</Link>
-        {!sinVillas && <button onClick={() => save(false)} disabled={saving || !scnId} style={{ padding: "7px 16px", fontSize: 12, fontWeight: 700, borderRadius: 6, cursor: saving ? "default" : "pointer", background: "var(--brand)", color: "#fff", border: "1px solid var(--brand)", opacity: saving ? 0.6 : 1 }}>{saving ? tc("saving") : `💾 ${tc("save")}`}</button>}
-        {!sinVillas && <button onClick={() => save(true)} disabled={saving || !scnId} title={t("persistHint")} style={{ padding: "7px 14px", fontSize: 12, fontWeight: 700, borderRadius: 6, cursor: saving ? "default" : "pointer", background: "var(--bg-elevated)", color: "var(--brand)", border: "1px solid var(--brand)", opacity: saving ? 0.6 : 1 }}>{t("cfbRecalcularBtn")}</button>}
+        {<button onClick={() => save(false)} disabled={saving || !scnId} style={{ padding: "7px 16px", fontSize: 12, fontWeight: 700, borderRadius: 6, cursor: saving ? "default" : "pointer", background: "var(--brand)", color: "#fff", border: "1px solid var(--brand)", opacity: saving ? 0.6 : 1 }}>{saving ? tc("saving") : `💾 ${tc("save")}`}</button>}
+        {<button onClick={() => save(true)} disabled={saving || !scnId} title={t("persistHint")} style={{ padding: "7px 14px", fontSize: 12, fontWeight: 700, borderRadius: 6, cursor: saving ? "default" : "pointer", background: "var(--bg-elevated)", color: "var(--brand)", border: "1px solid var(--brand)", opacity: saving ? 0.6 : 1 }}>{t("cfbRecalcularBtn")}</button>}
         {collapsible.size > 0 && <button onClick={toggleAll} title={t("collapseHint")} style={{ padding: "7px 14px", fontSize: 12, fontWeight: 700, borderRadius: 6, cursor: "pointer", background: "var(--bg-input)", color: "var(--text-primary)", border: "1px solid var(--border-medium)" }}>{allCollapsed ? t("cfbVerDetalle") : t("cfbSoloTotales")}</button>}
         <button onClick={() => window.print()} style={{ padding: "7px 14px", fontSize: 12, fontWeight: 700, borderRadius: 6, cursor: "pointer", background: "var(--bg-input)", color: "var(--text-primary)", border: "1px solid var(--border-medium)" }}>{tc("print")}</button>
         <button onClick={togglePanel} className="no-print"
@@ -657,11 +665,11 @@ export default function CashflowBudgetPage() {
         </button>
         <button onClick={bajarExcel} disabled={!rows.length} title={t("cfbExcelBtnTitle")}
           style={{ padding: "7px 14px", fontSize: 12, fontWeight: 700, borderRadius: 6, cursor: rows.length ? "pointer" : "default", background: "transparent", color: "var(--positive)", border: "1px solid var(--positive)", opacity: rows.length ? 1 : 0.5 }}>⬇ Excel</button>
-        {!sinVillas && <button onClick={bajarPaquete} disabled={!scnId || bajandoPaq} title={t("cfbPaqueteTitle")}
+        {<button onClick={bajarPaquete} disabled={!scnId || bajandoPaq} title={t("cfbPaqueteTitle")}
           style={{ padding: "7px 14px", fontSize: 12, fontWeight: 700, borderRadius: 6, cursor: scnId && !bajandoPaq ? "pointer" : "default", background: "var(--positive)", color: "#fff", border: "1px solid var(--positive)", opacity: scnId && !bajandoPaq ? 1 : 0.6 }}>{bajandoPaq ? t("cfbPaqueteBajando") : "⬇ " + t("cfbPaqueteBtn")}</button>}
       </div>
 
-      {verPanel && !sinVillas && versions.length > 0 && (
+      {verPanel && versions.length > 0 && (
         <div className="no-print" style={{ display: "flex", gap: 8, justifyContent: "center", alignItems: "center", margin: "0 0 16px", flexWrap: "wrap" }}>
           <span style={{ fontSize: 11.5, fontWeight: 700, color: GOLD }}>{t("pullActuals")}</span>
           <select value={srcVersion} onChange={e => setSrcVersion(e.target.value)} style={{ ...sel, fontSize: 12, padding: "5px 8px" }}>

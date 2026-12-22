@@ -171,22 +171,20 @@ export default function CashflowDirectoPage() {
   }, [sinVillas, data?.sin_villas, scnId, conVillas?.id]);
 
   async function save() {
-    if (sinVillas || data?.sin_villas) return;
     setSaving(true); setMsg(""); setError("");
     try {
       await saveCashflowDirecto(scnId, params, manual);
-      setMsg(t("saved")); load(scnId);
+      setMsg(t("saved")); if (sinVillas) setConVillas(null); load(scnId);
     } catch (e) { setError(e instanceof Error ? t("saveFailed", { msg: e.message }) : "Error"); }
     finally { setSaving(false); }
   }
 
   async function guardarTramos() {
-    if (sinVillas || data?.sin_villas) return;
     setSaving(true); setMsg(""); setError("");
     try {
       await saveTramosRenta(scnId, tramos, deduceCcss,
         { renta_tasa: rentaTasa, renta_pago_manual: rentaPago, renta_mes_pago: rentaMes });
-      setMsg(t("bracketsSaved")); load(scnId);
+      setMsg(t("bracketsSaved")); if (sinVillas) setConVillas(null); load(scnId);
     } catch (e) { setError(e instanceof Error ? t("saveFailed", { msg: e.message }) : "Error"); }
     finally { setSaving(false); }
   }
@@ -419,7 +417,7 @@ export default function CashflowDirectoPage() {
         <button onClick={() => setShowDrivers(s => !s)} style={{ padding: "6px 14px", fontSize: 12, fontWeight: 700, borderRadius: 6, cursor: "pointer", background: "var(--bg-input)", color: "var(--text-primary)", border: "1px solid var(--border-medium)" }}>
           ⚙ {t("criteriaShort")} {showDrivers ? "▲" : "▼"}
         </button>
-        {!sinVillas && <button onClick={save} disabled={saving || !scnId} style={{ padding: "6px 16px", fontSize: 12, fontWeight: 700, borderRadius: 6, cursor: "pointer", background: "var(--brand)", color: "#fff", border: "1px solid var(--brand)", opacity: saving ? 0.6 : 1 }}>
+        {<button onClick={save} disabled={saving || !scnId} style={{ padding: "6px 16px", fontSize: 12, fontWeight: 700, borderRadius: 6, cursor: "pointer", background: "var(--brand)", color: "#fff", border: "1px solid var(--brand)", opacity: saving ? 0.6 : 1 }}>
           {saving ? tc("saving") : t("saveBtn")}
         </button>}
         <button onClick={() => load(scnId)} style={{ padding: "6px 14px", fontSize: 12, fontWeight: 700, borderRadius: 6, cursor: "pointer", background: "var(--bg-elevated)", color: "var(--brand)", border: "1px solid var(--brand)" }}>{t("recalcBtn")}</button>
@@ -497,7 +495,7 @@ export default function CashflowDirectoPage() {
               ret={ret} subTab={subTab} setSubTab={setSubTab}
               tramos={tramos} setTramo={setTramo}
               deduceCcss={deduceCcss} setDeduceCcss={setDeduceCcss}
-              guardar={sinVillas ? undefined : guardarTramos} saving={saving} />
+              guardar={guardarTramos} saving={saving} />
           )}
 
           {impTab === "renta" && (
@@ -507,7 +505,7 @@ export default function CashflowDirectoPage() {
               tasa={rentaTasa} setTasa={setRentaTasa}
               pago={rentaPago} setPago={setRentaPago}
               mes={rentaMes} setMes={setRentaMes}
-              guardar={sinVillas ? undefined : guardarTramos} saving={saving} />
+              guardar={guardarTramos} saving={saving} />
           )}
         </>
       )}

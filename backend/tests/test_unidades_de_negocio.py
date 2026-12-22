@@ -98,13 +98,40 @@ def test_lo_cobrado_a_villas_entra_a_la_caja_y_en_cero_no_agrega_renglon():
     assert con["ENDING_CASH"] == antes["ENDING_CASH"] + 84.0
 
 
-def test_el_flujo_sin_villas_no_se_puede_guardar():
-    """Se vería como el flujo de la versión, y guardarlo se lo escribiría encima."""
+def test_el_flujo_sin_villas_se_edita_como_con_villas():
+    """Owner, 2026-12-20: «favor libéralo». Lo editable es de la versión: sin Villas
+    se guarda igual, y lo que vuelve del servidor (corrido con Villas) no se pinta
+    bajo el título «sin Villas»."""
+    from pathlib import Path
+    from app.api import pl_api, cashflow_directo_api
+    assert 'r["editable"] = False' not in inspect.getsource(pl_api._cashflow_budget_payload)
+    assert 'r["editable"] = False' not in inspect.getsource(cashflow_directo_api)
+    raiz = Path(__file__).parents[2] / "frontend/app/reports"
+    pag = (raiz / "cashflow-budget/page.tsx").read_text(encoding="utf-8")
+    assert "sinVillas || data?.sin_villas) return;" not in pag
+    # Todo lo que guarda pasa por `recibir`: un `ingest` directo de la respuesta
+    # pintaría el flujo con Villas en la vista sin ellas.
+    assert pag.count("ingest(") == 2, "solo la carga y `recibir` llaman a ingest"
+    dire = (raiz / "cashflow-directo/page.tsx").read_text(encoding="utf-8")
+    assert "sinVillas || data?.sin_villas) return;" not in dire
+
+
+def test_el_paquete_completo_tambien_sale_sin_villas():
+    """Owner, 2026-12-21: «por qué no puede generar el reporte de full package sin
+    villas». El botón se ve en las dos vistas y pide el libro de la vista; sin Villas
+    el libro va sin Balance Sheet (el balance real es de toda la empresa)."""
     from pathlib import Path
     from app.api import pl_api
-    assert 'r["editable"] = False' in inspect.getsource(pl_api._cashflow_budget_payload)
+    from app.export import cf_paquete
     pag = (Path(__file__).parents[2] / "frontend/app/reports/cashflow-budget/page.tsx").read_text(encoding="utf-8")
-    assert "if (!scnId || sinVillas || data?.sin_villas) return;" in pag
+    assert "{!sinVillas && <button onClick={bajarPaquete}" not in pag
+    assert 'cashflow-paquete.xlsx${sinVillas ? "?sin_villas=true" : ""}' in pag
+    assert "sin_villas" in inspect.signature(pl_api.get_cashflow_paquete).parameters
+    src = inspect.getsource(cf_paquete.armar_paquete)
+    assert "None if sin_villas else meses" in src, "sin Villas no se proyecta el balance"
+    assert "_vecino(" in src, "el año vecino sin Villas va por la regla de la pantalla"
+    libro = (Path(cf_paquete.__file__).parent / "libro_budget.py").read_text(encoding="utf-8")
+    assert "if BS:" in libro
 
 
 def test_la_caja_inicial_es_la_misma_con_y_sin_villas():

@@ -1181,8 +1181,8 @@ async def _real_nonalloc_series(session, scenario) -> list[float] | None:
 
 
 async def _cashflow_budget_payload(session, scenario, sin_villas: bool = False) -> dict:
-    """`sin_villas`: el mismo flujo corrido como si las Villas no estuvieran (solo
-    lectura). Ver `lineas_del_ano` en `_cashflow_criterios`. La caja inicial es la misma
+    """`sin_villas`: el mismo flujo corrido como si las Villas no estuvieran (se
+    edita igual que con Villas: lo editable es de la versión). Ver `lineas_del_ano` en `_cashflow_criterios`. La caja inicial es la misma
     en las dos vistas: las Villas abren en 2027 (owner, 2026-12-15)."""
     from app.api._cashflow_criterios import hay_que_sacar_villas, working_del_anio
     pedido_sin = sin_villas
@@ -1334,10 +1334,11 @@ async def _cashflow_budget_payload(session, scenario, sin_villas: bool = False) 
         cf["calculo"]["planilla"] = await planilla_por_concepto(session, scenario.id, sin_villas)
         from app.api._cashflow_criterios import honorarios_por_mes
         cf["calculo"]["honorarios"] = await honorarios_por_mes(session, scenario.id, ml, scenario)
-    if pedido_sin:
-        for r in cf["rows"]:
-            r["editable"] = False
-            r.pop("override_months", None)      # la celda pisada se edita con Villas
+    # Sin Villas también se edita (owner, 2026-12-20: «favor libéralo»). Lo que se
+    # guarda —filas manuales, criterios, pisadas y caja inicial— es de la VERSIÓN y
+    # vale igual en las dos vistas; las dos solo difieren en las líneas del P&L, que
+    # no se guardan. Por eso las filas editables llevan aquí los mismos valores que
+    # con Villas y guardar desde esta vista no recorta nada.
     return {"scenario_id": scenario.id, "year": scenario.year, "opening_cash": opening,
             "sin_villas": pedido_sin,
             "criterios_de": ({"scenario_id": _fc.id, "label": f"{_fc.type.title()} {_fc.version} {_fc.year}"} if _fc else None),
@@ -1355,13 +1356,13 @@ async def get_cashflow_budget(scenario_id: str, sin_villas: bool = False):
 
 
 @router.get("/scenarios/{scenario_id}/cashflow-paquete.xlsx")
-async def get_cashflow_paquete(scenario_id: str):
+async def get_cashflow_paquete(scenario_id: str, sin_villas: bool = False):
     """Paquete completo del Cash Flow para el dueño (owner, 14-dic-2026: «lo bajé y solo
     tiene 1 tab» · «todo debe estar formulado entre los tabs» · «que venga el P&L completo
     de donde saca los datos el cash flow»). Detalle en app/export/cf_paquete."""
     from app.export.cf_paquete import armar_paquete
     try:
-        contenido, nombre = await armar_paquete(scenario_id)
+        contenido, nombre = await armar_paquete(scenario_id, sin_villas)
     except ValueError:
         raise HTTPException(404, "Escenario no encontrado")
     return Response(content=contenido,

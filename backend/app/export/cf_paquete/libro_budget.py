@@ -905,7 +905,12 @@ xrow("Each month-end", None, "1) Load the month's actuals into the current forec
 
 import os as _os
 exec(open(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "tabs_gen.py"), encoding="utf-8").read())
-exec(open(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "balance_tab.py"), encoding="utf-8").read())
+# Sin Villas no hay Balance: el balance real es de toda la empresa y no se parte por unidad.
+if BS:
+    exec(open(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "balance_tab.py"), encoding="utf-8").read())
+else:
+    put(K, "B60", "Balance Sheet", bold=True)
+    put(K, "C60", "No aplica: este libro es SIN Villas y el balance real es de toda la empresa (no se parte por unidad). El balance va en el paquete con Villas.", color="595959")
 exec(open(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "directo_tab.py"), encoding="utf-8").read())
 exec(open(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "auditoria_tab.py"), encoding="utf-8").read())
 # ── Hoja «Cómo auditar» ──
@@ -959,6 +964,7 @@ order[9:9] = TABS_ORDER
 if AUD_ACTIVA:
     order.insert(order.index("Supuestos") + 1, "Auditoría externa")
 import os
+order = [n for n in order if n in wb.sheetnames]
 if not os.environ.get("NOREORDER"): wb._sheets = [wb[n] for n in order] + [w for w in wb.worksheets if w.title not in order]
 _NEWPW = "P&L 26-28 (cálculo)"
 for _ws in wb.worksheets:

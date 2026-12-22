@@ -5821,7 +5821,7 @@
   "unidad": {
     "conVillas": "Con Villas",
     "sinVillas": "Sin Villas",
-    "notaSinVillas": "El mismo flujo como si las Villas no estuvieran: sin su ingreso, su personal, su OPEX ni los depósitos de sus huéspedes. Solo lectura; se edita con Villas.",
+    "notaSinVillas": "El mismo flujo como si las Villas no estuvieran: sin su ingreso, su personal, su OPEX ni los depósitos de sus huéspedes. Se edita igual que con Villas: las filas manuales, los criterios y la caja inicial son de la versión y valen en las dos vistas.",
     "cierre": "Caja al cierre",
     "masBaja": "Caja más baja",
     "diferencia": "Aporte de Villas",

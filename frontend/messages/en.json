@@ -5821,7 +5821,7 @@
   "unidad": {
     "conVillas": "With Villas",
     "sinVillas": "Without Villas",
-    "notaSinVillas": "The same cash flow as if the Villas did not exist: without their revenue, staff, OPEX or guest deposits. Read only; edit it with Villas.",
+    "notaSinVillas": "The same cash flow as if the Villas did not exist: without their revenue, staff, OPEX or guest deposits. It is edited the same as With Villas: manual rows, criteria and beginning cash belong to the version and count in both views.",
     "cierre": "Ending cash",
     "masBaja": "Lowest cash",
     "diferencia": "Added by Villas",

@@ -38,7 +38,7 @@ def _datos(V: dict, A: dict, N: dict, key: str) -> dict:
     nop, ins, oth = l(V, "TOTAL_NON_OP"), l(V, "PROPERTY_INSURANCE"), l(V, "OTHER_EXPENSES")
     h = V["cf"]["calculo"]["honorarios"]
     g = dict(
-        KEY=key, SC=sc, LABEL=f"{sc['type'].title()} {sc['year']} · {sc['version']}",
+        KEY=key, SC=sc, LABEL=f"{sc['type'].title()} {sc['year']} · {sc['version']}{sc.get('unidad') or ''}",
         CRIT_DE=(V["cf"].get("criterios_de") or {}).get("label") or f"{sc['type'].title()} {sc['version']} {sc['year']}",
         P=P, TM=P["timing_matrix"], FP=fp, OPENING=fp["BEGINNING_CASH"][0],
         AGUI=_r(P.get("aguinaldo_series") or plan(V, "c6021_aguinaldo")),
@@ -104,7 +104,7 @@ def libro_valores(V: dict, thr: int) -> bytes:
     FC = PatternFill("solid", fgColor="FFF2CC")
     YEL = PatternFill("solid", fgColor="FFFF00")
     MES = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"]
-    label = f"{sc['type'].title()} {sc['year']} · {sc['version']}"
+    label = f"{sc['type'].title()} {sc['year']} · {sc['version']}{sc.get('unidad') or ''}"
     crit = (cf.get("criterios_de") or {}).get("label") or label
     wb = Workbook()
 
@@ -312,10 +312,16 @@ def libro_valores(V: dict, thr: int) -> bytes:
     return out.getvalue()
 
 
-async def _dump(scenario_id: str, months: int | None) -> dict:
-    from app.api.pl_api import get_cashflow_budget, get_pl_doce_meses, get_balance_sheet_projection
-    cf = await get_cashflow_budget(scenario_id)
-    pl = await get_pl_doce_meses(scenario_id)
+async def _dump(scenario_id: str, months: int | None, sin_villas: bool = False) -> dict:
+    """`sin_villas`: el cash flow y el P&L de la unidad Hotel, como si las Villas no
+    estuvieran (la misma vista «Without Villas» de la pantalla)."""
+    from app.api.pl_api import get_cashflow_budget, get_pl_doce_meses, get_pl_monthly, get_balance_sheet_projection
+    cf = await get_cashflow_budget(scenario_id, sin_villas)
+    if sin_villas:
+        pm = await get_pl_monthly(scenario_id, unidad="hotel")
+        pl = {"meses": pm["months"]}
+    else:
+        pl = await get_pl_doce_meses(scenario_id)
     lines, meta = {}, []
     for m in pl["meses"]:
         for ln in m["lines"]:
@@ -331,8 +337,40 @@ async def _dump(scenario_id: str, months: int | None) -> dict:
     return {"cf": cf, "lines": lines, "plmeta": meta, "bs": bs}
 
 
-async def armar_paquete(scenario_id: str) -> tuple[bytes, str]:
-    """Arma el paquete completo y devuelve (bytes, nombre de archivo)."""
+async def _vecino(vec_id: str, este_id: str, V: dict, sin_villas: bool) -> dict:
+    """El año vecino. Sin Villas, uno que no se puede abrir por unidad (Budget 2028
+    importado) se trae consolidado y pierde la MISMA proporción que pierde este año
+    en cada mes — la regla de la pantalla (`con_la_proporcion`), para que el paquete
+    dé los mismos números que el cash flow «Without Villas»."""
+    if not sin_villas:
+        return await _dump(vec_id, None)
+    from app.db import get_session
+    from app.models.scenario import Scenario
+    from app.api._cashflow_criterios import se_abre_por_unidad, con_la_proporcion
+    async with get_session() as s:
+        abre = await se_abre_por_unidad(s, await s.get(Scenario, vec_id))
+    if abre:
+        return await _dump(vec_id, None, True)
+    D = await _dump(vec_id, None)
+    con = (await _dump(este_id, None))["cf"].get("calculo") or {}
+    sin = V["cf"].get("calculo") or {}
+    cal = D["cf"].get("calculo") or {}
+    for grupo, clave in (("planilla", "c6021_aguinaldo"), ("inputs", "fb")):
+        serie = (cal.get(grupo) or {}).get(clave)
+        if serie:
+            cal[grupo][clave] = con_la_proporcion(serie, (con.get(grupo) or {}).get(clave),
+                                                  (sin.get(grupo) or {}).get(clave))
+    return D
+
+
+async def armar_paquete(scenario_id: str, sin_villas: bool = False) -> tuple[bytes, str]:
+    """Arma el paquete completo y devuelve (bytes, nombre de archivo).
+
+    `sin_villas` (owner, 21-dic-2026: «por qué no puede generar el reporte de full
+    package sin villas»): el mismo paquete con el cash flow y el P&L de la unidad
+    Hotel. **Va sin la hoja Balance Sheet**: el balance real es de toda la empresa y
+    no se parte por unidad; proyectarlo con el flujo sin Villas daría un balance que
+    no cuadra con el real ni con nada."""
     from sqlalchemy import select
     from app.db import get_session
     from app.models.scenario import Scenario
@@ -353,17 +391,19 @@ async def armar_paquete(scenario_id: str) -> tuple[bytes, str]:
         ids = (scn.id, ant.id if ant else None, sig.id if sig else None)
     meses = 12 * (sc["year"] - ult[0]) + (12 - ult[1]) if ult else None
     meses = max(3, min(36, meses)) if meses else None
-    V = await _dump(ids[0], meses)
+    V = await _dump(ids[0], None if sin_villas else meses, sin_villas)
+    if sin_villas:
+        sc["unidad"] = " · Sin Villas"
     V["scenario"] = sc
-    base = f"Cash_Flow_{sc['type'].title()}_{sc['year']}_{(sc['version'] or '').replace(' ', '-')}"
+    base = f"Cash_Flow_{sc['type'].title()}_{sc['year']}_{(sc['version'] or '').replace(' ', '-')}" + ("_sin_Villas" if sin_villas else "")
     es_budget_con_ventana = sc["type"] == "BUDGET" and ids[1] and ult and (sc["year"] - ult[0]) == 1 and V["cf"].get("calculo")
     if es_budget_con_ventana:
         try:
             from app.api.cashflow_directo_api import get_cashflow_directo
-            V["dir"] = await get_cashflow_directo(ids[0], idioma="es")
+            V["dir"] = await get_cashflow_directo(ids[0], idioma="es", sin_villas=sin_villas)
         except Exception:
             V["dir"] = None
-        A = await _dump(ids[1], None)
-        N = await _dump(ids[2], None) if ids[2] else None
+        A = await _vecino(ids[1], ids[0], V, sin_villas)
+        N = await _vecino(ids[2], ids[0], V, sin_villas) if ids[2] else None
         return libro_budget(V, A, N), base + "_paquete.xlsx"
     return libro_valores(V, int(sc["actuals_through"] or 0)), base + "_paquete.xlsx"

@@ -320,7 +320,8 @@ def _movimientos_del_indirecto(payload: dict) -> dict:
 
 @router.get("/scenarios/{scenario_id}/cashflow-directo/")
 async def get_cashflow_directo(scenario_id: str, idioma: str = Idioma, sin_villas: bool = False):
-    """`sin_villas`: el mismo flujo como si las Villas no estuvieran (solo lectura)."""
+    """`sin_villas`: el mismo flujo como si las Villas no estuvieran. Se edita igual:
+    parámetros y filas manuales son de la versión y valen en las dos vistas."""
     async with get_session() as session:
         scenario = await _get_scenario_or_404(session, scenario_id)
         sin = await hay_que_sacar_villas(session, scenario, sin_villas)
@@ -398,9 +399,6 @@ async def get_cashflow_directo(scenario_id: str, idioma: str = Idioma, sin_villa
         totales=tot, ventana=ventana, movimientos=movimientos)
     from app.api.cfd_dueno import tabs_dueno
     extra = tabs_dueno(result, indirecto, pl_lines, params, opening, idioma, scenario.year)
-    if sin_villas:
-        for r in result["resumen"]:
-            r["editable"] = False       # se edita con Villas
     return {**result, **extra, "sin_villas": sin_villas, "defaults": DIRECT_DEFAULTS, "params": params, "manual": manual,
             "avisos_timing": avisos_timing, "avisos": avisos,
             "criterios_enabled": bool(criterios.get("enabled")),
