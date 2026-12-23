@@ -458,7 +458,17 @@ def pl_estado(wb, nombre, titulo, sub, meta, lines, todas=None, posicion=None, c
     cols = [L(col0 + m) for m in range(12)]
     totc = L(col0 + 12)
     name = {c: n for c, n, _ in meta}
-    todas = todas or [lines]
+    # Owner 23-dic-2026: sin sección «Overhead cost of sales»: el costo de ventas del overhead se suma a la línea
+    # de overhead del mismo departamento (OH_X + COH_X). La cafetería (crédito de distribución + su costo) netea a 0 y no se ve.
+    def _fusion(d):
+        d = dict(d)
+        for c_ in [x for x in d if x.startswith("COH_")]:
+            o_ = "OH_" + c_[4:]
+            if o_ in name:
+                d[o_] = [float(a or 0) + float(b or 0) for a, b in zip(d.get(o_) or [0] * 12, d.pop(c_) or [0] * 12)]
+        return d
+    lines = _fusion(lines)
+    todas = [_fusion(x) for x in (todas or [lines])]
     vivo = lambda c: any(abs(float(x or 0)) > 0.004 for d in todas for x in (d.get(c) or []))
     val = lambda c, m: float((lines.get(c) or [0] * 12)[m] or 0)
     det = lambda pref: [c for c, _, _ in meta if c.startswith(pref) and vivo(c)]
@@ -468,8 +478,7 @@ def pl_estado(wb, nombre, titulo, sub, meta, lines, todas=None, posicion=None, c
         ("DEPARTMENTAL EXPENSES", det("OPEX_"), None),
         ("COST OF SALES", det("COS_"), ("TOTAL_OPERATING_EXPENSES", "Total Operating Expenses", "sum2")),
         (None, [], ("OPERATING_PROFIT", "OPERATING PROFIT", [("TOTAL_REVENUES", 1), ("TOTAL_OPERATING_EXPENSES", -1)])),
-        ("OVERHEAD EXPENSES", det("OH_"), None),
-        ("OVERHEAD COST OF SALES", det("COH_"), ("TOTAL_OVERHEAD_EXPENSES", "Total Overhead Expenses", "sum2")),
+        ("OVERHEAD EXPENSES", det("OH_") + det("COH_"), ("TOTAL_OVERHEAD_EXPENSES", "Total Overhead Expenses", "sum")),
         (None, [], ("TOTAL_GOP", "GROSS OPERATING PROFIT (GOP)", [("OPERATING_PROFIT", 1), ("TOTAL_OVERHEAD_EXPENSES", -1)])),
         ("NON-OPERATING EXPENSES", [c for c in ("RENT", "MGMT_FEE_3", "MGMT_FEE_5_ROYALTIES", "PROPERTY_INSURANCE", "OTHER_EXPENSES") if c in name],
          ("TOTAL_NON_OP_EXPENSES", "Total Non-Op Expenses", "sum")),
