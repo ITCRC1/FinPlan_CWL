@@ -234,3 +234,54 @@ async def test_apagado_es_apagado_en_opex_costo_y_planilla_a_la_vez():
         await db.commit()
         assert await _apagados_del_hotel(db) == {"260", "270"}
     await eng.dispose()
+
+
+def test_la_auditoria_mas_nueva_manda_en_el_mes_abierto():
+    """Owner, 2026-12-29: subió solo la Auditoría y los totales seguían en el Pre-Cierre."""
+    from datetime import datetime as T
+    cerrados = set(range(1, 12))
+    pc, aud = {12: T(2026, 12, 16, 22, 7)}, {11: T(2026, 12, 18, 6, 11), 12: T(2026, 12, 29, 6, 33)}
+    assert cb.meses_de_la_auditoria(cerrados, aud, pc) == {12}          # noviembre está cerrado
+    # Un Pre-Cierre posterior vuelve a mandar.
+    assert cb.meses_de_la_auditoria(cerrados, aud, {12: T(2026, 12, 30, 8, 0)}) == set()
+    # Los dos subidos juntos, en cualquier orden, son el mismo corte: queda el Pre-Cierre.
+    assert cb.meses_de_la_auditoria(cerrados, aud, {12: T(2026, 12, 29, 6, 32)}) == set()
+    # Sin Pre-Cierre del mes, alcanza con la Auditoría.
+    assert cb.meses_de_la_auditoria(cerrados, aud, {}) == {12}
+    assert cb.meses_de_la_auditoria(cerrados, {}, pc) == set()
+
+
+@pytest.mark.asyncio
+async def test_la_auditoria_se_lee_como_gasto_e_ingreso(monkeypatch):
+    from decimal import Decimal as D
+    from app.api import auditoria_gl_api, control_budget_api as api, precierre_api
+
+    async def mayor(db, anio, mes, moneda):
+        assert moneda == "USD"
+        return {"5101-0120-000": D("100.25"), "5101-0120-001": D("50"), "7060-9999-000": D("7"),
+                "4110-0123-000": D("-900"), "8040-0240-000": D("5"), "1000-0001-001": D("3")}, False
+    monkeypatch.setattr(precierre_api, "_mayor_del_mes", mayor)
+    monkeypatch.setattr(auditoria_gl_api, "_puente_de_departamentos", lambda: {"9999": "0220"})
+    gasto, ingreso = await api._filas_de_la_auditoria(None, 2026, {12})
+    assert {(f["dept_code"], f["account_code"]): f["meses"][11] for f in gasto} == {
+        ("0120", "5101"): 150.25, ("0220", "7060"): 7.0}               # ni activos ni 8xxx
+    assert [(f["account_code"], f["meses"][11]) for f in ingreso] == [("4110", -900.0)]
+
+
+@pytest.mark.asyncio
+async def test_la_hora_de_la_carga_es_la_de_la_auditoria(monkeypatch):
+    """CWL OPS suma los pedidos recibidos DESPUÉS de la carga: con la vieja contaría doble."""
+    from datetime import datetime as T
+    from app.api import control_budget_api as api
+
+    async def tc(db, anio, mes):
+        return 450.0
+    monkeypatch.setattr(api, "_tipo_de_cambio_del_mayor", tc)
+    viejo = {"mes": 12, "estado": "borrador", "subido": "2026-12-16"}
+    aud = {12: {"subido": T(2026, 12, 29, 6, 33), "archivo": "a.xlsx"}}
+    ultimo, por_mes = await api._con_la_auditoria(None, 2026, aud, viejo, {12: {"subido": "2026-12-16", "tipo_cambio": 454.75}})
+    assert ultimo["fuente"] == "auditoria" and ultimo["subido"].startswith("2026-12-29")
+    assert por_mes[12]["tipo_cambio"] == 454.75 and por_mes[12]["subido"].startswith("2026-12-29")
+    _, sin_pc = await api._con_la_auditoria(None, 2026, aud, None, {})
+    assert sin_pc[12]["tipo_cambio"] == 450.0
+    assert await api._con_la_auditoria(None, 2026, {}, viejo, {}) == (viejo, {})

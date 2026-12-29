@@ -877,7 +877,13 @@ def test_nadie_mas_que_la_auditoria_LEE_el_mayor_guardado():
     # salen del Pre-Cierre, el mayor sólo las ABRE (factura, proveedor, asiento), y
     # la hoja «Controles» muestra la diferencia entre los dos en vez de taparla.
     # Sólo lee: lo amarra `test_revision_del_mes.test_las_rutas_son_de_solo_lectura`.
-    assert lectores == ["api/auditoria_gl_api.py", "api/precierre_api.py",
+    #
+    # El Control del Budget lo lee desde el 2026-12-12 para el detalle por factura. Y
+    # desde el 2026-12-29 SÍ decide quién manda, por pedido expreso del owner («yo subo
+    # acá en esta vista en FinPlan porque tiene el full detalle»): en un mes abierto,
+    # el archivo más nuevo de los dos (`control_budget.meses_de_la_auditoria`). Es solo
+    # esa pantalla y CWL OPS; el Pre-Cierre, su espejo y el P&L no lo leen para sumar.
+    assert lectores == ["api/auditoria_gl_api.py", "api/control_budget_api.py", "api/precierre_api.py",
                         "api/revision_mes_api.py", "api/stats_integrity_api.py", "claude_herramientas.py"], lectores
 
 

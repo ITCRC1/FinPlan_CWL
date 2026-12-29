@@ -30,6 +30,7 @@ veces el variable: no es un permiso, es una división por casi cero.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from datetime import datetime, timedelta
 
 UMBRAL_AMARILLO = 0.90
 FACTOR_MIN, FACTOR_MAX = 0.0, 1.5
@@ -164,6 +165,26 @@ def origen_de_meses(cerrados: set[int], precierre_al_dia: set[int]) -> tuple[set
     tope = max(pc) if pc else cerrado_hasta
     fc = set(range(cerrado_hasta + 1, tope)) - cerrados - pc
     return pc, fc
+
+
+#: Subidos con menos de esto de diferencia son la misma pareja: los dos archivos del
+#: mismo corte. Ahí queda el Pre-Cierre, que es lo que muestra Pre-Closing.
+MISMA_PAREJA = timedelta(hours=1)
+
+
+def meses_de_la_auditoria(cerrados: set[int], auditorias: dict[int, datetime],
+                          precierres: dict[int, datetime]) -> set[int]:
+    """Los meses abiertos cuyo gasto sale del mayor subido en Auditoría.
+
+    Owner, 2026-12-29: «yo subo acá en esta vista en FinPlan porque tiene el full
+    detalle». El 29-dic subió solo la Auditoría: el detalle por factura quedó al 28 y
+    los totales seguían en el Pre-Cierre del 16. Ahora manda el archivo MÁS NUEVO del
+    mes; si después sube un Pre-Cierre, vuelve a mandar ese. Un mes cerrado, nunca.
+    """
+    cerrado_hasta = max(cerrados) if cerrados else 0
+    return {m for m, subida in auditorias.items()
+            if m > cerrado_hasta and (m not in precierres
+                                      or subida - precierres[m] > MISMA_PAREJA)}
 
 
 def forecast_del_mes(escenarios: list, mes: int):

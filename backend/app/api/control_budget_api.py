@@ -277,8 +277,12 @@ async def _contexto(db: AsyncSession, anio: int) -> dict:
         select(Scenario).where(Scenario.hotel_id == HOTEL_ID, Scenario.year == anio,
                                Scenario.es_precierre.is_(True)))).scalars().first()
 
+    auditorias = await _auditorias_por_mes(db, anio)
+    precierres = await _precierres_vivos(db, anio)
     llave = (anio, pres.id, getattr(pres, "last_recalc_at", None),
              actual.id if actual else None, espejo.id if espejo else None,
+             tuple(sorted((m, a["subido"]) for m, a in auditorias.items())),
+             tuple(sorted(precierres.items())),
              tuple(sorted(cfg.items())))
     hit = _CACHE.get(anio)
     if hit and hit[0] == llave and time.monotonic() - hit[1] < _CACHE_SEG:
@@ -354,12 +358,19 @@ async def _contexto(db: AsyncSession, anio: int) -> dict:
     # su propio Pre-Cierre vivo si el espejo cuadra con él (cb.origen_de_meses);
     # solo los que no tienen caen al Forecast.
     mes_pc = await _mes_en_precierre(db, anio) if espejo is not None else None
-    al_dia: set[int] = set()
+    # Owner, 2026-12-29: basta con subir la Auditoría. Si es más nueva que el Pre-Cierre
+    # del mes, ese mes sale entero del mayor: el gasto Y el ingreso, porque el food cost %
+    # divide uno por el otro y con dos cortes distintos saldría inflado.
+    meses_auditoria = cb.meses_de_la_auditoria(
+        meses_reales, {m: a["subido"] for m, a in auditorias.items()}, precierres)
+    al_dia: set[int] = set(meses_auditoria)
+    if meses_auditoria:
+        mes_pc = max(meses_auditoria | {mes_pc or 0})
     if espejo is not None:
         from app.api.precierre_api import espejo_al_dia
         cerrado_hasta = max(meses_reales) if meses_reales else 0
         for m in await _meses_con_precierre(db, anio):
-            if m > cerrado_hasta and (await espejo_al_dia(anio, m, db=db, _=None)).get("al_dia"):
+            if m > cerrado_hasta and m not in al_dia and (await espejo_al_dia(anio, m, db=db, _=None)).get("al_dia"):
                 al_dia.add(m)
     meses_precierre, meses_forecast = cb.origen_de_meses(meses_reales, al_dia)
     fcst = None
@@ -385,7 +396,8 @@ async def _contexto(db: AsyncSession, anio: int) -> dict:
                         ln.gastado[i] += float(r["meses"][i] or 0)
             meses_reales |= meses_forecast
     if espejo is not None:
-        del_espejo = (meses_precierre & await meses_con_dato(db, espejo.id)) - meses_reales
+        del_espejo = ((meses_precierre - meses_auditoria)
+                      & await meses_con_dato(db, espejo.id)) - meses_reales
         meses_reales |= del_espejo
         g_esp, i_esp = await _filas_gasto(db, espejo)
         sumar_ingreso(ingreso_real, i_esp, del_espejo)
@@ -394,6 +406,16 @@ async def _contexto(db: AsyncSession, anio: int) -> dict:
             for i in range(12):
                 if (i + 1) in del_espejo:
                     ln.gastado[i] += float(r["meses"][i] or 0)
+    if meses_auditoria:
+        # Va después del espejo a propósito: así las cuentas ya tienen nombre y línea.
+        g_aud, i_aud = await _filas_de_la_auditoria(db, anio, meses_auditoria)
+        sumar_ingreso(ingreso_real, i_aud, meses_auditoria)
+        for r in g_aud:
+            ln = linea(r)
+            for m in meses_auditoria:
+                ln.gastado[m - 1] += r["meses"][m - 1]
+        meses_reales |= meses_auditoria
+        await _nombrar_cuentas(db, lineas.values())
 
     # El Forecast de cada mes, cuenta por cuenta (cb.forecast_del_mes): el Checkbook
     # muestra Budget, Forecast, Gastado y la variación contra el Forecast.
@@ -494,6 +516,7 @@ async def _contexto(db: AsyncSession, anio: int) -> dict:
         "meses_reales": meses_reales, "lineas": todas,
         "meses_forecast": meses_forecast, "forecast": fcst, "mes_en_precierre": mes_pc,
         "meses_precierre": meses_precierre, "forecast_por_mes": forecast_por_mes,
+        "auditoria_por_mes": {m: auditorias[m] for m in sorted(meses_auditoria)},
         "ocupacion": {"presupuesto": occ_pres, "real": occ_real, "en_libros": otb,
                       "proyeccion": proy, "referencia": [r[0] for r in refs],
                       "fuente": [r[1] for r in refs], "factor": factores},
@@ -541,6 +564,96 @@ async def _meses_con_precierre(db: AsyncSession, anio: int) -> set[int]:
     return {m for (m,) in (await db.execute(select(Precierre.mes).where(
         Precierre.hotel_id == HOTEL_ID, Precierre.anio == anio,
         Precierre.estado != "descartado").distinct())).all()}
+
+
+async def _precierres_vivos(db: AsyncSession, anio: int) -> dict[int, datetime]:
+    """Cuándo se subió el Pre-Cierre vivo de cada mes."""
+    from sqlalchemy import func
+    from app.models.precierre import Precierre
+    return {m: t for m, t in (await db.execute(select(
+        Precierre.mes, func.max(Precierre.creado_en)).where(
+        Precierre.hotel_id == HOTEL_ID, Precierre.anio == anio,
+        Precierre.estado != "descartado").group_by(Precierre.mes))).all() if t}
+
+
+async def _auditorias_por_mes(db: AsyncSession, anio: int) -> dict[int, dict]:
+    """El mayor guardado de cada mes (Auditoría del mayor): cuándo se subió y qué archivo."""
+    from sqlalchemy import func
+    from app.models.mayor_movimiento import MayorMovimiento as M
+    return {m: {"subido": t, "archivo": a or ""} for m, t, a in (await db.execute(select(
+        M.mes, func.max(M.subido_en), func.max(M.archivo)).where(
+        M.hotel_id == HOTEL_ID, M.anio == anio).group_by(M.mes))).all() if t}
+
+
+async def _filas_de_la_auditoria(db: AsyncSession, anio: int,
+                                 meses: set[int]) -> tuple[list[dict], list[dict]]:
+    """(gasto, ingreso) del mayor de esos meses, con la forma de `_filas_gasto`.
+
+    El mismo puente de departamentos y el mismo signo que el detalle por factura: lo que
+    se abre al tocar una cuenta suma lo que dice su fila.
+    """
+    from app.api.auditoria_gl_api import _puente_de_departamentos
+    from app.api.precierre_api import _mayor_del_mes
+    puente = _puente_de_departamentos()
+    filas: dict[tuple[str, str], dict] = {}
+    for m in sorted(meses):
+        netos, _exacto = await _mayor_del_mes(db, anio, m, "USD") or ({}, False)
+        for cuenta, neto in netos.items():
+            seg = (cuenta or "").split("-")
+            if len(seg) < 2 or seg[0][:1] not in ("4", *cb.CLASES_DE_GASTO):
+                continue
+            dept = puente.get(seg[1]) or seg[1]
+            f = filas.setdefault((dept, seg[0]), {
+                "dept_code": dept, "account_code": seg[0], "clase": seg[0][:1],
+                "account_name": "", "pl_line_code": "", "meses": [0.0] * 12})
+            f["meses"][m - 1] += float(neto)
+    return ([f for f in filas.values() if f["clase"] != "4"],
+            [f for f in filas.values() if f["clase"] == "4"])
+
+
+async def _nombrar_cuentas(db: AsyncSession, lineas) -> None:
+    """Nombre del catálogo para una cuenta que solo está en la Auditoría."""
+    from app.models.account import Account
+    sin = {ln.cuenta for ln in lineas if not ln.nombre}
+    if not sin:
+        return
+    nombres = dict((await db.execute(select(Account.seg1, Account.descripcion).where(
+        Account.seg1.in_(sin)).order_by(Account.code_full.desc()))).all())
+    for ln in lineas:
+        if not ln.nombre:
+            # El catálogo antepone el departamento: «IT / COST OF CELL PHONE».
+            ln.nombre = (nombres.get(ln.cuenta) or "").split(" / ")[-1].strip()
+
+
+async def _tipo_de_cambio_del_mayor(db: AsyncSession, anio: int, mes: int) -> float | None:
+    """El colón promedio del mes, pesado por el monto de cada asiento."""
+    from sqlalchemy import func
+    from app.models.mayor_movimiento import MayorMovimiento as M
+    peso = func.abs(M.debito - M.credito)
+    tc, total = (await db.execute(select(func.sum(peso * M.tc), func.sum(peso)).where(
+        M.hotel_id == HOTEL_ID, M.anio == anio, M.mes == mes, M.tc > 1))).one()
+    return round(float(tc) / float(total), 2) if tc and total else None
+
+
+async def _con_la_auditoria(db: AsyncSession, anio: int, auditoria: dict[int, dict],
+                            ultimo: dict | None, por_mes: dict[int, dict]) -> tuple[dict | None, dict]:
+    """Los datos de la carga, con la Auditoría en los meses donde manda ella.
+
+    La hora importa para la plata: CWL OPS suma a la contabilidad los pedidos recibidos
+    DESPUÉS de la carga. Con la del Pre-Cierre viejo contaría dos veces lo que la
+    Auditoría ya trae.
+    """
+    por_mes = dict(por_mes)
+    for m, a in auditoria.items():
+        previo = por_mes.get(m) or {}
+        por_mes[m] = {"subido": a["subido"].isoformat(), "fuente": "auditoria",
+                      "tipo_cambio": previo.get("tipo_cambio")
+                      or await _tipo_de_cambio_del_mayor(db, anio, m)}
+    if auditoria and max(auditoria) >= (ultimo or {}).get("mes", 0):
+        m = max(auditoria)
+        ultimo = {"mes": m, "estado": "borrador", "subido": auditoria[m]["subido"].isoformat(),
+                  "fuente": "auditoria", "archivo": auditoria[m]["archivo"]}
+    return ultimo, por_mes
 
 
 async def _ultimo_precierre(db: AsyncSession, anio: int) -> dict | None:
@@ -614,12 +727,16 @@ async def _armar_resumen(db: AsyncSession, anio: int, vis: set[str] | None, es_a
             "encargados": sorted({_quien(r) for r in resp
                                   if r.dept_code == d and not r.account_code}),
         })
+    ultimo, por_mes = await _con_la_auditoria(
+        db, anio, ctx["auditoria_por_mes"], await _ultimo_precierre(db, anio),
+        await _precierre_por_mes(db, anio))
     return {
         "anio": anio, "es_admin": es_admin,
         "presupuesto": _etiqueta(ctx["presupuesto"]), "actual": _etiqueta(ctx["actual"]),
         "precierre": _etiqueta(ctx["espejo"]),
-        "ultimo_precierre": await _ultimo_precierre(db, anio),
-        "precierre_por_mes": {str(m): v for m, v in (await _precierre_por_mes(db, anio)).items()},
+        "ultimo_precierre": ultimo,
+        "precierre_por_mes": {str(m): v for m, v in por_mes.items()},
+        "meses_auditoria": sorted(ctx["auditoria_por_mes"]),
         "meses_reales": sorted(ctx["meses_reales"]), "umbral": ctx["umbral"],
         "meses_forecast": sorted(ctx["meses_forecast"]), "forecast": _etiqueta(ctx["forecast"]),
         "mes_en_precierre": ctx["mes_en_precierre"],
@@ -1091,8 +1208,9 @@ async def _gasto_de_la_cuenta(db: AsyncSession, anio: int, dept: str, cuenta: st
     reglas del hotel. Así lo que se abre es lo de la fila que se tocó (Rooms trae
     también Housekeeping y Villas).
 
-    ⚠️ El mayor es para MIRAR, no suma a ningún total: el gastado de la pantalla
-    sigue saliendo del Pre-Cierre. Los dos pueden diferir en un mes a medias.
+    El gastado de la pantalla sale de este mismo mayor cuando es más nuevo que el
+    Pre-Cierre del mes (cb.meses_de_la_auditoria). Si manda el Pre-Cierre, los dos
+    pueden diferir en un mes a medias.
     """
     from app.api.auditoria_gl_api import _puente_de_departamentos, _usd
     from app.importers.integrity_final import signo_de
