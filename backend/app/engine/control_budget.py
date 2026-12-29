@@ -187,6 +187,26 @@ def meses_de_la_auditoria(cerrados: set[int], auditorias: dict[int, datetime],
                                       or subida - precierres[m] > MISMA_PAREJA)}
 
 
+def precierre_sirve(diferencia: float, sin_departamento: float) -> bool:
+    """¿El espejo trae este Pre-Cierre, salvo lo que no tiene departamento en FinPlan?
+
+    Owner, 2026-12-29: «actualicé el FinPlan CWL pero veo que no jaló nada». Una sola
+    cuenta de un departamento que FinPlan no conoce (4110-0126, $126 de $1.155.475) no
+    puede entrar al espejo, y por esos $126 diciembre entero salía en $0. Una diferencia
+    explicada al dólar por esas cuentas no es un archivo del mes equivocado, que es lo
+    que esta comprobación busca.
+    """
+    return abs(diferencia) <= 1.0 or (abs(sin_departamento) > 0.005
+                                      and abs(diferencia + sin_departamento) <= 1.0)
+
+
+def auditoria_de_respaldo(cerrados: set[int], auditorias: set[int], sirven: set[int]) -> set[int]:
+    """Los meses abiertos con un Pre-Cierre que no sirve pero con el mayor en Auditoría:
+    antes que dejarlos en $0, salen de ahí."""
+    cerrado_hasta = max(cerrados) if cerrados else 0
+    return {m for m in auditorias if m > cerrado_hasta and m not in sirven}
+
+
 def reparto_que_falta(gasto_actual: list[dict], cerrados: set[int], con_mayor: set[int],
                       reparto: dict[str, set[str]]) -> dict[str, set[int]]:
     """{departamento de reparto: meses cerrados en los que el ACTUAL no trae su gasto}.

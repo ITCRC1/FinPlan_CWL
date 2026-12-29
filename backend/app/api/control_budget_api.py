@@ -381,8 +381,16 @@ async def _contexto(db: AsyncSession, anio: int) -> dict:
         from app.api.precierre_api import espejo_al_dia
         cerrado_hasta = max(meses_reales) if meses_reales else 0
         for m in await _meses_con_precierre(db, anio):
-            if m > cerrado_hasta and m not in al_dia and (await espejo_al_dia(anio, m, db=db, _=None)).get("al_dia"):
-                al_dia.add(m)
+            if m > cerrado_hasta and m not in al_dia:
+                e = await espejo_al_dia(anio, m, db=db, _=None)
+                if e.get("al_dia") or (e.get("espejo", {}).get("id") and cb.precierre_sirve(
+                        e["diferencia"], e["sin_departamento"])):
+                    al_dia.add(m)
+    respaldo = cb.auditoria_de_respaldo(meses_reales, set(auditorias), al_dia)
+    if respaldo:
+        meses_auditoria |= respaldo
+        al_dia |= respaldo
+        mes_pc = max(respaldo | {mes_pc or 0})
     meses_precierre, meses_forecast = cb.origen_de_meses(meses_reales, al_dia)
     fcst = None
     if meses_forecast:

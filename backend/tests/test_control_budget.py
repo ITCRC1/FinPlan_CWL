@@ -299,3 +299,18 @@ def test_cafeteria_y_lavanderia_no_quedan_en_cero_al_cerrar_el_mes():
     # Lavandería: su 5xxx (lo que vende afuera) sí viene en el cierre; falta su 6 y 7.
     assert falta == {"0220": {11}, "0161": {10, 11}}
     assert cb.reparto_que_falta(actual, set(range(1, 12)), set(), ALLOCATION_EXCLUDE) == {}
+
+
+def test_una_cuenta_sin_departamento_no_deja_el_mes_en_cero():
+    """Owner, 2026-12-29: $126 en 4110-0126 dejaban diciembre ($1,155,475) en $0."""
+    assert cb.precierre_sirve(-126.01, 126.0)
+    assert cb.precierre_sirve(0.4, 0.0)
+    assert not cb.precierre_sirve(-126.01, 0.0)          # diferencia sin explicación
+    assert not cb.precierre_sirve(-5000.0, 126.0)        # explica solo una parte
+    assert not cb.precierre_sirve(126.0, 126.0)          # de más, no de menos
+
+
+def test_si_el_precierre_no_sirve_manda_la_auditoria():
+    assert cb.auditoria_de_respaldo({10, 11}, {11, 12}, set()) == {12}     # noviembre está cerrado
+    assert cb.auditoria_de_respaldo({10, 11}, {11, 12}, {12}) == set()
+    assert cb.auditoria_de_respaldo({10, 11}, set(), set()) == set()

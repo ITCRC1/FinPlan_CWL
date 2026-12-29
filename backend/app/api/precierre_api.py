@@ -705,7 +705,9 @@ async def espejo_al_dia(anio: int, mes: int, db: AsyncSession = Depends(get_db),
     if pc is None:
         return {"anio": anio, "mes": mes, "hay_borrador": False, "al_dia": True}
 
-    del_borrador = sum((f["mes_usd"] for f in await _filas(db, pc.id)), Decimal(0))
+    filas = await _filas(db, pc.id)
+    del_borrador = sum((f["mes_usd"] for f in filas), Decimal(0))
+    sin_dept = sum((f["mes_usd"] for f in filas if not f["destino_finplan"]), Decimal(0))
     esp = (await db.execute(select(Scenario).where(
         Scenario.hotel_id == HOTEL_ID, Scenario.year == anio,
         Scenario.es_precierre.is_(True)))).scalars().first()
@@ -717,6 +719,8 @@ async def espejo_al_dia(anio: int, mes: int, db: AsyncSession = Depends(get_db),
     dif = del_espejo - del_borrador
     return {
         "anio": anio, "mes": mes, "hay_borrador": True,
+        # Lo que no puede entrar al espejo: departamentos que FinPlan no conoce.
+        "sin_departamento": float(sin_dept),
         "al_dia": bool(esp is not None and abs(dif) <= Decimal("1.00")),
         "borrador": {"id": pc.id, "archivo": pc.archivo_nombre, "tc": float(pc.tc),
                      "subido_en": pc.creado_en.isoformat() if pc.creado_en else None,
