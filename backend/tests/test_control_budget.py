@@ -285,3 +285,17 @@ async def test_la_hora_de_la_carga_es_la_de_la_auditoria(monkeypatch):
     _, sin_pc = await api._con_la_auditoria(None, 2026, aud, None, {})
     assert sin_pc[12]["tipo_cambio"] == 450.0
     assert await api._con_la_auditoria(None, 2026, {}, viejo, {}) == (viejo, {})
+
+
+def test_cafeteria_y_lavanderia_no_quedan_en_cero_al_cerrar_el_mes():
+    """Owner, 2026-12-29: noviembre cerrado en $0, con $13.534 en la Auditoría."""
+    from app.importers.gl_detail_importer import ALLOCATION_EXCLUDE
+    def fila(dept, cuenta, **meses):
+        return {"dept_code": dept, "account_code": cuenta, "clase": cuenta[0],
+                "meses": [meses.get(f"m{i}", 0) for i in range(1, 13)]}
+    actual = [fila("0220", "5420", m10=14136), fila("0161", "5501", m11=50), fila("0110", "7060", m10=9, m11=9)]
+    falta = cb.reparto_que_falta(actual, set(range(1, 12)), {10, 11, 12}, ALLOCATION_EXCLUDE)
+    # Octubre de Cafetería ya está en el cierre: no se suma dos veces. Diciembre no cerró.
+    # Lavandería: su 5xxx (lo que vende afuera) sí viene en el cierre; falta su 6 y 7.
+    assert falta == {"0220": {11}, "0161": {10, 11}}
+    assert cb.reparto_que_falta(actual, set(range(1, 12)), set(), ALLOCATION_EXCLUDE) == {}

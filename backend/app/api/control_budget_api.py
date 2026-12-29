@@ -346,6 +346,17 @@ async def _contexto(db: AsyncSession, anio: int) -> dict:
             for i in range(12):
                 if (i + 1) in cerrados:
                     ln.gastado[i] += float(r["meses"][i] or 0)
+        # Cafetería y Lavandería, que el cierre deja fuera: del mayor de ese mes.
+        from app.importers.gl_detail_importer import ALLOCATION_EXCLUDE
+        falta = cb.reparto_que_falta(g_act, cerrados, set(auditorias), ALLOCATION_EXCLUDE)
+        if falta:
+            g_rep, _ = await _filas_de_la_auditoria(db, anio, set().union(*falta.values()))
+            for r in g_rep:
+                if r["clase"] not in ALLOCATION_EXCLUDE.get(r["dept_code"], ()):
+                    continue
+                for m in falta.get(r["dept_code"], ()):
+                    if r["meses"][m - 1]:
+                        linea(r).gastado[m - 1] += r["meses"][m - 1]
     # QUÉ MES SALE DE DÓNDE. Owner, 2026-12-12: «que tome meses cerrados y solo el
     # mes que no se ha cerrado para construir el actual… actual hasta octubre, más
     # forecast de noviembre, para precierre de diciembre». El espejo guarda varios
@@ -415,7 +426,7 @@ async def _contexto(db: AsyncSession, anio: int) -> dict:
             for m in meses_auditoria:
                 ln.gastado[m - 1] += r["meses"][m - 1]
         meses_reales |= meses_auditoria
-        await _nombrar_cuentas(db, lineas.values())
+    await _nombrar_cuentas(db, lineas.values())
 
     # El Forecast de cada mes, cuenta por cuenta (cb.forecast_del_mes): el Checkbook
     # muestra Budget, Forecast, Gastado y la variación contra el Forecast.

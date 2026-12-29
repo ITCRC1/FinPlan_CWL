@@ -187,6 +187,27 @@ def meses_de_la_auditoria(cerrados: set[int], auditorias: dict[int, datetime],
                                       or subida - precierres[m] > MISMA_PAREJA)}
 
 
+def reparto_que_falta(gasto_actual: list[dict], cerrados: set[int], con_mayor: set[int],
+                      reparto: dict[str, set[str]]) -> dict[str, set[int]]:
+    """{departamento de reparto: meses cerrados en los que el ACTUAL no trae su gasto}.
+
+    Owner, 2026-12-29: noviembre cerrado salía en $0 en Cafetería, con $13.534 en la
+    Auditoría. No es un error del cierre: el importador saca Cafetería y Lavandería
+    porque en el P&L ese costo ya viaja repartido en los demás departamentos. Pero el
+    encargado de la cocina de empleados sí tiene que ver lo que gastó. Es el mismo
+    criterio del Consolidado (`_asignaciones_de_precierre`): solo donde falta entero, y
+    solo si hay un mayor de donde leerlo.
+    """
+    falta: dict[str, set[int]] = {}
+    for dept, clases in reparto.items():
+        mias = [f for f in gasto_actual if f["dept_code"] == dept and f["clase"] in clases]
+        meses = {m for m in cerrados & con_mayor
+                 if not any(abs(float(f["meses"][m - 1] or 0)) > 0.005 for f in mias)}
+        if meses:
+            falta[dept] = meses
+    return falta
+
+
 def forecast_del_mes(escenarios: list, mes: int):
     """El Forecast contra el que se mide un mes: el que todavía lo PROYECTABA.
 
