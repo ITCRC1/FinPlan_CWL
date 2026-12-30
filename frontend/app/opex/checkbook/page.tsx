@@ -1,6 +1,7 @@
 "use client";
 import { usePlanningScenario, usePlanningScenarioConUrl, sharedScenarioOr } from "@/lib/planningScenario";
 import { manejarPegado, numeroDeExcel, repartirPegado } from "@/lib/pegarGrilla";
+import { calcular, esCuenta } from "@/lib/calcular";
 import { elegir } from "@/lib/escenarioPreferido";
 import { useTranslations } from "next-intl";
 import AvisoMoneda from "@/components/AvisoMoneda";
@@ -133,7 +134,11 @@ function EditarLineaModal({ acct, line, meses, busy, onClose, onSave }: {
   const actual = MONTH_KEYS.map(mk => parseFloat((crc ? line.crc_months?.[mk] : line.months[mk]) ?? "0") || 0);
   const [vals, setVals] = useState<string[]>(actual.map(v => money2(String(v))));
   const [total, setTotal] = useState("");
-  const num = (s: string) => Number(String(s).replace(/[\s,$₡]/g, ""));
+  // Acepta una cuenta escrita a mano («170*12»), no solo un número: ver lib/calcular.ts.
+  // Sirve igual para el campo de reparto y para los doce meses.
+  // La casilla vacía sigue valiendo 0, como con el Number() anterior: vaciar un mes
+  // para dejarlo en cero es algo que ya se hacía, y calcular("") da NaN.
+  const num = (s: string) => (String(s ?? "").trim() === "" ? 0 : calcular(s));
   const nums = vals.map(num);
   const malos = nums.map(v => !Number.isFinite(v));
   const suma = nums.reduce((a, b) => a + (Number.isFinite(b) ? b : 0), 0);
@@ -195,6 +200,11 @@ function EditarLineaModal({ acct, line, meses, busy, onClose, onSave }: {
           <input value={total} onChange={e => setTotal(e.target.value)} className="mono" inputMode="decimal"
             placeholder={`${simbolo}0.00`} style={{ ...inp, width: 180, textAlign: "right" }}
             onKeyDown={e => { if (e.key === "Enter") repartir(); }} />
+          {esCuenta(total) && Number.isFinite(num(total)) && (
+            <span className="mono" style={{ alignSelf: "center", fontSize: 12.5, color: "var(--text-secondary)" }}>
+              = {simbolo}{num(total).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            </span>
+          )}
           <button onClick={repartir} disabled={!Number.isFinite(num(total)) || total.trim() === ""} style={{
             padding: "6px 14px", fontSize: 12.5, borderRadius: 5, cursor: "pointer",
             background: "var(--bg-elevated)", color: "var(--text-primary)",
@@ -211,6 +221,11 @@ function EditarLineaModal({ acct, line, meses, busy, onClose, onSave }: {
                 onChange={e => setVals(prev => prev.map((v, k) => k === i ? e.target.value : v))}
                 style={{ ...inp, textAlign: "right", fontSize: 12.5,
                   borderColor: malos[i] ? "var(--negative)" : "var(--border-medium)" }} />
+              {esCuenta(vals[i]) && Number.isFinite(nums[i]) && (
+                <div className="mono" style={{ fontSize: 10, color: "var(--text-secondary)", textAlign: "right", marginTop: 2 }}>
+                  = {nums[i].toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                </div>
+              )}
             </div>
           ))}
         </div>
