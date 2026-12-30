@@ -468,3 +468,12 @@ def test_sin_columna_de_acumulado_se_niega_a_adivinar():
     with pytest.raises(m.FormatoInesperado) as e:
         m.leer(_libro({"Sheet1": [cab, f]}), TC_JULIO, PUENTE_MIN)
     assert "signo" in str(e.value)
+
+
+def test_beach_0126_va_a_alimentos_y_bebidas():
+    """Owner, 2026-12-29: 4110-0126 «F&B FOOD - BEACH» no tenía departamento."""
+    from app.api.auditoria_gl_api import _puente_de_departamentos
+    from app.seed_data import semilla_cruda
+    filas = semilla_cruda("mapd_integrity")["departamentos"]
+    assert [d["destino_finplan"] for d in filas if d["codigo"] == "0126"] == ["0120"]
+    assert _puente_de_departamentos()["0126"] == "0120"

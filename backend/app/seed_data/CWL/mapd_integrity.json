@@ -34,14 +34,14 @@
     "## Lo que NO hace",
     "",
     "No agrega departamentos al catalogo. Los codigos que FinPlan no conoce",
-    "(0124, 0125, 0128, 0129, 0130, 0160, 0170, 0240) se TRADUCEN a uno que si",
+    "(0124, 0125, 0126, 0128, 0129, 0130, 0160, 0170, 0240) se TRADUCEN a uno que si",
     "conoce; el catalogo es master data de todo el grupo y no se toca para",
     "acomodar el plan de cuentas de una propiedad.",
     "",
-    "Los cinco puntos de venta de A&B que Integrity separa (0123 Restaurant, 0124",
-    "Sueño del Bosque, 0125 Pool, 0129 Otros, 0130 Terra Kitchen) caen todos en",
-    "0120, que es como el owner los viene reportando. Abrirlos es una decision",
-    "suya, no del importador.",
+    "Los seis puntos de venta de A&B que Integrity separa (0123 Restaurant, 0124",
+    "Sueño del Bosque, 0125 Pool, 0126 Beach, 0129 Otros, 0130 Terra Kitchen) caen",
+    "todos en 0120, que es como el owner los viene reportando. Abrirlos es una",
+    "decision suya, no del importador.",
     "",
     "Un codigo que no este aca no se adivina: se reporta con su monto y no se carga."
   ],
@@ -93,6 +93,11 @@
     },
     {
       "codigo": "0125",
+      "nombre_integrity": "Departamento de A&B",
+      "destino_finplan": "0120"
+    },
+    {
+      "codigo": "0126",
       "nombre_integrity": "Departamento de A&B",
       "destino_finplan": "0120"
     },
