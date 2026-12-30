@@ -470,10 +470,20 @@ def test_sin_columna_de_acumulado_se_niega_a_adivinar():
     assert "signo" in str(e.value)
 
 
-def test_beach_0126_va_a_alimentos_y_bebidas():
-    """Owner, 2026-12-29: 4110-0126 «F&B FOOD - BEACH» no tenía departamento."""
+def test_beach_0126_es_departamento_propio_hijo_de_alimentos_y_bebidas():
+    """Owner, 2026-12-29: 4110-0126 «F&B FOOD - BEACH» no tenía departamento,
+    y lo quiere como departamento PROPIO, hijo de 0120 Food and Beverage: se ve
+    aparte y suma dentro de A&B, igual que 0122 Kitchen y 0123 Restaurant."""
     from app.api.auditoria_gl_api import _puente_de_departamentos
+    from app.engine import pl_engine
     from app.seed_data import semilla_cruda
+    from app.seed_department_catalog import build_rows
     filas = semilla_cruda("mapd_integrity")["departamentos"]
-    assert [d["destino_finplan"] for d in filas if d["codigo"] == "0126"] == ["0120"]
-    assert _puente_de_departamentos()["0126"] == "0120"
+    assert [d["destino_finplan"] for d in filas if d["codigo"] == "0126"] == ["0126"]
+    assert _puente_de_departamentos()["0126"] == "0126"
+    assert "0126" in pl_engine.OPERATING_DEPT_GROUPS["FB"]
+    assert pl_engine.CHECKBOOK_DEPT_CONSOLIDATION["0126"] == "0120"
+    fila = {r["dept_code"]: r for r in build_rows()}["0126"]
+    assert (fila["dept_name"], fila["parent_dept_code"], fila["default_pl_group"]) \
+        == ("Beach", "0120", "FB")
+    assert fila["is_revenue_dept"] and fila["active"]

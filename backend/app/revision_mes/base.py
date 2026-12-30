@@ -58,7 +58,7 @@ NOMBRE_DEPTO = {
     "0230": "Information System", "280": "Otros ingresos", "260": "Club Madresal", "270": "Área Recreativa", "0250": "Gastos de la propiedad"}
 SUBDEPTO = {
     "0111": "Front Desk", "0112": "Reservations", "0113": "Housekeeping", "0114": "Concierge",
-    "0120": "F&B", "0121": "F&B Management", "0122": "Kitchen", "0123": "Restaurant",
+    "0120": "F&B", "0121": "F&B Management", "0122": "Kitchen", "0123": "Restaurant", "0126": "Beach",
     "0128": "Private Bar", "0131": "Spa Management", "0132": "Spa Therapists",
     "0181": "General Management", "0182": "Finance", "0183": "Purchasing",
     "0184": "Human Resources", "0186": "Security", "0190": "Sales & Marketing",

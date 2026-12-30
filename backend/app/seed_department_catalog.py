@@ -24,7 +24,7 @@ DEPT_NAMES = {
     "0110": "Rooms / Habitaciones", "0111": "Front Desk", "0112": "Reservation",
     "0113": "Housekeeping", "0114": "Concierge",
     "0120": "Alimentos y Bebidas", "0121": "Private Bar",
-    "0122": "Kitchen", "0123": "Restaurant",
+    "0122": "Kitchen", "0123": "Restaurant", "0126": "Beach",
     # Spa (mig 091): la madre lleva el gasto y los hijos la planilla. `0140`
     # recibe el OPEX, `0132` es la planilla y `0130` era para gerencia y hoy no
     # se usa — se marca para que nadie lo confunda con el que recibe los gastos.

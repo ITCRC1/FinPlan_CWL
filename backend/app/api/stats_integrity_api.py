@@ -62,7 +62,7 @@ async def valores(anio: int, db: AsyncSession = Depends(get_db),
 #: suman a su área (la config tiene filas por depto hijo).
 _AREA_DE_DEPTO = {"0110": "rooms", "0111": "rooms", "0112": "rooms", "0113": "rooms",
                   "0114": "rooms", "0115": "rooms", "0116": "rooms",
-                  "0120": "fb", "0121": "fb", "0122": "fb", "0123": "fb",
+                  "0120": "fb", "0121": "fb", "0122": "fb", "0123": "fb", "0126": "fb",
                   "0130": "spa", "0131": "spa", "0132": "spa", "0133": "spa", "0140": "spa"}
 
 

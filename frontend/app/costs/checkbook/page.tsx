@@ -1038,7 +1038,7 @@ function MonthPctCell({
 const DEPT_REV_REF: Record<string, RevenueLine[]> = {
   "0110": ["ROOMS"],
   "0120": ["FOOD", "BEVERAGE"], "0121": ["BEVERAGE"],
-  "0122": ["FOOD"], "0123": ["FOOD"],
+  "0122": ["FOOD"], "0123": ["FOOD"], "0126": ["FOOD"],
   "0130": ["SPA"], "0140": ["SPA"],
   "0150": ["ACTIVITIES"], "0151": ["RETAIL"], "0152": ["TRANSPORT"],
   "0155": ["INNOCEANA"], "0162": ["LAUNDRY"], "0165": ["RETAIL"],
@@ -1074,7 +1074,7 @@ function revRefVal(ref: CostRevenueRef | undefined, linea: RevenueLine): string 
  */
 const DEPT_REV_LINE: Record<string, RevenueLine> = {
   "0110": "ROOMS",
-  "0120": "FOOD", "0121": "BEVERAGE", "0122": "FOOD", "0123": "FOOD",
+  "0120": "FOOD", "0121": "BEVERAGE", "0122": "FOOD", "0123": "FOOD", "0126": "FOOD",
   "0130": "SPA", "0140": "SPA",
   "0150": "ACTIVITIES", "0151": "RETAIL", "0152": "TRANSPORT",
   "0155": "INNOCEANA", "0162": "LAUNDRY", "0165": "RETAIL",

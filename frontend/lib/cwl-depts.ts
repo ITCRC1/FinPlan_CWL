@@ -41,7 +41,7 @@ export interface CwlDept {
  */
 const PADRE_DE_RESPALDO: Record<string, string> = {
   "0111": "0110", "0112": "0110", "0113": "0110", "0114": "0110",
-  "0122": "0120", "0123": "0120",
+  "0122": "0120", "0123": "0120", "0126": "0120",
   "0132": "0130", "0130": "0140",
   "0181": "0180", "0182": "0180", "0183": "0180", "0184": "0180", "0186": "0180",
   "0191": "0190",
@@ -59,6 +59,7 @@ export const CWL_DEPTS: CwlDept[] = [
   { dept_code: "0121", dept_name: "Private Bar" },
   { dept_code: "0122", dept_name: "Kitchen" },
   { dept_code: "0123", dept_name: "Restaurant" },
+  { dept_code: "0126", dept_name: "Beach" },
   { dept_code: "0130", dept_name: "Spa" },
   { dept_code: "0132", dept_name: "Spa (planilla)" },
   { dept_code: "0140", dept_name: "Departamento de Spa" },

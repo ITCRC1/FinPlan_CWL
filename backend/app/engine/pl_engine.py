@@ -41,7 +41,7 @@ ZERO = Decimal("0")
 # Operating (revenue) departments — contribute to OPERATING PROFIT.
 OPERATING_DEPT_GROUPS: dict[str, list[str]] = {
     "ROOMS":     ["0110", "0111", "0112", "0113", "0114"],
-    "FB":        ["0120", "0122", "0123"],   # 0122 Kitchen / 0123 Restaurant (subs de 0120)
+    "FB":        ["0120", "0122", "0123", "0126"],   # 0122 Kitchen / 0123 Restaurant / 0126 Beach (subs de 0120)
     # Private Bar: centro de utilidad APARTE, no un outlet de A&B (owner,
     # 2026-08-12). Por eso tiene grupo propio y NO cuelga del 0120: su ingreso y
     # su costo se ven solos en el P&L, no diluidos en A&B.
@@ -211,7 +211,7 @@ def payroll_account_for_column(col: str) -> str:
 # quiere ver. Lo cuida test_private_bar_aparte.py.
 CHECKBOOK_DEPT_CONSOLIDATION: dict[str, str] = {
     "0111": "0110", "0112": "0110", "0113": "0110", "0114": "0110",  # Rooms
-    "0122": "0120", "0123": "0120",                                   # F&B
+    "0122": "0120", "0123": "0120", "0126": "0120",                   # F&B (0126 Beach, owner 2026-12-29)
     # Spa (owner, 2026-08-13): el PADRE es 0140 y de él cuelgan 0130 gerencia y
     # 0132 planilla. La cadena sube recursiva (0132 → 0130 → 0140), así que las
     # reglas de mapeo viven en 0140 y los dos hijos las heredan.

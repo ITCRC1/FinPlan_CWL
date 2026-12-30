@@ -96,9 +96,12 @@ def test_un_padre_que_no_existe_no_hace_desaparecer_al_hijo():
 def test_la_matriz_es_de_madres_y_no_de_39_sueltos():
     catalogo = _catalogo_real()
     madre_de, paquete = _paquetes(catalogo)
-    assert len(catalogo) == 39, "el catálogo del grupo"
+    # 40 desde 0126 Beach (owner, 2026-12-29): un hijo más de 0120, así que
+    # suben los departamentos y los hijos, y los paquetes quedan en 23.
+    assert len(catalogo) == 40, "el catálogo del grupo"
     hijos = [c for c, m in madre_de.items() if m != c]
-    assert len(hijos) == 16, hijos
+    assert len(hijos) == 17, hijos
+    assert "0126" in hijos and madre_de["0126"] == "0120"
     assert len(paquete) == 23, sorted(paquete)
 
 
@@ -132,7 +135,7 @@ def test_la_madre_va_primero_en_su_paquete():
 
 
 def test_ningun_departamento_queda_afuera_de_algun_paquete():
-    """39 departamentos repartidos en 23 paquetes, sin perder ni repetir a
+    """40 departamentos repartidos en 23 paquetes, sin perder ni repetir a
     nadie: un departamento que no esté en ninguno desaparece de la pantalla."""
     catalogo = _catalogo_real()
     _, paquete = _paquetes(catalogo)
